@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+# source archive of the docs, kept locally only
+docs/*.zip
