@@ -43,9 +43,13 @@ Hero-секция для фриланс-портфолио (Upwork). Одна с
 - ESLint + Prettier, деплой на Vercel
 
 ## Статус
-Этап 1 (каркас) выполнен в ветке `stage-1-scaffold`, ждёт проверки заказчиком. Превью: `docs/previews/stage-1-scene.png`, `docs/previews/stage-1-mobile-gate.png`.
+Этап 1 (каркас) принят и влит в `main` (PR #1).
+Этап 2 (силуэт модели) выполнен в ветке `stage-2-silhouette`, ждёт проверки заказчиком. Превью: `docs/previews/stage-2-three-quarter.png`, `stage-2-profile.png`, `stage-2-front.png`, `stage-2-top.png`.
+
+Геометрия этапа 2 (итог, `src/config/bike.ts`): шины 240/40 R18 спереди и сзади (Ø 0.649 м), база 1.665 м, наклон рулевой 30°, вылет 132 мм, вынос вилки 48 мм, высота сиденья 0.675 м, общая длина 2.39 м, верх руля 1.55 м, ширина по зеркалам 0.85 м. Система координат: +x вперёд, +y вверх, +z — правая сторона (выхлоп).
 
 ## Журнал сессий
 | № | Дата | Ветка | Задача | Итог |
 |---|---|---|---|---|
 | 1 | 2026-11-28 | stage-1-scaffold | Этап 1: каркас — Vite + TS strict, сцена, свет, постобработка, адаптивное качество, loader, мобильная заглушка, ESLint/Prettier/Vitest/Playwright | Готово. typecheck, lint, test (23), build, e2e (5) зелёные. Вместо модели — look-dev сферы. TS 6.0.3; stats.js не ставили (берём из three) |
+| 2 | 2026-11-28 | stage-2-silhouette | Хвосты этапа 1 (stats.js вместо three/addons, удалены @eslint/js и eslint-config-prettier, engines Node 26 LTS, проверки правил 11/12/14). Этап 2: силуэт всех 10 групп (Lathe/Extrude/Tube/лофт), сборка, ракурсы камеры, превью | Готово. typecheck, lint, test (31), build, e2e (7) зелёные. ~115k треугольников, 79 мешей. FPS (GTX 1050 Ti, без vsync, 1440×900): high 137, medium 288, low 602; при DPR 2 high 37. Найдено: адаптивный DPR качается 1.5↔1.75 с рывком при переключении — на этап 6 |

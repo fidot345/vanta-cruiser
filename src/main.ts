@@ -1,6 +1,7 @@
 import './styles/tokens.css';
 import './styles/base.css';
 import { createApp, type App } from './app.ts';
+import { parseCameraView } from './core/camera.ts';
 import { isDesktopCapable, isWebGL2Available, readDeviceSignals } from './core/device.ts';
 import { parseQualityOverride } from './core/quality.ts';
 import { COPY } from './data/copy.ts';
@@ -34,6 +35,7 @@ async function boot(container: HTMLElement): Promise<void> {
     container,
     onProgress: loader.setProgress,
     qualityOverride: parseQualityOverride(window.location.search),
+    cameraView: parseCameraView(window.location.search),
   });
   app.start();
 

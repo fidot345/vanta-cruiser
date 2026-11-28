@@ -1,4 +1,6 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { createBike, type Bike } from './bike/bike.ts';
+import type { CameraViewId } from './config/camera.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
 import type { QualityTier } from './config/quality.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
@@ -10,7 +12,6 @@ import { measure, observeDevicePixelRatio, observeResize } from './core/resize.t
 import { readSceneColors } from './core/tokens.ts';
 import { createEnvironment } from './scene/environment.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
-import { createLookdevPlaceholder } from './scene/placeholder.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
 
@@ -27,6 +28,7 @@ export interface App {
     lights: StudioLights;
     postFx: PostFx;
     quality: AdaptiveQuality;
+    bike: Bike;
     applyQualityState: (state: QualityState) => void;
   };
 }
@@ -36,6 +38,8 @@ export interface AppOptions {
   onProgress: (fraction: number) => void;
   /** Locks the quality tier and disables adaptation. */
   qualityOverride: QualityTier | null;
+  /** Camera view override; null keeps the hero view. */
+  cameraView: CameraViewId | null;
 }
 
 type BootTask = keyof typeof LOADER_CONFIG.weights;
@@ -57,6 +61,7 @@ export async function createApp({
   container,
   onProgress,
   qualityOverride,
+  cameraView,
 }: AppOptions): Promise<App> {
   const progress = new ProgressTracker<BootTask>(LOADER_CONFIG.weights);
   const done = async (task: BootTask): Promise<void> => {
@@ -87,11 +92,13 @@ export async function createApp({
   scene.environmentIntensity = environment.intensity;
   const lights = createLights(colors);
   scene.add(lights.group);
-  const placeholder = createLookdevPlaceholder(colors);
-  scene.add(placeholder.group);
-  const { camera, target } = createCamera(size.width / size.height);
+  const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
   const postFx = createPostFx(renderer, scene, camera, target, size);
   await done('scene');
+
+  const bike = createBike(colors);
+  scene.add(bike.group);
+  await done('model');
 
   const applyQualityState = (state: QualityState): void => {
     const preset = quality.preset;
@@ -141,7 +148,7 @@ export async function createApp({
       loop.stop();
       stopResize();
       stopDprWatch();
-      placeholder.dispose();
+      bike.dispose();
       lights.dispose();
       studio.dispose();
       postFx.dispose();
@@ -149,6 +156,6 @@ export async function createApp({
       renderer.dispose();
       renderer.domElement.remove();
     },
-    debug: { renderer, scene, camera, target, lights, postFx, quality, applyQualityState },
+    debug: { renderer, scene, camera, target, lights, postFx, quality, bike, applyQualityState },
   };
 }

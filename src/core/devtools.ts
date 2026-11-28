@@ -1,5 +1,5 @@
 import GUI from 'lil-gui';
-import Stats from 'three/addons/libs/stats.module.js';
+import Stats from 'stats.js';
 import type { App } from '../app.ts';
 import { QUALITY_TIERS, type QualityTier } from '../config/quality.ts';
 
@@ -11,6 +11,7 @@ export function mountDevtools(app: App): () => void {
   const { renderer, lights, postFx, quality, applyQualityState } = app.debug;
 
   const stats = new Stats();
+  stats.showPanel(0);
   stats.dom.style.left = 'auto';
   stats.dom.style.right = '0';
   document.body.appendChild(stats.dom);
