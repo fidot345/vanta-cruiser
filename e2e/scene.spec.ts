@@ -14,27 +14,6 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** Average FPS over `durationMs`, counted with requestAnimationFrame inside the page. */
-async function measureFps(page: Page, durationMs: number): Promise<number> {
-  return page.evaluate(
-    (duration) =>
-      new Promise<number>((resolve) => {
-        let frames = 0;
-        const start = performance.now();
-        const tick = (now: number): void => {
-          frames += 1;
-          if (now - start < duration) {
-            requestAnimationFrame(tick);
-          } else {
-            resolve((frames * 1000) / (now - start));
-          }
-        };
-        requestAnimationFrame(tick);
-      }),
-    durationMs,
-  );
-}
-
 test('loader shows IGNITION and a copper progress line', async ({ page }) => {
   await page.goto('/');
   const loader = page.locator('.loader');
@@ -46,20 +25,39 @@ test('loader shows IGNITION and a copper progress line', async ({ page }) => {
   await expect(loader).toHaveCount(0);
 });
 
-test('desktop scene renders without errors (stage 1 preview)', async ({ page }) => {
+const PREVIEWS = [
+  ['threeQuarter', 'stage-2-three-quarter'],
+  ['profile', 'stage-2-profile'],
+  ['front', 'stage-2-front'],
+  ['top', 'stage-2-top'],
+] as const;
+
+test('bike renders from every preview angle without errors (stage 2 previews)', async ({
+  page,
+}) => {
   const errors = collectErrors(page);
-  await page.goto('/?quality=high');
+  for (const [view, file] of PREVIEWS) {
+    await page.goto(`/?quality=high&view=${view}`);
+    await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
+      timeout: READY_TIMEOUT,
+    });
+    await expect(page.locator('#stage canvas')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-quality', 'high');
+    await page.screenshot({ path: `docs/previews/${file}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('reduced motion: loader skips easing and fade', async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('.loader')).toHaveCSS('transition-duration', '0s');
   await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
     timeout: READY_TIMEOUT,
   });
-  await expect(page.locator('#stage canvas')).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-quality', 'high');
-
-  const fps = await measureFps(page, 3000);
-  test.info().annotations.push({ type: 'fps', description: fps.toFixed(1) });
-
-  await page.screenshot({ path: 'docs/previews/stage-1-scene.png' });
-  expect(errors).toEqual([]);
+  await expect(page.locator('.loader')).toHaveCount(0);
+  await context.close();
 });
 
 test('adaptive quality publishes its state', async ({ page }) => {
