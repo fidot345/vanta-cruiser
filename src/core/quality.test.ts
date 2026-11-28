@@ -66,6 +66,54 @@ describe('AdaptiveQuality', () => {
   });
 });
 
+describe('AdaptiveQuality raise probation', () => {
+  const probationConfig = { ...config, upgradeProbationWindows: 3 };
+  const windowsToRaise = probationConfig.sampleWindow * probationConfig.fastWindowsToUpgrade;
+
+  it('remembers a raise that turned slow and never retries it', () => {
+    const quality = new AdaptiveQuality({ deviceDpr: 2, config: probationConfig });
+    expect(feed(quality, 30, config.sampleWindow)).toEqual({ tier: 'high', dpr: 1.75 });
+    expect(feed(quality, 8, windowsToRaise)).toEqual({ tier: 'high', dpr: 2 });
+    expect(feed(quality, 30, config.sampleWindow)).toEqual({ tier: 'high', dpr: 1.75 });
+    expect(quality.failedDprFor('high')).toBe(2);
+    expect(feed(quality, 8, windowsToRaise * 20)).toBeNull();
+    expect(quality.current).toEqual({ tier: 'high', dpr: 1.75 });
+  });
+
+  it('caps only the failed level and above', () => {
+    const quality = new AdaptiveQuality({ deviceDpr: 2, config: probationConfig });
+    feed(quality, 30, config.sampleWindow * 2);
+    expect(quality.current.dpr).toBe(1.5);
+    expect(feed(quality, 8, windowsToRaise)).toEqual({ tier: 'high', dpr: 1.75 });
+    expect(feed(quality, 8, windowsToRaise)).toEqual({ tier: 'high', dpr: 2 });
+    expect(feed(quality, 30, config.sampleWindow)).toEqual({ tier: 'high', dpr: 1.75 });
+    expect(quality.failedDprFor('high')).toBe(2);
+    expect(feed(quality, 30, config.sampleWindow)).toEqual({ tier: 'high', dpr: 1.5 });
+    expect(feed(quality, 8, windowsToRaise)).toEqual({ tier: 'high', dpr: 1.75 });
+    expect(feed(quality, 8, windowsToRaise * 20)).toBeNull();
+    expect(quality.current).toEqual({ tier: 'high', dpr: 1.75 });
+  });
+
+  it('keeps a raise that stayed fast through probation', () => {
+    const quality = new AdaptiveQuality({ deviceDpr: 2, config: probationConfig });
+    feed(quality, 30, config.sampleWindow);
+    feed(quality, 8, windowsToRaise);
+    feed(quality, 16.5, config.sampleWindow * probationConfig.upgradeProbationWindows);
+    expect(feed(quality, 30, config.sampleWindow)).toEqual({ tier: 'high', dpr: 1.75 });
+    expect(quality.failedDprFor('high')).toBeNull();
+  });
+
+  it('forgets failed raises on another screen', () => {
+    const quality = new AdaptiveQuality({ deviceDpr: 2, config: probationConfig });
+    feed(quality, 30, config.sampleWindow);
+    feed(quality, 8, windowsToRaise);
+    feed(quality, 30, config.sampleWindow);
+    expect(quality.failedDprFor('high')).toBe(2);
+    quality.setDeviceDpr(2);
+    expect(quality.failedDprFor('high')).toBeNull();
+  });
+});
+
 describe('parseQualityOverride', () => {
   it('accepts known tiers only', () => {
     expect(parseQualityOverride('?quality=low')).toBe('low');

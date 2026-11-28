@@ -30,11 +30,22 @@ export function dprBounds(preset: QualityPreset, deviceDpr: number): { min: numb
   return { min, max };
 }
 
+interface Probation {
+  tier: QualityTier;
+  dpr: number;
+  windowsLeft: number;
+}
+
 /**
  * Adaptive quality controller. Feed it frame deltas; it answers with a new state
  * when the renderer should change. Order of degradation: lower DPR inside the tier,
  * then drop to the next tier (which switches off heavy effects). Recovery only raises
  * DPR inside the current tier, so the tier never ping-pongs.
+ *
+ * Every DPR raise is on probation for a few windows. If frames turn slow during that
+ * time, the raise is remembered as failed and that DPR is never tried again in the tier,
+ * so the controller cannot oscillate between two DPR levels (each switch reallocates the
+ * render targets and shows as a hitch).
  */
 export class AdaptiveQuality {
   private state: QualityState;
@@ -45,6 +56,9 @@ export class AdaptiveQuality {
   private frameSum = 0;
   private fastWindows = 0;
   private settle: number;
+  /** Lowest DPR per tier that already proved too slow after a raise. */
+  private failedDpr: Partial<Record<QualityTier, number>> = {};
+  private probation: Probation | null = null;
 
   constructor(options: {
     deviceDpr: number;
@@ -72,18 +86,29 @@ export class AdaptiveQuality {
     return this.locked;
   }
 
+  /** DPR that failed its probation in the given tier, if any. */
+  failedDprFor(tier: QualityTier): number | null {
+    return this.failedDpr[tier] ?? null;
+  }
+
   /** Forces a tier, e.g. from the dev GUI. DPR resets to the tier maximum. */
   setTier(tier: QualityTier): QualityState {
     this.state = { tier, dpr: dprBounds(QUALITY_PRESETS[tier], this.deviceDpr).max };
+    this.probation = null;
     this.resetWindow();
     return this.current;
   }
 
-  /** Call when the window moves to a screen with a different devicePixelRatio. */
+  /**
+   * Call when the window moves to a screen with a different devicePixelRatio.
+   * Another screen means another workload, so failed raises are forgotten.
+   */
   setDeviceDpr(deviceDpr: number): QualityState {
     this.deviceDpr = deviceDpr;
     const { min, max } = dprBounds(this.preset, deviceDpr);
     this.state = { ...this.state, dpr: Math.min(Math.max(this.state.dpr, min), max) };
+    this.failedDpr = {};
+    this.probation = null;
     this.resetWindow();
     return this.current;
   }
@@ -108,18 +133,50 @@ export class AdaptiveQuality {
 
     if (average > this.config.slowFrameMs) {
       this.fastWindows = 0;
+      this.failProbation();
       return this.commit(this.degraded());
     }
+    this.passProbationWindow();
     if (average < this.config.fastFrameMs) {
       this.fastWindows += 1;
       if (this.fastWindows >= this.config.fastWindowsToUpgrade) {
         this.fastWindows = 0;
-        return this.commit(this.upgraded());
+        const raised = this.commit(this.upgraded());
+        if (raised !== null) {
+          this.probation = {
+            tier: raised.tier,
+            dpr: raised.dpr,
+            windowsLeft: this.config.upgradeProbationWindows,
+          };
+        }
+        return raised;
       }
       return null;
     }
     this.fastWindows = 0;
     return null;
+  }
+
+  /** A slow window right after a raise: remember that DPR as too expensive for the tier. */
+  private failProbation(): void {
+    const probation = this.probation;
+    this.probation = null;
+    if (probation?.tier !== this.state.tier || probation.dpr !== this.state.dpr) {
+      return;
+    }
+    const previous = this.failedDpr[probation.tier];
+    this.failedDpr[probation.tier] =
+      previous === undefined ? probation.dpr : Math.min(previous, probation.dpr);
+  }
+
+  private passProbationWindow(): void {
+    if (this.probation === null) {
+      return;
+    }
+    this.probation.windowsLeft -= 1;
+    if (this.probation.windowsLeft <= 0) {
+      this.probation = null;
+    }
   }
 
   private degraded(): QualityState {
@@ -138,10 +195,12 @@ export class AdaptiveQuality {
 
   private upgraded(): QualityState {
     const { max } = dprBounds(this.preset, this.deviceDpr);
-    return {
-      tier: this.state.tier,
-      dpr: Math.min(roundDpr(this.state.dpr + this.config.dprStep), max),
-    };
+    const raised = Math.min(roundDpr(this.state.dpr + this.config.dprStep), max);
+    const failed = this.failedDpr[this.state.tier];
+    if (failed !== undefined && raised >= failed) {
+      return this.state;
+    }
+    return { tier: this.state.tier, dpr: raised };
   }
 
   private commit(next: QualityState): QualityState | null {
