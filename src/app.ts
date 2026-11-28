@@ -83,10 +83,10 @@ export async function createApp({
   renderer.setSize(size.width, size.height, false);
   await done('renderer');
 
-  const environment = createEnvironment(renderer);
+  const environment = createEnvironment(renderer, colors);
   await done('environment');
 
-  const studio = createStudio(colors);
+  const studio = createStudio(colors, environment.texture);
   const { scene } = studio;
   scene.environment = environment.texture;
   scene.environmentIntensity = environment.intensity;
@@ -96,7 +96,7 @@ export async function createApp({
   const postFx = createPostFx(renderer, scene, camera, target, size);
   await done('scene');
 
-  const bike = createBike(colors);
+  const bike = createBike(colors, environment.texture);
   scene.add(bike.group);
   await done('model');
 

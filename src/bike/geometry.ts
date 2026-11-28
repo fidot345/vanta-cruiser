@@ -3,8 +3,10 @@ import {
   CatmullRomCurve3,
   ExtrudeGeometry,
   Float32BufferAttribute,
+  InstancedMesh,
   LatheGeometry,
   LineCurve3,
+  Matrix4,
   Mesh,
   Path,
   Quaternion,
@@ -16,6 +18,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BIKE_DETAIL,
   type Circle,
@@ -250,6 +253,8 @@ export interface Loft {
   pointAt: (u: number, angle: number) => Vector3;
   /** Centre of the section at `u` (on the waist line). */
   centerAt: (u: number) => Vector3;
+  /** Outward unit surface normal at (u, angle). */
+  normalAt: (u: number, angle: number) => Vector3;
 }
 
 export interface LoftOptions {
@@ -303,15 +308,33 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
     return new Vector3(x, waist, 0);
   };
 
+  const normalAt = (u: number, angle: number): Vector3 => {
+    const du = 1e-3;
+    const da = 1e-3;
+    const alongU = pointAt(Math.min(u + du, 1), angle).sub(pointAt(Math.max(u - du, 0), angle));
+    const alongA = pointAt(u, angle + da).sub(pointAt(u, angle - da));
+    const normal = alongU.cross(alongA).normalize();
+    const outward = pointAt(u, angle).sub(centerAt(u));
+    return normal.dot(outward) < 0 ? normal.negate() : normal;
+  };
+
   const rings = BIKE_DETAIL.loftLength;
   const around = BIKE_DETAIL.loftAround;
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
+  /* UVs in metres: u along the length (x), v around the section from the underside. */
   for (let i = 0; i <= rings; i += 1) {
     const u = i / rings;
+    let previous: Vector3 | null = null;
+    let travelled = 0;
     for (let j = 0; j < around; j += 1) {
-      const p = pointAt(u, (j / around) * Math.PI * 2);
+      /* Start at the underside so the UV seam stays hidden. */
+      const p = pointAt(u, -Math.PI / 2 + (j / around) * Math.PI * 2);
+      travelled += previous === null ? 0 : p.distanceTo(previous);
+      previous = p;
       positions.push(p.x, p.y, p.z);
+      uvs.push(p.x, travelled);
     }
   }
   const index = (i: number, j: number): number => i * around + (j % around);
@@ -329,6 +352,7 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
     const { y: bottom } = heights.getPoint(u);
     const reach = Math.min(halfWidth, (top - bottom) / 2) * 0.6;
     positions.push(center.x + direction * reach, center.y, center.z);
+    uvs.push(center.x + direction * reach, 0);
     return positions.length / 3 - 1;
   };
   const front = pole(0, 1);
@@ -340,7 +364,579 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return { geometry, pointAt, centerAt };
+  return { geometry, pointAt, centerAt, normalAt };
+}
+
+/**
+ * Skins closed rings of equal point count (front to back) into a shell. Rings must wind
+ * counter-clockwise when seen from the front (looking down the shell from its first ring
+ * towards the last) for outward faces. UV: u around, v along in ring order.
+ */
+export function skin(rings: readonly (readonly Vector3[])[]): BufferGeometry {
+  const around = at(rings, 0).length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  rings.forEach((ring, i) => {
+    if (ring.length !== around) {
+      throw new Error('skin rings need equal point counts');
+    }
+    for (let j = 0; j <= around; j += 1) {
+      const p = at(ring, j % around);
+      positions.push(p.x, p.y, p.z);
+      uvs.push(j / around, i / (rings.length - 1));
+    }
+  });
+  const stride = around + 1;
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let j = 0; j < around; j += 1) {
+      const a = i * stride + j;
+      const b = a + stride;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export interface StripSample {
+  point: Vector3;
+  /** Outward surface normal under the strip. */
+  normal: Vector3;
+  halfWidth: number;
+  /** Height above the surface. */
+  height: number;
+}
+
+/**
+ * Raised strip lying on a surface (inlaid pin stripes, a console, a welt): each sample
+ * gets a superellipse section across the surface, flat on it. Exponent 2 gives a domed
+ * inlay, larger values a flat-topped panel with rounded edges.
+ */
+export function surfaceStrip(
+  samples: readonly StripSample[],
+  exponent = 2,
+  across = 9,
+): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const count = samples.length;
+  let travelled = 0;
+  for (let i = 0; i < count; i += 1) {
+    const sample = at(samples, i);
+    const prev = at(samples, Math.max(i - 1, 0)).point;
+    const next = at(samples, Math.min(i + 1, count - 1)).point;
+    const tangent = next.clone().sub(prev).normalize();
+    const side = tangent.clone().cross(sample.normal).normalize();
+    const up = side.clone().cross(tangent).normalize();
+    if (i > 0) {
+      travelled += sample.point.distanceTo(at(samples, i - 1).point);
+    }
+    for (let j = 0; j < across; j += 1) {
+      const a = (j / (across - 1)) * Math.PI;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const x = Math.sign(cos) * Math.abs(cos) ** (2 / exponent) * sample.halfWidth;
+      const y = Math.abs(sin) ** (2 / exponent) * sample.height;
+      const p = sample.point.clone().addScaledVector(side, x).addScaledVector(up, y);
+      positions.push(p.x, p.y, p.z);
+      uvs.push(j / (across - 1), travelled);
+    }
+  }
+  for (let i = 0; i < count - 1; i += 1) {
+    for (let j = 0; j < across - 1; j += 1) {
+      const a = i * across + j;
+      const b = a + across;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Stage 3 helpers: fillets, swept sections, instancing, fasteners.
+ * ---------------------------------------------------------------------------------------- */
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(Math.max(value, min), max);
+
+/** Checked array access for geometry code (noUncheckedIndexedAccess). */
+export function at<T>(list: readonly T[], index: number): T {
+  const item = list[index < 0 ? list.length + index : index];
+  if (item === undefined) {
+    throw new Error(`index ${index} is out of range`);
+  }
+  return item;
+}
+
+/** Spherical interpolation between two vectors of equal length around a centre. */
+function arcPoints(center: Vector3, from: Vector3, to: Vector3, segments: number): Vector3[] {
+  const a = from.clone().sub(center);
+  const b = to.clone().sub(center);
+  const angle = a.angleTo(b);
+  const sin = Math.sin(angle);
+  const points: Vector3[] = [];
+  for (let k = 0; k <= segments; k += 1) {
+    const s = k / segments;
+    if (sin < 1e-6) {
+      points.push(from.clone().lerp(to, s));
+      continue;
+    }
+    const p = a
+      .clone()
+      .multiplyScalar(Math.sin((1 - s) * angle) / sin)
+      .addScaledVector(b, Math.sin(s * angle) / sin);
+    points.push(center.clone().add(p));
+  }
+  return points;
+}
+
+/**
+ * Replaces every interior corner of a polyline with a circular arc of the given radius
+ * (one value for all corners or one per corner). Radii are clamped so neighbouring arcs
+ * never overlap. Small radii keep bends sharp, as on a bent steel bar.
+ */
+export function filletPath(
+  points: readonly Vector3[],
+  radius: number | readonly number[],
+  arcSegments: number = BIKE_DETAIL.filletSegments,
+): Vector3[] {
+  if (points.length < 3) {
+    return points.map((point) => point.clone());
+  }
+  const result: Vector3[] = [at(points, 0).clone()];
+  const last = points.length - 1;
+  for (let i = 1; i < last; i += 1) {
+    const prev = at(points, i - 1);
+    const corner = at(points, i);
+    const next = at(points, i + 1);
+    const dirIn = corner.clone().sub(prev);
+    const lenIn = dirIn.length();
+    dirIn.divideScalar(lenIn);
+    const dirOut = next.clone().sub(corner);
+    const lenOut = dirOut.length();
+    dirOut.divideScalar(lenOut);
+    const turn = Math.acos(clamp(dirIn.dot(dirOut), -1, 1));
+    const wanted = typeof radius === 'number' ? radius : (radius[i - 1] ?? 0);
+    if (turn < 1e-4 || wanted <= 0) {
+      result.push(corner.clone());
+      continue;
+    }
+    const reachIn = i === 1 ? lenIn * 0.98 : lenIn / 2;
+    const reachOut = i === last - 1 ? lenOut * 0.98 : lenOut / 2;
+    const tangent = Math.min(wanted * Math.tan(turn / 2), reachIn, reachOut);
+    const r = tangent / Math.tan(turn / 2);
+    const start = corner.clone().addScaledVector(dirIn, -tangent);
+    const end = corner.clone().addScaledVector(dirOut, tangent);
+    const bisector = dirOut.clone().sub(dirIn).normalize();
+    const center = corner.clone().addScaledVector(bisector, r / Math.cos(turn / 2));
+    const segments = Math.max(2, Math.ceil((arcSegments * turn) / (Math.PI / 2)));
+    result.push(...arcPoints(center, start, end, segments));
+  }
+  result.push(at(points, last).clone());
+  return result;
+}
+
+/** 2D variant of filletPath for lathe and extrude profiles. */
+export function filletProfile(
+  points: readonly Pair[],
+  radius: number | readonly number[],
+  arcSegments: number = BIKE_DETAIL.filletSegments,
+): Vector2[] {
+  return filletPath(
+    points.map(([x, y]) => new Vector3(x, y, 0)),
+    radius,
+    arcSegments,
+  ).map((p) => new Vector2(p.x, p.y));
+}
+
+/** Cumulative arc length fractions (0..1) of a polyline. */
+export function lengthFractions(points: readonly Vector2[] | readonly Vector3[]): number[] {
+  const list: readonly (Vector2 | Vector3)[] = points;
+  const lengths = [0];
+  let total = 0;
+  for (let i = 1; i < list.length; i += 1) {
+    const a = at(list, i - 1);
+    const b = at(list, i);
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    const dz = a instanceof Vector3 && b instanceof Vector3 ? a.z - b.z : 0;
+    total += Math.hypot(dx, dy, dz);
+    lengths.push(total);
+  }
+  return lengths.map((length) => (total > 0 ? length / total : 0));
+}
+
+/** Total length of a polyline. */
+export function pathLength(points: readonly Vector3[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += at(points, i).distanceTo(at(points, i - 1));
+  }
+  return total;
+}
+
+/** Inserts points so no segment of the polyline is longer than `maxStep`. */
+export function densify(points: readonly Vector3[], maxStep: number): Vector3[] {
+  const result: Vector3[] = [];
+  points.forEach((point, i) => {
+    if (i > 0) {
+      const previous = at(points, i - 1);
+      const steps = Math.ceil(previous.distanceTo(point) / maxStep);
+      for (let k = 1; k < steps; k += 1) {
+        result.push(previous.clone().lerp(point, k / steps));
+      }
+    }
+    result.push(point.clone());
+  });
+  return result;
+}
+
+/** Resamples a 2D polyline at `count` points evenly spaced along its length. */
+export function resampleProfile(points: readonly Vector2[], count: number): Vector2[] {
+  const fractions = lengthFractions(points);
+  const result: Vector2[] = [];
+  let segment = 1;
+  for (let k = 0; k < count; k += 1) {
+    const f = k / (count - 1);
+    while (segment < points.length - 1 && at(fractions, segment) < f) {
+      segment += 1;
+    }
+    const f0 = at(fractions, segment - 1);
+    const f1 = at(fractions, segment);
+    const s = f1 > f0 ? (f - f0) / (f1 - f0) : 0;
+    result.push(
+      at(points, segment - 1)
+        .clone()
+        .lerp(at(points, segment), clamp(s, 0, 1)),
+    );
+  }
+  return result;
+}
+
+export type SweepValue = number | ((t: number) => number);
+
+export interface SweepOptions {
+  /** Section radius along the frame normal, constant or by length fraction 0..1. */
+  radius: SweepValue;
+  /** Section radius along the binormal; defaults to `radius` (round section). */
+  radiusB?: SweepValue;
+  radial?: number;
+  /** Initial direction of the section's first axis; projected off the first tangent. */
+  normalHint?: Vector3;
+  /** Flat end caps. */
+  caps?: boolean;
+  /** Closed loop (belt): the last point connects back to the first. */
+  closed?: boolean;
+}
+
+const valueAt = (value: SweepValue, t: number): number =>
+  typeof value === 'number' ? value : value(t);
+
+/** Rotation-minimising frames along a polyline. */
+function transportFrames(
+  points: readonly Vector3[],
+  closed: boolean,
+  hint: Vector3 | undefined,
+): { tangents: Vector3[]; normals: Vector3[] } {
+  const count = points.length;
+  const tangents = points.map((_, i) => {
+    if (closed && (i === 0 || i === count - 1)) {
+      return at(points, 1)
+        .clone()
+        .sub(at(points, count - 2))
+        .normalize();
+    }
+    const prev = at(points, Math.max(i - 1, 0));
+    const next = at(points, Math.min(i + 1, count - 1));
+    return next.clone().sub(prev).normalize();
+  });
+  const first = at(tangents, 0);
+  const start = hint?.clone().normalize() ?? new Vector3(0, 0, 1);
+  if (Math.abs(start.dot(first)) > 0.98) {
+    start.set(first.y, -first.x, 0.3).normalize();
+  }
+  const normals: Vector3[] = [
+    start.sub(first.clone().multiplyScalar(start.dot(first))).normalize(),
+  ];
+  for (let i = 1; i < count; i += 1) {
+    const before = at(tangents, i - 1);
+    const now = at(tangents, i);
+    const axis = before.clone().cross(now);
+    const n = at(normals, i - 1).clone();
+    const sinAngle = axis.length();
+    if (sinAngle > 1e-7) {
+      n.applyAxisAngle(axis.normalize(), Math.atan2(sinAngle, before.dot(now)));
+    }
+    normals.push(n.sub(now.clone().multiplyScalar(n.dot(now))).normalize());
+  }
+  return { tangents, normals };
+}
+
+/**
+ * Sweeps an elliptic section along a polyline with rotation-minimising frames. Unlike
+ * TubeGeometry it keeps sharp fillets exact (no spline smoothing) and supports tapering,
+ * oval sections and caps. UV: u around the section, v along the length in metres.
+ */
+export function sweep(path: readonly Vector3[], options: SweepOptions): BufferGeometry {
+  const closed = options.closed ?? false;
+  const points = closed ? [...path, at(path, 0)] : [...path];
+  const count = points.length;
+  if (count < 2) {
+    throw new Error('sweep needs at least two points');
+  }
+  const radial = options.radial ?? BIKE_DETAIL.tubeRadial;
+  const fractions = lengthFractions(points);
+  const totalLength = pathLength(points);
+  const { tangents, normals } = transportFrames(points, closed, options.normalHint);
+
+  const positions: number[] = [];
+  const normalData: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const radiusB = options.radiusB ?? options.radius;
+  const delta = 1e-3;
+
+  for (let i = 0; i < count; i += 1) {
+    const f = at(fractions, i);
+    const ra = valueAt(options.radius, f);
+    const rb = valueAt(radiusB, f);
+    const slope =
+      totalLength > 0
+        ? (valueAt(options.radius, Math.min(f + delta, 1)) -
+            valueAt(options.radius, Math.max(f - delta, 0))) /
+          (2 * delta * totalLength)
+        : 0;
+    const t = at(tangents, i);
+    const n = at(normals, i);
+    const b = t.clone().cross(n);
+    const center = at(points, i);
+    for (let j = 0; j <= radial; j += 1) {
+      const angle = (j / radial) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      positions.push(
+        center.x + n.x * cos * ra + b.x * sin * rb,
+        center.y + n.y * cos * ra + b.y * sin * rb,
+        center.z + n.z * cos * ra + b.z * sin * rb,
+      );
+      const outward = n
+        .clone()
+        .multiplyScalar(cos * rb)
+        .addScaledVector(b, sin * ra)
+        .normalize()
+        .addScaledVector(t, -slope)
+        .normalize();
+      normalData.push(outward.x, outward.y, outward.z);
+      uvs.push(j / radial, f * totalLength);
+    }
+  }
+  const ring = radial + 1;
+  for (let i = 0; i < count - 1; i += 1) {
+    for (let j = 0; j < radial; j += 1) {
+      const a = i * ring + j;
+      const b = a + ring;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+
+  if ((options.caps ?? false) && !closed) {
+    for (const [index, sign] of [
+      [0, -1],
+      [count - 1, 1],
+    ] as const) {
+      const direction = at(tangents, index).clone().multiplyScalar(sign);
+      const centerIndex = positions.length / 3;
+      const center = at(points, index);
+      positions.push(center.x, center.y, center.z);
+      normalData.push(direction.x, direction.y, direction.z);
+      uvs.push(0.5, 0.5);
+      for (let j = 0; j <= radial; j += 1) {
+        const source = (index * ring + j) * 3;
+        positions.push(
+          positions[source] ?? 0,
+          positions[source + 1] ?? 0,
+          positions[source + 2] ?? 0,
+        );
+        normalData.push(direction.x, direction.y, direction.z);
+        uvs.push(0.5 + Math.cos((j / radial) * Math.PI * 2) / 2, 0.5);
+      }
+      for (let j = 0; j < radial; j += 1) {
+        const a = centerIndex + 1 + j;
+        if (sign > 0) {
+          indices.push(centerIndex, a, a + 1);
+        } else {
+          indices.push(centerIndex, a + 1, a);
+        }
+      }
+    }
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normalData, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/** Points along a centripetal Catmull-Rom curve, about `perMetre` samples per metre. */
+export function smoothPath(
+  points: readonly Vector3[],
+  perMetre: number = BIKE_DETAIL.tubePerMetre,
+): Vector3[] {
+  if (points.length < 3) {
+    return points.map((point) => point.clone());
+  }
+  const curve = new CatmullRomCurve3([...points], false, 'centripetal');
+  return curve.getPoints(Math.max(8, Math.ceil(curve.getLength() * perMetre)));
+}
+
+/** Matrix for an instance at `position`, local +y turned to `direction`, scaled and spun. */
+export function placement(
+  position: Vector3,
+  direction: Vector3 = UP,
+  scale: Vector3 | number = 1,
+  spin = 0,
+): Matrix4 {
+  const quaternion = new Quaternion().setFromUnitVectors(UP, direction.clone().normalize());
+  if (spin !== 0) {
+    quaternion.multiply(new Quaternion().setFromAxisAngle(UP, spin));
+  }
+  const size = typeof scale === 'number' ? new Vector3(scale, scale, scale) : scale;
+  return new Matrix4().compose(position, quaternion, size);
+}
+
+/** InstancedMesh for repeated details (fins, bolts, stitches, inserts). */
+export function instanced(
+  name: string,
+  geometry: BufferGeometry,
+  material: Material,
+  transforms: readonly Matrix4[],
+  parent?: Object3D,
+): InstancedMesh {
+  const result = new InstancedMesh(geometry, material, transforms.length);
+  result.name = name;
+  transforms.forEach((matrix, index) => {
+    result.setMatrixAt(index, matrix);
+  });
+  result.instanceMatrix.needsUpdate = true;
+  result.computeBoundingSphere();
+  result.castShadow = true;
+  result.receiveShadow = true;
+  parent?.add(result);
+  return result;
+}
+
+/** Merges geometries that share one material into a single draw; frees the inputs. */
+export function merge(geometries: readonly BufferGeometry[]): BufferGeometry {
+  const allIndexed = geometries.every((geometry) => geometry.index !== null);
+  const prepared = geometries.map((geometry) => {
+    const flat = allIndexed || geometry.index === null ? geometry : geometry.toNonIndexed();
+    if (!flat.hasAttribute('uv')) {
+      const count = flat.getAttribute('position').count;
+      flat.setAttribute('uv', new Float32BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    return flat;
+  });
+  /* mergeGeometries returns null for incompatible inputs (not reflected in its types). */
+  const merged = mergeGeometries(prepared) as BufferGeometry | null;
+  if (merged === null) {
+    throw new Error('geometries could not be merged');
+  }
+  for (const geometry of new Set([...geometries, ...prepared])) {
+    geometry.dispose();
+  }
+  return merged;
+}
+
+/**
+ * Hex bolt head with a washer, standing on the origin along +y. Unit size: 1 across the
+ * washer, scaled per instance. Six lathe segments make the hex; the top edge is chamfered.
+ */
+export function hexBoltGeometry(): BufferGeometry {
+  const head = new LatheGeometry(
+    [
+      new Vector2(0, 0.12),
+      new Vector2(0.37, 0.12),
+      new Vector2(0.37, 0.52),
+      new Vector2(0.3, 0.6),
+      new Vector2(0, 0.6),
+    ],
+    6,
+    Math.PI / 6,
+  );
+  const washer = new LatheGeometry(
+    [new Vector2(0, 0), new Vector2(0.5, 0), new Vector2(0.5, 0.12), new Vector2(0, 0.12)],
+    16,
+  );
+  return merge([head, washer]);
+}
+
+/** Button-head socket screw used on custom covers: domed cap with a hex recess, along +y. */
+export function buttonBoltGeometry(): BufferGeometry {
+  return new LatheGeometry(
+    [
+      new Vector2(0, 0.18),
+      new Vector2(0.16, 0.18),
+      new Vector2(0.18, 0.3),
+      new Vector2(0.3, 0.34),
+      new Vector2(0.43, 0.29),
+      new Vector2(0.5, 0.16),
+      new Vector2(0.5, 0),
+      new Vector2(0, 0),
+    ].reverse(),
+    12,
+  );
+}
+
+/** Superellipse outline centred on the origin (exponent 2 is an ellipse, larger is squarer). */
+export function superellipseShape(
+  halfWidth: number,
+  halfHeight: number,
+  exponent: number,
+  segments: number = BIKE_DETAIL.circleSamples * 2,
+): Shape {
+  const points: Vector2[] = [];
+  for (let i = 0; i < segments; i += 1) {
+    const angle = (i / segments) * Math.PI * 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    points.push(
+      new Vector2(
+        halfWidth * Math.sign(cos) * Math.abs(cos) ** (2 / exponent),
+        halfHeight * Math.sign(sin) * Math.abs(sin) ** (2 / exponent),
+      ),
+    );
+  }
+  return new Shape(points);
+}
+
+/** Closed outline through `points` (counter-clockwise) with rounded corners. */
+export function roundedPolygon(points: readonly Pair[], radius: number | readonly number[]): Shape {
+  const n = points.length;
+  const radii = (i: number): number =>
+    typeof radius === 'number' ? radius : (radius[((i % n) + n) % n] ?? 0);
+  const outline: Vector2[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const prev = at(points, (i - 1 + n) % n);
+    const corner = at(points, i);
+    const next = at(points, (i + 1) % n);
+    const arc = filletProfile([prev, corner, next], radii(i));
+    outline.push(...arc.slice(1, -1));
+  }
+  return new Shape(outline);
 }

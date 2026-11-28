@@ -19,6 +19,10 @@
   --color-text: #f2f2f2;
   --color-text-muted: rgb(242 242 242 / 0.55);
 
+  /* Metals of the WebGL scene: brake disc steel and black chrome. */
+  --color-steel: #8c9096;
+  --color-chrome-dark: #3c3f44;
+
   --font-sans: 'Inter Variable', 'Helvetica Neue', Arial, sans-serif;
 
   --tracking-caps: 0.32em;

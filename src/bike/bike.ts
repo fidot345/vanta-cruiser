@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group, type Texture } from 'three';
 import { disposeGeometries } from '../core/dispose.ts';
 import type { SceneColors } from '../core/tokens.ts';
 import { PART_IDS, placePart, type PartId } from './assembly.ts';
@@ -35,8 +35,8 @@ export interface Bike {
 }
 
 /** Builds every part group, places it at its assembled pose and returns the whole bike. */
-export function createBike(colors: SceneColors): Bike {
-  const materials = createBikeMaterials(colors);
+export function createBike(colors: SceneColors, environment?: Texture): Bike {
+  const materials = createBikeMaterials(colors, environment);
   const group = new Group();
   group.name = 'vanta-cruiser';
 

@@ -7,6 +7,8 @@ export const SCENE_COLOR_TOKENS = {
   copper: '--color-copper',
   copperLight: '--color-copper-light',
   text: '--color-text',
+  steel: '--color-steel',
+  chromeDark: '--color-chrome-dark',
 } as const;
 
 export type SceneColorName = keyof typeof SCENE_COLOR_TOKENS;
@@ -23,15 +25,10 @@ export function parseTokenColor(name: string, value: string): Color {
 
 export function readSceneColors(root: Element = document.documentElement): SceneColors {
   const style = getComputedStyle(root);
-  const read = (name: SceneColorName): Color => {
+  const colors = {} as Record<SceneColorName, Color>;
+  for (const name of Object.keys(SCENE_COLOR_TOKENS) as SceneColorName[]) {
     const token = SCENE_COLOR_TOKENS[name];
-    return parseTokenColor(token, style.getPropertyValue(token));
-  };
-  return {
-    black: read('black'),
-    graphite: read('graphite'),
-    copper: read('copper'),
-    copperLight: read('copperLight'),
-    text: read('text'),
-  };
+    colors[name] = parseTokenColor(token, style.getPropertyValue(token));
+  }
+  return colors;
 }

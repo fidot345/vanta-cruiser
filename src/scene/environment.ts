@@ -1,6 +1,19 @@
-import { PMREMGenerator, type Texture, type WebGLRenderer } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  BackSide,
+  BoxGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  PMREMGenerator,
+  Scene,
+  type Texture,
+  type WebGLRenderer,
+} from 'three';
 import { LIGHTING_CONFIG } from '../config/lighting.ts';
+import { disposeObject } from '../core/dispose.ts';
+import type { SceneColors } from '../core/tokens.ts';
 
 export interface StudioEnvironment {
   texture: Texture;
@@ -9,18 +22,54 @@ export interface StudioEnvironment {
 }
 
 /**
- * Image-based lighting generated in code (no HDRI download): RoomEnvironment
- * prefiltered through PMREM. Kept dim so the copper rim lights stay dominant.
+ * Image-based lighting generated in code (no HDRI download): a dark studio room with
+ * emissive softboxes (HDR radiance), prefiltered through PMREM. Colours from tokens.css.
  */
-export function createEnvironment(renderer: WebGLRenderer): StudioEnvironment {
+export function createEnvironment(renderer: WebGLRenderer, colors: SceneColors): StudioEnvironment {
+  const { room, softboxes, sigma, intensity } = LIGHTING_CONFIG.environment;
+  const studio = new Scene();
+
+  /* Walls fade from near black at the floor to a dim grey ceiling, so metals and copper
+     always have something to mirror between the softboxes. */
+  const wallGeometry = new BoxGeometry(room.width, room.height, room.depth, 1, 12, 1);
+  const position = wallGeometry.getAttribute('position');
+  const shades: number[] = [];
+  for (let i = 0; i < position.count; i += 1) {
+    const t = position.getY(i) / room.height + 0.5;
+    const level = room.floorLevel + (room.ceilingLevel - room.floorLevel) * t ** 1.5;
+    const shade = colors.text.clone().multiplyScalar(level);
+    shades.push(shade.r, shade.g, shade.b);
+  }
+  wallGeometry.setAttribute('color', new Float32BufferAttribute(shades, 3));
+  const walls = new Mesh(
+    wallGeometry,
+    new MeshBasicMaterial({ vertexColors: true, side: BackSide }),
+  );
+  walls.position.y = room.floor + room.height / 2;
+  studio.add(walls);
+
+  for (const box of softboxes) {
+    const panel = new Mesh(
+      new PlaneGeometry(box.size[0], box.size[1]),
+      new MeshBasicMaterial({
+        color: colors[box.color].clone().multiplyScalar(box.intensity),
+        side: DoubleSide,
+      }),
+    );
+    panel.position.set(...box.position);
+    panel.lookAt(...box.aim);
+    studio.add(panel);
+  }
+
   const pmrem = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const target = pmrem.fromScene(room, LIGHTING_CONFIG.environment.sigma);
-  room.dispose();
+  const target = pmrem.fromScene(studio, sigma);
   pmrem.dispose();
+  for (const child of [...studio.children]) {
+    disposeObject(child);
+  }
   return {
     texture: target.texture,
-    intensity: LIGHTING_CONFIG.environment.intensity,
+    intensity,
     dispose: () => {
       target.dispose();
     },

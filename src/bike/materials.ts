@@ -1,13 +1,36 @@
-import { MeshPhysicalMaterial } from 'three';
-import { BIKE_MATERIAL_CONFIG } from '../config/bike.ts';
+import { AdditiveBlending, MeshPhysicalMaterial, Vector2, type Texture } from 'three';
+import {
+  BIKE_MATERIAL_CONFIG,
+  BIKE_REFLECTIONS,
+  LEATHER_GRAIN,
+  TREAD,
+  TYRES,
+} from '../config/bike.ts';
 import type { SceneColors } from '../core/tokens.ts';
+import { createLeatherMaps, createTreadMaps, type SurfaceMaps } from './textures.ts';
+import { tyreSection } from './tyre.ts';
 
 /**
- * Temporary stage-2 material set: matte black for most metal, gloss lacquer for the tank,
- * copper for the pin stripe and wheel inserts, rubber, and a lit headlight lens.
- * One shared instance per id; the stage-3 library replaces these.
+ * Surface library from BRIEF section 2, one shared MeshPhysicalMaterial per surface:
+ * gloss lacquer with clear coat, gloss and satin black metal, matte black, black chrome,
+ * copper, steel, tyre rubber with a procedural tread, grip rubber, leather, headlight glass,
+ * reflector and LED emitters. Colours come from tokens.css.
  */
-export const BIKE_MATERIAL_IDS = ['matteBlack', 'glossBlack', 'copper', 'rubber', 'lens'] as const;
+export const BIKE_MATERIAL_IDS = [
+  'paint',
+  'gloss',
+  'satin',
+  'matte',
+  'darkChrome',
+  'copper',
+  'steel',
+  'rubber',
+  'grip',
+  'leather',
+  'glass',
+  'reflector',
+  'led',
+] as const;
 
 export type BikeMaterialId = (typeof BIKE_MATERIAL_IDS)[number];
 
@@ -15,23 +38,76 @@ export type BikeMaterials = Readonly<Record<BikeMaterialId, MeshPhysicalMaterial
   dispose: () => void;
 };
 
-export function createBikeMaterials(colors: SceneColors): BikeMaterials {
+/**
+ * `environment` is the studio map; given directly to every surface so its own reflection
+ * level (BIKE_REFLECTIONS) applies. Omitted in tests.
+ */
+export function createBikeMaterials(colors: SceneColors, environment?: Texture): BikeMaterials {
   const config = BIKE_MATERIAL_CONFIG;
+  const section = tyreSection(TYRES.front);
+  const tread: SurfaceMaps = createTreadMaps(section.length, section.circumference);
+  tread.normal.repeat.set(TREAD.periods, 1);
+  tread.occlusionRoughness.repeat.copy(tread.normal.repeat);
+  const leather: SurfaceMaps = createLeatherMaps();
+  /* Seat UVs are in metres; one texture tile covers LEATHER_GRAIN.tile. */
+  leather.normal.repeat.set(1 / LEATHER_GRAIN.tile, 1 / LEATHER_GRAIN.tile);
+  leather.occlusionRoughness.repeat.copy(leather.normal.repeat);
+
+  const { rubber: rubberConfig, leather: leatherConfig, led: ledConfig } = config;
   const set: Record<BikeMaterialId, MeshPhysicalMaterial> = {
-    matteBlack: new MeshPhysicalMaterial({ color: colors.graphite, ...config.matteBlack }),
-    glossBlack: new MeshPhysicalMaterial({ color: colors.black, ...config.glossBlack }),
+    paint: new MeshPhysicalMaterial({ color: colors.black, ...config.paint }),
+    gloss: new MeshPhysicalMaterial({ color: colors.black, ...config.gloss }),
+    satin: new MeshPhysicalMaterial({ color: colors.black, ...config.satin }),
+    matte: new MeshPhysicalMaterial({ color: colors.black, ...config.matte }),
+    darkChrome: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.darkChrome }),
     copper: new MeshPhysicalMaterial({ color: colors.copper, ...config.copper }),
-    rubber: new MeshPhysicalMaterial({ color: colors.black, ...config.rubber }),
-    lens: new MeshPhysicalMaterial({
+    steel: new MeshPhysicalMaterial({ color: colors.steel, ...config.steel }),
+    rubber: new MeshPhysicalMaterial({
+      color: colors.graphite,
+      roughness: rubberConfig.roughness,
+      metalness: rubberConfig.metalness,
+      normalMap: tread.normal,
+      normalScale: new Vector2(rubberConfig.normalScale, rubberConfig.normalScale),
+      roughnessMap: tread.occlusionRoughness,
+      aoMap: tread.occlusionRoughness,
+      aoMapIntensity: rubberConfig.aoMapIntensity,
+    }),
+    grip: new MeshPhysicalMaterial({ color: colors.black, ...config.grip }),
+    leather: new MeshPhysicalMaterial({
+      color: colors.black,
+      roughness: leatherConfig.roughness,
+      metalness: leatherConfig.metalness,
+      sheen: leatherConfig.sheen,
+      sheenColor: colors.graphite,
+      sheenRoughness: leatherConfig.sheenRoughness,
+      clearcoat: leatherConfig.clearcoat,
+      clearcoatRoughness: leatherConfig.clearcoatRoughness,
+      normalMap: leather.normal,
+      normalScale: new Vector2(leatherConfig.normalScale, leatherConfig.normalScale),
+      roughnessMap: leather.occlusionRoughness,
+    }),
+    glass: new MeshPhysicalMaterial({
+      color: colors.black,
+      ...config.glass,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    }),
+    reflector: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.reflector }),
+    led: new MeshPhysicalMaterial({
       color: colors.black,
       emissive: colors.text,
-      roughness: config.lens.roughness,
-      metalness: config.lens.metalness,
-      emissiveIntensity: config.lens.emissiveIntensity,
+      roughness: ledConfig.roughness,
+      metalness: ledConfig.metalness,
+      emissiveIntensity: ledConfig.emissiveIntensity,
     }),
   };
   for (const id of BIKE_MATERIAL_IDS) {
     set[id].name = id;
+    if (environment !== undefined) {
+      set[id].envMap = environment;
+      set[id].envMapIntensity = BIKE_REFLECTIONS[id];
+    }
   }
   return {
     ...set,
@@ -39,6 +115,8 @@ export function createBikeMaterials(colors: SceneColors): BikeMaterials {
       for (const id of BIKE_MATERIAL_IDS) {
         set[id].dispose();
       }
+      tread.dispose();
+      leather.dispose();
     },
   };
 }
