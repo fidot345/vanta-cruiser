@@ -1,0 +1,26 @@
+/*
+ * Design tokens. The only source of colours and fonts for both the DOM and the WebGL scene
+ * (the scene reads these variables at start-up, see src/core/tokens.ts).
+ */
+
+@font-face {
+  font-family: 'Inter Variable';
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --color-black: #050505;
+  --color-graphite: #1a1a1a;
+  --color-copper: #b87333;
+  --color-copper-light: #e0a070;
+  --color-text: #f2f2f2;
+  --color-text-muted: rgb(242 242 242 / 0.55);
+
+  --font-sans: 'Inter Variable', 'Helvetica Neue', Arial, sans-serif;
+
+  --tracking-caps: 0.32em;
+  --line-thin: 1px;
+}
