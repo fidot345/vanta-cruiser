@@ -1,4 +1,4 @@
-import { Fog, Mesh, MeshPhysicalMaterial, PlaneGeometry, Scene } from 'three';
+import { Fog, Mesh, MeshPhysicalMaterial, PlaneGeometry, Scene, type Texture } from 'three';
 import { LIGHTING_CONFIG } from '../config/lighting.ts';
 import { disposeObject } from '../core/dispose.ts';
 import type { SceneColors } from '../core/tokens.ts';
@@ -10,7 +10,7 @@ export interface Studio {
 }
 
 /** Black studio: background and fog from the black token, a dark glossy floor that fades out. */
-export function createStudio(colors: SceneColors): Studio {
+export function createStudio(colors: SceneColors, environment: Texture): Studio {
   const scene = new Scene();
   scene.background = colors.black.clone();
   scene.fog = new Fog(colors.black.getHex(), LIGHTING_CONFIG.fog.near, LIGHTING_CONFIG.fog.far);
@@ -24,6 +24,9 @@ export function createStudio(colors: SceneColors): Studio {
       metalness: floorConfig.metalness,
       clearcoat: floorConfig.clearcoat,
       clearcoatRoughness: floorConfig.clearcoatRoughness,
+      /* Set on the material (not only scene.environment) so envMapIntensity is honoured. */
+      envMap: environment,
+      envMapIntensity: floorConfig.envMapIntensity,
     }),
   );
   floor.name = 'floor';

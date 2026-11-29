@@ -1,4 +1,4 @@
-import { Box3, Color, type BufferGeometry, type Mesh, type Object3D } from 'three';
+import { Box3, Color, InstancedMesh, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BIKE_LAYOUT, TYRES } from '../config/bike.ts';
 import { isMesh } from '../core/dispose.ts';
@@ -6,6 +6,7 @@ import type { SceneColors } from '../core/tokens.ts';
 import { ASSEMBLY, PART_IDS } from './assembly.ts';
 import { createBike } from './bike.ts';
 import { LAYOUT, tyreSize } from './layout.ts';
+import { BIKE_MATERIAL_IDS } from './materials.ts';
 
 const colors: SceneColors = {
   black: new Color(0x050505),
@@ -13,6 +14,8 @@ const colors: SceneColors = {
   copper: new Color(0xb87333),
   copperLight: new Color(0xe0a070),
   text: new Color(0xf2f2f2),
+  steel: new Color(0x8c9096),
+  chromeDark: new Color(0x3c3f44),
 };
 
 function meshes(root: Object3D): Mesh[] {
@@ -30,7 +33,21 @@ const box = (object: Object3D): Box3 => {
   return new Box3().setFromObject(object);
 };
 
-describe('bike model (stage 2 silhouette)', () => {
+/** Triangles drawn for one frame of the bike (instances counted). */
+export function countTriangles(root: Object3D): number {
+  let total = 0;
+  root.traverse((object) => {
+    if (isMesh(object)) {
+      const { geometry } = object;
+      const vertices = geometry.index?.count ?? geometry.getAttribute('position').count;
+      const instances = object instanceof InstancedMesh ? object.count : 1;
+      total += (vertices / 3) * instances;
+    }
+  });
+  return total;
+}
+
+describe('bike model (stage 3 detail)', () => {
   const bike = createBike(colors);
 
   it('builds all ten part groups with real geometry', () => {
@@ -56,7 +73,8 @@ describe('bike model (stage 2 silhouette)', () => {
     expect(size.min.y).toBeCloseTo(0, 2);
     expect(size.max.y).toBeGreaterThan(1.35);
     expect(size.max.y).toBeLessThan(1.6);
-    expect(size.max.z - size.min.z).toBeLessThan(1);
+    /* Wide pointed apes from the photo: about a metre across the bar ends. */
+    expect(size.max.z - size.min.z).toBeLessThan(1.06);
   });
 
   it('uses 240/40 R18 tyres on a 1.665 m wheelbase', () => {
@@ -67,6 +85,22 @@ describe('bike model (stage 2 silhouette)', () => {
     expect(LAYOUT.frontAxle.x - LAYOUT.rearAxle.x).toBeCloseTo(1.665, 6);
     const front = box(bike.parts.wheels.getObjectByName('wheel-front') ?? bike.group);
     expect(front.max.z - front.min.z).toBeCloseTo(0.24, 2);
+  });
+
+  it('stays within the 250k triangle budget', () => {
+    expect(countTriangles(bike.group)).toBeLessThan(250_000);
+  });
+
+  it('draws repeated details as instanced meshes', () => {
+    const instancedNames: string[] = [];
+    bike.group.traverse((object) => {
+      if (object instanceof InstancedMesh) {
+        instancedNames.push(object.name);
+      }
+    });
+    for (const name of ['engine-fins', 'wheel-front-inserts', 'seat-stitches', 'fork-bolts']) {
+      expect(instancedNames).toContain(name);
+    }
   });
 
   it('places the seat low point at the seat height', () => {
@@ -106,19 +140,14 @@ describe('bike model (stage 2 silhouette)', () => {
       });
     }
     let materialsFreed = 0;
-    for (const material of [
-      disposable.materials.matteBlack,
-      disposable.materials.glossBlack,
-      disposable.materials.copper,
-      disposable.materials.rubber,
-      disposable.materials.lens,
-    ]) {
+    for (const id of BIKE_MATERIAL_IDS) {
+      const material = disposable.materials[id];
       material.addEventListener('dispose', () => {
         materialsFreed += 1;
       });
     }
     disposable.dispose();
     expect(freed).toBe(geometries.size);
-    expect(materialsFreed).toBe(5);
+    expect(materialsFreed).toBe(BIKE_MATERIAL_IDS.length);
   });
 });

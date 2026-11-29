@@ -25,18 +25,25 @@ test('loader shows IGNITION and a copper progress line', async ({ page }) => {
   await expect(loader).toHaveCount(0);
 });
 
+/** The reference view is shot in the photo's own 1080×1350 frame for a direct comparison. */
+const PHOTO_FRAME = { width: 1080, height: 1350 };
+const DESKTOP_FRAME = { width: 1440, height: 900 };
+
 const PREVIEWS = [
-  ['threeQuarter', 'stage-2-three-quarter'],
-  ['profile', 'stage-2-profile'],
-  ['front', 'stage-2-front'],
-  ['top', 'stage-2-top'],
+  ['reference', 'stage-3-reference', PHOTO_FRAME],
+  ['threeQuarter', 'stage-3-three-quarter', DESKTOP_FRAME],
+  ['profile', 'stage-3-profile', DESKTOP_FRAME],
+  ['front', 'stage-3-front', DESKTOP_FRAME],
+  ['top', 'stage-3-top', DESKTOP_FRAME],
 ] as const;
 
-test('bike renders from every preview angle without errors (stage 2 previews)', async ({
+test('bike renders from every preview angle without errors (stage 3 previews)', async ({
   page,
 }) => {
+  test.setTimeout(240_000);
   const errors = collectErrors(page);
-  for (const [view, file] of PREVIEWS) {
+  for (const [view, file, frame] of PREVIEWS) {
+    await page.setViewportSize(frame);
     await page.goto(`/?quality=high&view=${view}`);
     await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
       timeout: READY_TIMEOUT,

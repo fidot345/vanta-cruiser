@@ -5,10 +5,15 @@ export interface CameraView {
   target: Point3;
   /** Camera up vector; needed for the straight-down top view. */
   up: Point3;
+  /** Vertical field of view for this view, degrees; the shared default otherwise. */
+  fov?: number;
 }
 
-/** Named views: the hero 3/4 and the orthogonal checks used for stage previews. */
-export const CAMERA_VIEW_IDS = ['threeQuarter', 'profile', 'front', 'top'] as const;
+/**
+ * Named views: the hero 3/4, the reference-photo match and the orthogonal checks used for
+ * stage previews.
+ */
+export const CAMERA_VIEW_IDS = ['threeQuarter', 'reference', 'profile', 'front', 'top'] as const;
 
 export type CameraViewId = (typeof CAMERA_VIEW_IDS)[number];
 
@@ -29,6 +34,18 @@ export const CAMERA_CONFIG = {
       position: { x: 2.6, y: 0.36, z: 2.25 },
       target: { x: 0.02, y: 0.7, z: 0 },
       up: Y_UP,
+    },
+    /**
+     * Camera of docs/reference.jpg: low front-right 3/4 with a phone wide angle. Solved
+     * from 9 photo points (tyre contact patches, hub faces, headlight centre, the four bar
+     * bends), 18 px RMS on the 1080×1350 frame;
+     * compare at a 1080×1350 viewport, the photo's own frame.
+     */
+    reference: {
+      position: { x: 1.813, y: 0.837, z: 2.003 },
+      target: { x: -0.029, y: 0.561, z: -0.349 },
+      up: Y_UP,
+      fov: 48.3,
     },
     profile: {
       position: { x: 0, y: 0.72, z: 4.7 },

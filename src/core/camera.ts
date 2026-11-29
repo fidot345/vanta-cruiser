@@ -1,5 +1,10 @@
 import { PerspectiveCamera, Vector3 } from 'three';
-import { CAMERA_CONFIG, CAMERA_VIEW_IDS, type CameraViewId } from '../config/camera.ts';
+import {
+  CAMERA_CONFIG,
+  CAMERA_VIEW_IDS,
+  type CameraView,
+  type CameraViewId,
+} from '../config/camera.ts';
 
 export interface StudioCamera {
   camera: PerspectiveCamera;
@@ -11,7 +16,7 @@ export function isCameraViewId(value: string | null): value is CameraViewId {
   return value !== null && (CAMERA_VIEW_IDS as readonly string[]).includes(value);
 }
 
-/** Reads a `?view=threeQuarter|profile|front|top` override (QA, stage previews). */
+/** Reads a `?view=threeQuarter|reference|profile|front|top` override (QA, stage previews). */
 export function parseCameraView(search: string): CameraViewId | null {
   const value = new URLSearchParams(search).get('view');
   return isCameraViewId(value) ? value : null;
@@ -34,11 +39,14 @@ export function applyCameraView(
   target: Vector3,
   view: CameraViewId,
 ): void {
-  const { position, target: lookAt, up } = CAMERA_CONFIG.views[view];
+  const settings: CameraView = CAMERA_CONFIG.views[view];
+  const { position, target: lookAt, up } = settings;
   camera.position.set(position.x, position.y, position.z);
   camera.up.set(up.x, up.y, up.z);
   target.set(lookAt.x, lookAt.y, lookAt.z);
   camera.lookAt(target);
+  camera.fov = settings.fov ?? CAMERA_CONFIG.fov;
+  camera.updateProjectionMatrix();
 }
 
 export function updateCameraAspect(camera: PerspectiveCamera, width: number, height: number): void {

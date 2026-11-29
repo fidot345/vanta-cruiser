@@ -53,6 +53,7 @@ export interface AdaptiveConfig {
   slowFrameMs: number;
   fastFrameMs: number;
   fastWindowsToUpgrade: number;
+  upgradeProbationWindows: number;
   settleFrames: number;
   dprStep: number;
   maxDeltaMs: number;
@@ -69,6 +70,11 @@ export const ADAPTIVE_CONFIG: Readonly<AdaptiveConfig> = {
   fastFrameMs: 16.9,
   /** Consecutive fast windows needed before raising DPR again. */
   fastWindowsToUpgrade: 6,
+  /**
+   * Windows after a DPR raise during which a slow window marks the raise as failed.
+   * A failed DPR is never tried again in that tier, so DPR cannot oscillate.
+   */
+  upgradeProbationWindows: 8,
   /** Frames ignored after any change, so the new settings can settle. */
   settleFrames: 30,
   dprStep: 0.25,
