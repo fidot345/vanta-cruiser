@@ -29,18 +29,23 @@ test('loader shows IGNITION and a copper progress line', async ({ page }) => {
 const PHOTO_FRAME = { width: 1080, height: 1350 };
 const DESKTOP_FRAME = { width: 1440, height: 900 };
 
-/** Every named view renders; the stage 3b previews are saved for the customer. */
+/** Every named view renders; the stage 3c previews are saved for the customer. */
 const VIEWS = [
-  ['reference', PHOTO_FRAME, 'stage-3b-reference'],
-  ['exploded', DESKTOP_FRAME, 'stage-3b-exploded'],
-  ['profile', DESKTOP_FRAME, 'stage-3b-profile'],
+  ['reference', PHOTO_FRAME, 'stage-3c-reference'],
+  ['exploded', DESKTOP_FRAME, 'stage-3c-exploded'],
+  ['profile', DESKTOP_FRAME, 'stage-3c-profile'],
   ['threeQuarter', DESKTOP_FRAME, null],
   ['front', DESKTOP_FRAME, null],
   ['top', DESKTOP_FRAME, null],
+  ['closeExhaust', DESKTOP_FRAME, null],
+  ['closeRear', DESKTOP_FRAME, null],
+  ['closeTank', DESKTOP_FRAME, null],
+  ['closeEngine', DESKTOP_FRAME, null],
+  ['closeEngineLeft', DESKTOP_FRAME, null],
 ] as const;
 
-test('bike renders from every view without errors (stage 3b previews)', async ({ page }) => {
-  test.setTimeout(240_000);
+test('bike renders from every view without errors (stage 3c previews)', async ({ page }) => {
+  test.setTimeout(360_000);
   const errors = collectErrors(page);
   for (const [view, frame, file] of VIEWS) {
     await page.setViewportSize(frame);
