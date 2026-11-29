@@ -1,15 +1,24 @@
 import { InstancedMesh, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BIKE_LAYOUT, HANDLEBAR_DIMENSIONS, TYRES } from '../config/bike.ts';
+import {
+  BIKE_LAYOUT,
+  ENGINE_DIMENSIONS,
+  EXHAUST_DIMENSIONS,
+  FRAME_DIMENSIONS,
+  HANDLEBAR_DIMENSIONS,
+  TYRES,
+} from '../config/bike.ts';
 import { ASSEMBLY } from './assembly.ts';
 import { createBike } from './bike.ts';
 import { LAYOUT, tyreSize } from './layout.ts';
 import { BIKE_MATERIAL_IDS } from './materials.ts';
 import { GROUP_IDS, OBJECT_IDS } from './object-ids.ts';
+import { rearFenderTop } from './shared/fender.ts';
 import { BAR_CORNERS } from './shared/handlebar.ts';
+import { seatSurface } from './shared/seat.ts';
 import { countTriangles, meshes, TEST_COLORS, worldBox } from './test-utils.ts';
 
-describe('bike model (stage 3b objects)', () => {
+describe('bike model (stage 3c shape)', () => {
   const bike = createBike(TEST_COLORS);
 
   it('builds every object with real geometry under one of the ten group nodes', () => {
@@ -67,6 +76,10 @@ describe('bike model (stage 3b objects)', () => {
       'fork-bolts',
       'tank-gauge-ticks',
       'hub-seals',
+      'exhaust-shield-clamps',
+      'engine-rocker-bolts',
+      'engine-primary-bolts',
+      'engine-belt-teeth',
     ]) {
       expect(instancedNames).toContain(name);
     }
@@ -134,6 +147,88 @@ describe('bike model (stage 3b objects)', () => {
     expect(fairing.max.x).toBeGreaterThan(engine.max.x);
     const vents = bike.objects['lower-fairing'].getObjectByName('lower-fairing-vent-face');
     expect(vents).toBeDefined();
+  });
+
+  /** Smallest distance from a bike-space point to the vertices of a named mesh. */
+  const nearest = (objectId: (typeof OBJECT_IDS)[number], name: string, point: Vector3) => {
+    const found = meshes(bike.objects[objectId]).find((mesh) => mesh.name === name);
+    if (found === undefined) {
+      throw new Error(`${name} missing`);
+    }
+    found.updateWorldMatrix(true, false);
+    const position = found.geometry.getAttribute('position');
+    const vertex = new Vector3();
+    let best = Infinity;
+    for (let i = 0; i < position.count; i += 1) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(found.matrixWorld);
+      best = Math.min(best, vertex.distanceTo(point));
+    }
+    return best;
+  };
+
+  it('runs each 45 mm header from its port flange into its muffler without a gap', () => {
+    const r = EXHAUST_DIMENSIONS.headerRadius;
+    expect(r * 2).toBeCloseTo(0.045, 4);
+    const boss = ENGINE_DIMENSIONS.portBoss.length;
+    for (const [name, port, direction, inlet] of [
+      [
+        'exhaust-header-front',
+        LAYOUT.frontExhaustPort,
+        LAYOUT.frontExhaustDirection,
+        EXHAUST_DIMENSIONS.lowerMuffler.from,
+      ],
+      [
+        'exhaust-header-rear',
+        LAYOUT.rearExhaustPort,
+        LAYOUT.rearExhaustDirection,
+        EXHAUST_DIMENSIONS.upperMuffler.from,
+      ],
+    ] as const) {
+      const flange = port.clone().addScaledVector(direction, boss);
+      expect(nearest('exhaust-headers', name, flange)).toBeLessThan(r * 1.1);
+      expect(nearest('exhaust-headers', name, new Vector3(...inlet))).toBeLessThan(r * 1.1);
+    }
+    /* Front header feeds the lower muffler, rear header the upper one, stacked. */
+    expect(EXHAUST_DIMENSIONS.upperMuffler.from[1]).toBeGreaterThan(
+      EXHAUST_DIMENSIONS.lowerMuffler.from[1],
+    );
+  });
+
+  it('builds the rear fender wider than the tyre and raised over it', () => {
+    const shell = worldBox(
+      bike.objects['fender-rear'].getObjectByName('fender-rear-shell') ?? bike.group,
+    );
+    expect(shell.max.z - shell.min.z).toBeGreaterThan(TYRES.rear.widthMm * 0.001 + 0.04);
+    expect(FRAME_DIMENSIONS.rearFender.crownGap).toBeGreaterThanOrEqual(0.025);
+    const crown = rearFenderTop(LAYOUT.rearAxle.x, 0);
+    expect(crown).not.toBeNull();
+    expect((crown ?? 0) - LAYOUT.rearAxle.y - LAYOUT.rearTyre.outerRadius).toBeGreaterThan(0.025);
+  });
+
+  it('lays the rear of the seat on the fender without a gap', () => {
+    const surface = seatSurface();
+    let checked = 0;
+    for (let k = 0; k <= 40; k += 1) {
+      const u = 0.6 + (0.4 * k) / 40;
+      const bottom = surface.pointAt(u, -Math.PI / 2).add(LAYOUT.seatLow);
+      const fender = rearFenderTop(bottom.x, bottom.z);
+      if (fender === null || bottom.x > -0.57) {
+        continue;
+      }
+      checked += 1;
+      expect(bottom.y - fender).toBeGreaterThanOrEqual(-0.0005);
+      expect(bottom.y - fender).toBeLessThan(0.002);
+    }
+    expect(checked).toBeGreaterThan(5);
+  });
+
+  it('gives the cylinders dense, thin cooling fins', () => {
+    const { barrel, head } = ENGINE_DIMENSIONS.fins;
+    const pitch = (barrel.to - barrel.from) / (barrel.count - 1);
+    expect(pitch).toBeLessThan(0.008);
+    expect(ENGINE_DIMENSIONS.fins.thickness).toBeLessThan(0.003);
+    const fins = bike.objects['engine-block'].getObjectByName('engine-fins');
+    expect(fins instanceof InstancedMesh ? fins.count : 0).toBe((barrel.count + head.count) * 2);
   });
 
   it('stitches the seat with black thread', () => {

@@ -68,7 +68,7 @@ export const TYRES: Readonly<Record<'front' | 'rear', TyreSpec>> = {
   rear: { widthMm: 240, aspectPct: 40, rimIn: 18 },
 };
 
-/** Tessellation. Budget: under 250k triangles for the whole bike (bike.test.ts checks it). */
+/** Tessellation. Budget: 500–600k triangles for the whole bike (BRIEF 7.1; bike.test.ts). */
 export const BIKE_DETAIL = {
   /** Around the tyre; the body, rings and fenders use their own counts below. */
   wheelSegments: 96,
@@ -693,7 +693,7 @@ export const SEAT_DIMENSIONS = {
     { x: 0.1, halfWidth: 0.105, top: 0.03, waist: -0.01, bottom: -0.06 },
     { x: 0.0, halfWidth: 0.15, top: 0.0, waist: -0.04, bottom: -0.09 },
     { x: -0.08, halfWidth: 0.168, top: 0.006, waist: -0.04, bottom: -0.092 },
-    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.125 },
+    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.14 },
     { x: -0.2, halfWidth: 0.145, top: 0.058, waist: 0.012, bottom: -0.13 },
     { x: -0.24, halfWidth: 0.122, top: 0.07, waist: 0.026, bottom: -0.13 },
     { x: -0.268, halfWidth: 0.06, top: 0.06, waist: 0.03, bottom: -0.13 },
@@ -701,7 +701,7 @@ export const SEAT_DIMENSIONS = {
   topExponent: 4,
   bottomExponent: 6,
   /** Rounds the crease where the pan leaves the fender (smooth maximum width), metres. */
-  restBlend: 0.012,
+  restBlend: 0.006,
   /**
    * Raised centre panel: length fractions and half-angle from the top (degrees) of the
    * section it covers, its height and the soft edge (fraction of the panel).
