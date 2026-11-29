@@ -509,7 +509,8 @@ export const HEADLIGHT_DIMENSIONS = {
 export const TANK_DIMENSIONS = {
   /**
    * Teardrop tank from the photo, 0.63 m long, nose at the origin: tall blunt nose, the top
-   * line falling to the seat, a deep rounded underside and a tapered tail.
+   * line falling to the seat, deep convex flanks over a crisp lower edge and a tapered
+   * tail.
    */
   stations: [
     { x: 0, halfWidth: 0.07, top: 0.16, waist: 0.085, bottom: 0.025 },
@@ -522,14 +523,22 @@ export const TANK_DIMENSIONS = {
     { x: -0.57, halfWidth: 0.098, top: 0.126, waist: 0.05, bottom: -0.012 },
     { x: -0.625, halfWidth: 0.05, top: 0.095, waist: 0.045, bottom: 0.008 },
   ] satisfies readonly LoftStation[],
-  /** Superellipse exponents: higher is boxier. */
-  topExponent: 2.6,
-  bottomExponent: 3.4,
+  /**
+   * Superellipse exponents: higher is boxier. A broad crown turning tightly into the
+   * flanks, and a square lower half that gives the crisp lower edge.
+   */
+  topExponent: 2.9,
+  bottomExponent: 6.5,
+  /** Shell tessellation: rings along the length, points round each section. */
+  rings: 84,
+  around: 96,
   /** Frame tunnel raised into the underside at the centre line. */
   tunnelDepth: 0.05,
   /**
-   * Copper crescent inlaid in each flank behind the nose, as in the photo: keys are
-   * [length fraction, section angle in degrees], top end first. Width swells to the middle.
+   * Thin copper edge inlaid in each flank behind the nose, as in the photo: a crescent
+   * through keys [length fraction, section angle in degrees], top end first, with a flat
+   * top and crisp sides; it swells a little to the middle and tapers at the tips. A paint
+   * pinstripe runs alongside it, `offset` further back along the length.
    */
   stripe: {
     keys: [
@@ -542,11 +551,49 @@ export const TANK_DIMENSIONS = {
       [0.345, -42],
       [0.4, -50],
     ] satisfies readonly Pair[],
-    samples: 72,
-    maxHalfWidth: 0.0058,
-    endHalfWidth: 0.0003,
-    height: 0.0011,
+    samples: 96,
+    maxHalfWidth: 0.0028,
+    endHalfWidth: 0.0004,
+    height: 0.0005,
+    exponent: 8,
   },
+  pinstripe: { offset: 0.016, halfWidth: 0.0008, height: 0.0002, from: 0.06, to: 0.94 },
+  /** Weld seam along the spine, nose to console and console to tail: length fractions. */
+  spineSeam: {
+    runs: [
+      [0.015, 0.27],
+      [0.93, 0.985],
+    ] satisfies readonly Pair[],
+    halfWidth: 0.0013,
+    height: 0.0007,
+    samples: 40,
+  },
+  /** Seam lip along the crisp lower edge of each flank: section angle and size. */
+  lowerSeam: {
+    angleDeg: -46,
+    from: 0.03,
+    to: 0.97,
+    halfWidth: 0.0028,
+    height: 0.0009,
+    samples: 90,
+  },
+  /**
+   * Mounting brackets at the base: a U-bracket under the nose (two tabs either side of the
+   * tunnel, a through bolt with nuts and rubber grommets) and a single tab at the tail.
+   * Tank frame: x along the tank, the tab hangs below the underside at `z`.
+   */
+  mounts: {
+    front: { x: -0.07, z: 0.034, length: 0.042, drop: 0.032, thickness: 0.0045 },
+    rear: { x: -0.585, z: 0, length: 0.036, drop: 0.028, thickness: 0.005 },
+    boltRadius: 0.0042,
+    grommet: { radius: 0.0105, length: 0.008 },
+    nutSize: 0.014,
+  },
+  /** Welded collar round the filler neck, under the cap: radii, height, sunk into the top. */
+  fillerCollar: { inner: 0.0465, outer: 0.057, height: 0.0028, sink: 0.004 },
+  /** Cup round the gauge on the console and the console screws (length fractions). */
+  gaugeCup: { inner: 0.0472, outer: 0.0545, height: 0.0065 },
+  consoleScrews: { at: [0.29, 0.91] satisfies readonly number[], spread: 0.6, size: 0.0085 },
   /** Filler cap: lathe profile [radius, height] and its position along the top. */
   cap: {
     at: 0.2,
@@ -608,6 +655,29 @@ export const TANK_DIMENSIONS = {
       restDeg: -140,
     },
     lcd: { length: 0.012, width: 0.024, corner: 0.002, thickness: 0.0006, offset: -0.019 },
+    /**
+     * Row of indicator lamps on the console behind the gauge (towards the rider): length
+     * fraction, spacing across, bezel and lens lathe profiles [radius, height].
+     */
+    lamps: {
+      at: 0.425,
+      count: 4,
+      spacing: 0.0165,
+      bezel: [
+        [0.0034, 0],
+        [0.0056, 0],
+        [0.0056, 0.0022],
+        [0.0046, 0.0032],
+        [0.0034, 0.0028],
+      ] satisfies readonly Pair[],
+      lens: [
+        [0, 0.0034],
+        [0.0026, 0.003],
+        [0.0036, 0.0018],
+        [0.0036, 0],
+        [0, 0],
+      ] satisfies readonly Pair[],
+    },
   },
 } as const;
 

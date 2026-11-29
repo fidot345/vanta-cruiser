@@ -273,6 +273,9 @@ export interface LoftOptions {
    * where the two meet.
    */
   rest?: { height: (x: number, z: number) => number | null; blend: number };
+  /** Rings along the length and points round each ring (BIKE_DETAIL by default). */
+  rings?: number;
+  around?: number;
 }
 
 const signedPow = (value: number, exponent: number): number =>
@@ -361,8 +364,8 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
     'catmullrom',
   );
 
-  const rings = BIKE_DETAIL.loftLength;
-  const around = BIKE_DETAIL.loftAround;
+  const rings = options.rings ?? BIKE_DETAIL.loftLength;
+  const around = options.around ?? BIKE_DETAIL.loftAround;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];

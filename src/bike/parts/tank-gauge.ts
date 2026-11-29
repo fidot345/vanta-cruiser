@@ -16,7 +16,8 @@ import { TANK_TOP, tankSurface } from '../shared/tank.ts';
 /**
  * Round analogue speedometer on the tank console: black-chrome bezel, dark face with copper
  * scale ticks, a copper needle on a centre hub, a small LCD window towards the rider and the
- * cover glass. Tank frame (see tank.ts); the gauge stands on the console top.
+ * cover glass, and the row of indicator lamps behind it. Tank frame (see tank.ts); the
+ * gauge stands on the console top.
  */
 export function createTankGauge(materials: BikeMaterials): Group {
   const group = new Group();
@@ -107,5 +108,32 @@ export function createTankGauge(materials: BikeMaterials): Group {
   );
   glass.rotation.x = -Math.PI / 2;
   glass.position.y = dims.glassHeight;
+
+  /* Indicator lamps in a row on the console behind the gauge. */
+  const { lamps } = dims;
+  const lampU = lamps.at;
+  const lampNormal = surface.normalAt(lampU, TANK_TOP);
+  const lampBase = surface
+    .pointAt(lampU, TANK_TOP)
+    .addScaledVector(lampNormal, TANK_DIMENSIONS.console.height);
+  const sockets: Matrix4[] = [];
+  for (let k = 0; k < lamps.count; k += 1) {
+    const offset = (k - (lamps.count - 1) / 2) * lamps.spacing;
+    sockets.push(placement(lampBase.clone().add(new Vector3(0, 0, offset)), lampNormal));
+  }
+  instanced(
+    'tank-gauge-lamp-bezels',
+    revolve(lamps.bezel, 'y', { segments: 16 }),
+    materials.darkChrome,
+    sockets,
+    group,
+  );
+  instanced(
+    'tank-gauge-lamp-lenses',
+    revolve(lamps.lens, 'y', { segments: 16 }),
+    materials.reflector,
+    sockets,
+    group,
+  );
   return group;
 }
