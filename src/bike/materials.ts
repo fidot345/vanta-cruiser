@@ -12,12 +12,14 @@ import { tyreSection } from './tyre.ts';
 
 /**
  * Surface library from BRIEF section 2, one shared MeshPhysicalMaterial per surface:
- * gloss lacquer with clear coat, gloss and satin black metal, matte black, black chrome,
- * copper, steel, tyre rubber with a procedural tread, grip rubber, leather, headlight glass,
- * reflector and LED emitters. Colours come from tokens.css.
+ * gloss lacquer with clear coat (and its softer variant for thin tubes), gloss and satin
+ * black metal, matte black, black chrome, copper, steel, tyre rubber with a procedural
+ * tread, grip rubber, leather, black seat thread, headlight glass, reflector, LED emitters
+ * and the red tail-light lens. Colours come from tokens.css.
  */
 export const BIKE_MATERIAL_IDS = [
   'paint',
+  'lacquer',
   'gloss',
   'satin',
   'matte',
@@ -27,9 +29,11 @@ export const BIKE_MATERIAL_IDS = [
   'rubber',
   'grip',
   'leather',
+  'thread',
   'glass',
   'reflector',
   'led',
+  'lens',
 ] as const;
 
 export type BikeMaterialId = (typeof BIKE_MATERIAL_IDS)[number];
@@ -53,9 +57,16 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
   leather.normal.repeat.set(1 / LEATHER_GRAIN.tile, 1 / LEATHER_GRAIN.tile);
   leather.occlusionRoughness.repeat.copy(leather.normal.repeat);
 
-  const { rubber: rubberConfig, leather: leatherConfig, led: ledConfig } = config;
+  const {
+    rubber: rubberConfig,
+    leather: leatherConfig,
+    thread: threadConfig,
+    led: ledConfig,
+    lens: lensConfig,
+  } = config;
   const set: Record<BikeMaterialId, MeshPhysicalMaterial> = {
     paint: new MeshPhysicalMaterial({ color: colors.black, ...config.paint }),
+    lacquer: new MeshPhysicalMaterial({ color: colors.black, ...config.lacquer }),
     gloss: new MeshPhysicalMaterial({ color: colors.black, ...config.gloss }),
     satin: new MeshPhysicalMaterial({ color: colors.black, ...config.satin }),
     matte: new MeshPhysicalMaterial({ color: colors.black, ...config.matte }),
@@ -86,6 +97,14 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
       normalScale: new Vector2(leatherConfig.normalScale, leatherConfig.normalScale),
       roughnessMap: leather.occlusionRoughness,
     }),
+    thread: new MeshPhysicalMaterial({
+      color: colors.black,
+      roughness: threadConfig.roughness,
+      metalness: threadConfig.metalness,
+      sheen: threadConfig.sheen,
+      sheenColor: colors.graphite,
+      sheenRoughness: threadConfig.sheenRoughness,
+    }),
     glass: new MeshPhysicalMaterial({
       color: colors.black,
       ...config.glass,
@@ -100,6 +119,15 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
       roughness: ledConfig.roughness,
       metalness: ledConfig.metalness,
       emissiveIntensity: ledConfig.emissiveIntensity,
+    }),
+    lens: new MeshPhysicalMaterial({
+      color: colors.signalRed,
+      emissive: colors.signalRed,
+      roughness: lensConfig.roughness,
+      metalness: lensConfig.metalness,
+      clearcoat: lensConfig.clearcoat,
+      clearcoatRoughness: lensConfig.clearcoatRoughness,
+      emissiveIntensity: lensConfig.emissiveIntensity,
     }),
   };
   for (const id of BIKE_MATERIAL_IDS) {

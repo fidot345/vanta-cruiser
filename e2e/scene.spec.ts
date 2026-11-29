@@ -29,20 +29,20 @@ test('loader shows IGNITION and a copper progress line', async ({ page }) => {
 const PHOTO_FRAME = { width: 1080, height: 1350 };
 const DESKTOP_FRAME = { width: 1440, height: 900 };
 
-const PREVIEWS = [
-  ['reference', 'stage-3-reference', PHOTO_FRAME],
-  ['threeQuarter', 'stage-3-three-quarter', DESKTOP_FRAME],
-  ['profile', 'stage-3-profile', DESKTOP_FRAME],
-  ['front', 'stage-3-front', DESKTOP_FRAME],
-  ['top', 'stage-3-top', DESKTOP_FRAME],
+/** Every named view renders; the stage 3b previews are saved for the customer. */
+const VIEWS = [
+  ['reference', PHOTO_FRAME, 'stage-3b-reference'],
+  ['exploded', DESKTOP_FRAME, 'stage-3b-exploded'],
+  ['profile', DESKTOP_FRAME, 'stage-3b-profile'],
+  ['threeQuarter', DESKTOP_FRAME, null],
+  ['front', DESKTOP_FRAME, null],
+  ['top', DESKTOP_FRAME, null],
 ] as const;
 
-test('bike renders from every preview angle without errors (stage 3 previews)', async ({
-  page,
-}) => {
+test('bike renders from every view without errors (stage 3b previews)', async ({ page }) => {
   test.setTimeout(240_000);
   const errors = collectErrors(page);
-  for (const [view, file, frame] of PREVIEWS) {
+  for (const [view, frame, file] of VIEWS) {
     await page.setViewportSize(frame);
     await page.goto(`/?quality=high&view=${view}`);
     await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
@@ -50,7 +50,9 @@ test('bike renders from every preview angle without errors (stage 3 previews)', 
     });
     await expect(page.locator('#stage canvas')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-quality', 'high');
-    await page.screenshot({ path: `docs/previews/${file}.png` });
+    if (file !== null) {
+      await page.screenshot({ path: `docs/previews/${file}.png` });
+    }
   }
   expect(errors).toEqual([]);
 });

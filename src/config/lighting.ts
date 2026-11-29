@@ -68,6 +68,17 @@ export const LIGHTING_CONFIG = {
         position: [-5.4, 1.6, 1.2],
         aim: [0, 0.9, 0],
       },
+      /**
+       * Pale floor patch at the front right, like the sunlit paving in the photo: the folded
+       * side faces of the lower fairing mirror it towards the reference camera.
+       */
+      {
+        color: 'text',
+        intensity: 1.4,
+        size: [0.55, 0.4],
+        position: [0.9, -0.39, 0.6],
+        aim: [0.9, 1, 0.6],
+      },
     ] satisfies readonly Softbox[],
   },
   key: {

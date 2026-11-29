@@ -1,9 +1,9 @@
 import tokensCss from '../styles/tokens.css?raw';
 import { describe, expect, it } from 'vitest';
-import { PART_IDS } from '../bike/assembly.ts';
+import { GROUP_IDS, MAX_OBJECTS, OBJECT_IDS } from '../bike/object-ids.ts';
 import { parseTokenColor, SCENE_COLOR_TOKENS } from '../core/tokens.ts';
 import { COPY } from '../data/copy.ts';
-import { LABELLED_PARTS, PART_SPECS } from '../data/specs.ts';
+import { OBJECT_SPECS } from '../data/specs.ts';
 import { ADAPTIVE_CONFIG, QUALITY_PRESETS, QUALITY_TIERS } from './quality.ts';
 import { DEVICE_CONFIG } from './device.ts';
 
@@ -49,10 +49,21 @@ describe('design tokens', () => {
 });
 
 describe('content', () => {
-  it('labels exactly the nine parts from the brief', () => {
-    expect(LABELLED_PARTS).toHaveLength(9);
-    expect(Object.keys(PART_SPECS).sort()).toEqual([...LABELLED_PARTS].sort());
-    expect(PART_IDS).toContain('frame');
+  it('labels up to 35 objects; the nine groups of the brief stay as nodes', () => {
+    expect(OBJECT_IDS.length).toBeLessThanOrEqual(MAX_OBJECTS);
+    expect(Object.keys(OBJECT_SPECS).sort()).toEqual([...OBJECT_IDS].sort());
+    expect(GROUP_IDS).toEqual([
+      'engine',
+      'wheels',
+      'fork',
+      'tank',
+      'exhaust',
+      'handlebars',
+      'headlight',
+      'seat',
+      'brakes',
+      'frame',
+    ]);
   });
 
   it('uses the agreed mobile copy and breakpoint', () => {

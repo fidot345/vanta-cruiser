@@ -16,7 +16,7 @@ export function isCameraViewId(value: string | null): value is CameraViewId {
   return value !== null && (CAMERA_VIEW_IDS as readonly string[]).includes(value);
 }
 
-/** Reads a `?view=threeQuarter|reference|profile|front|top` override (QA, stage previews). */
+/** Reads a `?view=threeQuarter|reference|profile|front|top|exploded` override (QA, previews). */
 export function parseCameraView(search: string): CameraViewId | null {
   const value = new URLSearchParams(search).get('view');
   return isCameraViewId(value) ? value : null;

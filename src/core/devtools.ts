@@ -8,7 +8,7 @@ import { QUALITY_TIERS, type QualityTier } from '../config/quality.ts';
  * import.meta.env.DEV, so it never reaches the production bundle.
  */
 export function mountDevtools(app: App): () => void {
-  const { renderer, lights, postFx, quality, applyQualityState } = app.debug;
+  const { renderer, lights, postFx, quality, applyQualityState, bike } = app.debug;
 
   const stats = new Stats();
   stats.showPanel(0);
@@ -36,6 +36,15 @@ export function mountDevtools(app: App): () => void {
     qualityState.dpr = renderer.getPixelRatio();
     qualityState.tier = quality.current.tier;
   }, 500);
+
+  /* Static exploded view for checking the assembly; no animation (stage 5). */
+  const model = { explode: 0 };
+  gui
+    .addFolder('Model')
+    .add(model, 'explode', 0, 1, 0.01)
+    .onChange((amount: number) => {
+      bike.setExplode(amount);
+    });
 
   const lightFolder = gui.addFolder('Lights');
   lightFolder.add(lights.key, 'intensity', 0, 6, 0.01).name('key');

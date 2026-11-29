@@ -1,15 +1,8 @@
-import { ExtrudeGeometry, Group, Matrix4, Path, Shape, Vector2, type BufferGeometry } from 'three';
-import {
-  BIKE_DETAIL,
-  TYRES,
-  WHEEL_DIMENSIONS,
-  type Pair,
-  type TyreSpec,
-} from '../../config/bike.ts';
+import { ExtrudeGeometry, Group, Matrix4, Vector2, type BufferGeometry } from 'three';
+import { BIKE_DETAIL, WHEEL_DIMENSIONS, type Pair, type TyreSpec } from '../../config/bike.ts';
 import {
   at,
   degToRad,
-  extrude,
   filletProfile,
   instanced,
   merge,
@@ -17,16 +10,8 @@ import {
   revolve,
   roundedRect,
 } from '../geometry.ts';
-import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 import { tyreSection } from '../tyre.ts';
-
-interface WheelGeometries {
-  tyre: BufferGeometry;
-  body: BufferGeometry;
-  rings: BufferGeometry;
-  insert: BufferGeometry;
-}
 
 const segments = BIKE_DETAIL.wheelSegments;
 
@@ -77,16 +62,12 @@ function ringsGeometry(): BufferGeometry {
     revolve(
       filletProfile(loop(inner, outer, top - ringDepth, top, 1), [0, ringFillet, ringFillet], 2),
       'z',
-      {
-        segments: segmentsAround,
-      },
+      { segments: segmentsAround },
     ),
     revolve(
       filletProfile(loop(inner, outer, -top, -top + ringDepth, -1), [ringFillet, ringFillet, 0], 2),
       'z',
-      {
-        segments: segmentsAround,
-      },
+      { segments: segmentsAround },
     ),
   ]);
   return merge(parts);
@@ -127,82 +108,16 @@ function insertTransforms(): Matrix4[] {
   return transforms;
 }
 
-/** Toothed belt pulley with lightening windows, on the rear wheel's left face. */
-function pulleyGeometry(): BufferGeometry {
-  const p = WHEEL_DIMENSIONS.pulley;
-  const outline: Vector2[] = [];
-  const pitch = (Math.PI * 2) / p.teeth;
-  const toothProfile: Pair[] = [
-    [0, p.root],
-    [0.3, p.root],
-    [0.42, p.tip],
-    [0.88, p.tip],
-    [1, p.root],
-  ];
-  for (let k = 0; k < p.teeth; k += 1) {
-    for (const [fraction, radius] of toothProfile.slice(0, -1)) {
-      const angle = (k + fraction) * pitch;
-      outline.push(new Vector2(Math.cos(angle) * radius, Math.sin(angle) * radius));
-    }
-  }
-  const shape = new Shape(outline);
-  const bore = new Path();
-  bore.absarc(0, 0, p.inner, 0, Math.PI * 2, true);
-  shape.holes.push(bore);
-  for (let k = 0; k < p.windows; k += 1) {
-    const middle = (k / p.windows) * Math.PI * 2;
-    const half = degToRad(p.windowSpanDeg) / 2;
-    const window = new Path();
-    window.absarc(0, 0, p.windowOuter, middle - half, middle + half, false);
-    window.absarc(0, 0, p.windowInner, middle + half, middle - half, true);
-    window.closePath();
-    shape.holes.push(window);
-  }
-  const geometry = extrude(shape, p.to - p.from, 0.0015);
-  geometry.translate(0, 0, p.from);
-  return geometry;
-}
-
-function buildGeometries(spec: TyreSpec): WheelGeometries {
-  return {
-    tyre: tyreGeometry(spec),
-    body: bodyGeometry(),
-    rings: ringsGeometry(),
-    insert: insertGeometry(),
-  };
-}
-
-function createWheel(name: string, geometries: WheelGeometries, materials: BikeMaterials): Group {
+/**
+ * One 18 in cast wheel with a flat gloss face and a copper-lined slotted band on a
+ * low-profile tyre with a procedural tread, centred on its axle (z across the wheel).
+ */
+export function buildWheel(name: string, spec: TyreSpec, materials: BikeMaterials): Group {
   const wheel = new Group();
   wheel.name = name;
-  mesh(`${name}-tyre`, geometries.tyre, materials.rubber, wheel);
-  mesh(`${name}-body`, geometries.body, materials.paint, wheel);
-  mesh(`${name}-rings`, geometries.rings, materials.paint, wheel);
-  instanced(`${name}-inserts`, geometries.insert, materials.copper, insertTransforms(), wheel);
+  mesh(`${name}-tyre`, tyreGeometry(spec), materials.rubber, wheel);
+  mesh(`${name}-body`, bodyGeometry(), materials.paint, wheel);
+  mesh(`${name}-rings`, ringsGeometry(), materials.paint, wheel);
+  instanced(`${name}-inserts`, insertGeometry(), materials.copper, insertTransforms(), wheel);
   return wheel;
-}
-
-/**
- * Both wheels: 18 in cast wheels with flat gloss faces and copper-lined slotted bands, on
- * low-profile 240/40 R18 tyres with a procedural tread. Modelled in bike space; each wheel
- * is its own child group centred on its axle so it can spin. Identical sizes share
- * geometry. The rear carries the toothed belt pulley on its left face.
- */
-export function createWheels(materials: BikeMaterials): Group {
-  const group = new Group();
-  group.name = 'wheels';
-
-  const frontGeometries = buildGeometries(TYRES.front);
-  const sameSize = JSON.stringify(TYRES.front) === JSON.stringify(TYRES.rear);
-  const rearGeometries = sameSize ? frontGeometries : buildGeometries(TYRES.rear);
-
-  const front = createWheel('wheel-front', frontGeometries, materials);
-  front.position.copy(LAYOUT.frontAxle);
-
-  const rear = createWheel('wheel-rear', rearGeometries, materials);
-  rear.position.copy(LAYOUT.rearAxle);
-  mesh('wheel-rear-pulley', pulleyGeometry(), materials.gloss, rear);
-
-  group.add(front, rear);
-  return group;
 }

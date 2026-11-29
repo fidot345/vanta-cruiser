@@ -1,57 +1,59 @@
 import { Group, type Texture } from 'three';
 import { disposeGeometries } from '../core/dispose.ts';
 import type { SceneColors } from '../core/tokens.ts';
-import { PART_IDS, placePart, type PartId } from './assembly.ts';
+import { explodeObject, placeObject } from './assembly.ts';
 import { createBikeMaterials, type BikeMaterials } from './materials.ts';
-import { createBrakes } from './parts/brakes.ts';
-import { createEngine } from './parts/engine.ts';
-import { createExhaust } from './parts/exhaust.ts';
-import { createFork } from './parts/fork.ts';
-import { createFrame } from './parts/frame.ts';
-import { createHandlebars } from './parts/handlebars.ts';
-import { createHeadlight } from './parts/headlight.ts';
-import { createSeat } from './parts/seat.ts';
-import { createTank } from './parts/tank.ts';
-import { createWheels } from './parts/wheels.ts';
-
-const BUILDERS: Readonly<Record<PartId, (materials: BikeMaterials) => Group>> = {
-  engine: createEngine,
-  wheels: createWheels,
-  fork: createFork,
-  tank: createTank,
-  exhaust: createExhaust,
-  handlebars: createHandlebars,
-  headlight: createHeadlight,
-  seat: createSeat,
-  brakes: createBrakes,
-  frame: createFrame,
-};
+import { GROUP_IDS, type GroupId, type ObjectId } from './object-ids.ts';
+import { BIKE_OBJECTS } from './objects.ts';
 
 export interface Bike {
   group: Group;
-  parts: Readonly<Record<PartId, Group>>;
+  /** The ten large nodes (nine labelled groups and the frame), each at the origin. */
+  groups: Readonly<Record<GroupId, Group>>;
+  /** Object nodes at their assembly points; their children are the part modules. */
+  objects: Readonly<Record<ObjectId, Group>>;
   materials: BikeMaterials;
+  /** Static exploded view: 0 assembled, 1 fully exploded. */
+  setExplode: (amount: number) => void;
   dispose: () => void;
 }
 
-/** Builds every part group, places it at its assembled pose and returns the whole bike. */
+/** Builds every object, places it at its assembled pose and returns the whole bike. */
 export function createBike(colors: SceneColors, environment?: Texture): Bike {
   const materials = createBikeMaterials(colors, environment);
   const group = new Group();
   group.name = 'vanta-cruiser';
 
-  const parts = {} as Record<PartId, Group>;
-  for (const id of PART_IDS) {
-    const part = BUILDERS[id](materials);
-    placePart(part, id);
-    group.add(part);
-    parts[id] = part;
+  const groups = {} as Record<GroupId, Group>;
+  for (const id of GROUP_IDS) {
+    const node = new Group();
+    node.name = id;
+    group.add(node);
+    groups[id] = node;
+  }
+
+  const objects = {} as Record<ObjectId, Group>;
+  for (const definition of BIKE_OBJECTS) {
+    const node = new Group();
+    node.name = definition.id;
+    node.userData = { objectId: definition.id, group: definition.group };
+    const model = definition.create(materials);
+    placeObject(node, model, definition.id);
+    node.add(model);
+    groups[definition.group].add(node);
+    objects[definition.id] = node;
   }
 
   return {
     group,
-    parts,
+    groups,
+    objects,
     materials,
+    setExplode: (amount) => {
+      for (const definition of BIKE_OBJECTS) {
+        explodeObject(objects[definition.id], definition.id, amount);
+      }
+    },
     dispose: () => {
       disposeGeometries(group);
       materials.dispose();

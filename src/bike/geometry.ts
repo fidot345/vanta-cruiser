@@ -246,15 +246,19 @@ export function annularSector(inner: number, outer: number, fromDeg: number, toD
   return shape;
 }
 
-/** Superellipse loft through stations ordered front to rear. */
-export interface Loft {
-  geometry: BufferGeometry;
+/** Superellipse loft surface through stations ordered front to rear (no geometry). */
+export interface LoftSurface {
   /** Surface point at length fraction `u` (0 front, 1 rear) and section angle (0 = right). */
   pointAt: (u: number, angle: number) => Vector3;
   /** Centre of the section at `u` (on the waist line). */
   centerAt: (u: number) => Vector3;
   /** Outward unit surface normal at (u, angle). */
   normalAt: (u: number, angle: number) => Vector3;
+}
+
+/** Loft surface with its triangulated shell. */
+export interface Loft extends LoftSurface {
+  geometry: BufferGeometry;
 }
 
 export interface LoftOptions {
@@ -267,7 +271,11 @@ export interface LoftOptions {
 const signedPow = (value: number, exponent: number): number =>
   Math.sign(value) * Math.abs(value) ** exponent;
 
-export function loft(stations: readonly LoftStation[], options: LoftOptions): Loft {
+/**
+ * The loft surface as functions only: parts that sit on a lofted body (gauge, filler cap)
+ * read points and normals from it without building the shell.
+ */
+export function loftSurface(stations: readonly LoftStation[], options: LoftOptions): LoftSurface {
   if (stations.length < 2) {
     throw new Error('loft needs at least two stations');
   }
@@ -318,6 +326,23 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
     return normal.dot(outward) < 0 ? normal.negate() : normal;
   };
 
+  return { pointAt, centerAt, normalAt };
+}
+
+export function loft(stations: readonly LoftStation[], options: LoftOptions): Loft {
+  const surface = loftSurface(stations, options);
+  const { pointAt, centerAt } = surface;
+  const outline = new CatmullRomCurve3(
+    stations.map((s) => new Vector3(s.x, s.halfWidth, s.top)),
+    false,
+    'catmullrom',
+  );
+  const heights = new CatmullRomCurve3(
+    stations.map((s) => new Vector3(s.waist, s.bottom, 0)),
+    false,
+    'catmullrom',
+  );
+
   const rings = BIKE_DETAIL.loftLength;
   const around = BIKE_DETAIL.loftAround;
   const positions: number[] = [];
@@ -367,7 +392,7 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return { geometry, pointAt, centerAt, normalAt };
+  return { ...surface, geometry };
 }
 
 /**
@@ -791,6 +816,38 @@ export function sweep(path: readonly Vector3[], options: SweepOptions): BufferGe
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   return geometry;
+}
+
+/**
+ * Cuts one end of a straight swept tube on a mitre plane: the ring at that end is slid
+ * along the tube axis onto the plane through `corner` with normal `planeNormal`. Two tubes
+ * cut on the same plane meet in a sharp welded corner with a crisp crease (the pointed
+ * bends of the ape-hanger). The end segment must be longer than the slide.
+ */
+export function mitreEnd(
+  geometry: BufferGeometry,
+  end: 'start' | 'end',
+  radial: number,
+  corner: Vector3,
+  axis: Vector3,
+  planeNormal: Vector3,
+): void {
+  const position = geometry.getAttribute('position');
+  const ring = radial + 1;
+  const rings = Math.floor(position.count / ring);
+  const first = end === 'start' ? 0 : (rings - 1) * ring;
+  const along = axis.clone().normalize();
+  const normal = planeNormal.clone().normalize();
+  const denominator = along.dot(normal);
+  const point = new Vector3();
+  for (let j = 0; j < ring; j += 1) {
+    point.fromBufferAttribute(position, first + j);
+    const slide = -point.clone().sub(corner).dot(normal) / denominator;
+    point.addScaledVector(along, slide);
+    position.setXYZ(first + j, point.x, point.y, point.z);
+  }
+  position.needsUpdate = true;
+  geometry.computeBoundingSphere();
 }
 
 /** Points along a centripetal Catmull-Rom curve, about `perMetre` samples per metre. */
