@@ -10,10 +10,17 @@ export interface CameraView {
 }
 
 /**
- * Named views: the hero 3/4, the reference-photo match and the orthogonal checks used for
- * stage previews.
+ * Named views: the hero 3/4, the reference-photo match, the orthogonal checks used for
+ * stage previews and the static exploded view (?view=exploded also explodes the model).
  */
-export const CAMERA_VIEW_IDS = ['threeQuarter', 'reference', 'profile', 'front', 'top'] as const;
+export const CAMERA_VIEW_IDS = [
+  'threeQuarter',
+  'reference',
+  'profile',
+  'front',
+  'top',
+  'exploded',
+] as const;
 
 export type CameraViewId = (typeof CAMERA_VIEW_IDS)[number];
 
@@ -62,6 +69,13 @@ export const CAMERA_CONFIG = {
       position: { x: 0, y: 4.9, z: 0 },
       target: { x: 0, y: 0.6, z: 0 },
       up: { x: 0, y: 0, z: -1 },
+    },
+    /** Raised front-right 3/4, pulled back so the whole exploded diagram fits the frame. */
+    exploded: {
+      position: { x: 3.05, y: 2.3, z: 3.75 },
+      target: { x: -0.05, y: 0.98, z: -0.05 },
+      up: Y_UP,
+      fov: 40,
     },
   } satisfies Readonly<Record<CameraViewId, CameraView>>,
 } as const;

@@ -11,10 +11,9 @@ import {
   placement,
   sideSlab,
 } from '../geometry.ts';
-import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 
-type BrakeSpec = (typeof BRAKE_DIMENSIONS)['front'] | (typeof BRAKE_DIMENSIONS)['rear'];
+export type BrakeSpec = (typeof BRAKE_DIMENSIONS)['front'] | (typeof BRAKE_DIMENSIONS)['rear'];
 
 const d = BRAKE_DIMENSIONS;
 
@@ -61,15 +60,14 @@ function carrierShape(): Shape {
   return shape;
 }
 
-function createBrake(
-  name: string,
-  spec: BrakeSpec,
-  axle: Vector3,
-  materials: BikeMaterials,
-): Group {
+/**
+ * Floating perforated disc (steel rotor, gloss spider carrier, bobbins) with a 4-piston
+ * caliper round its rim, centred on the axle (z across the wheel, `spec.offset` from the
+ * wheel centre plane).
+ */
+export function buildBrake(name: string, spec: BrakeSpec, materials: BikeMaterials): Group {
   const brake = new Group();
   brake.name = name;
-  brake.position.copy(axle);
   const side = Math.sign(spec.offset);
   const half = d.discThickness / 2;
 
@@ -143,18 +141,4 @@ function createBrake(
   }
   instanced(`${name}-caliper-bolts`, hexBoltGeometry(), materials.darkChrome, bolts, brake);
   return brake;
-}
-
-/**
- * Floating perforated discs (steel rotor, gloss spider carrier, bobbins) with 4-piston
- * calipers: front on the left, rear on the right. Modelled in bike space round the axles.
- */
-export function createBrakes(materials: BikeMaterials): Group {
-  const group = new Group();
-  group.name = 'brakes';
-  group.add(
-    createBrake('brake-front', d.front, LAYOUT.frontAxle, materials),
-    createBrake('brake-rear', d.rear, LAYOUT.rearAxle, materials),
-  );
-  return group;
 }

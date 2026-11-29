@@ -9,6 +9,7 @@ export const SCENE_COLOR_TOKENS = {
   text: '--color-text',
   steel: '--color-steel',
   chromeDark: '--color-chrome-dark',
+  signalRed: '--color-signal-red',
 } as const;
 
 export type SceneColorName = keyof typeof SCENE_COLOR_TOKENS;

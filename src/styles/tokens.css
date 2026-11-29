@@ -22,6 +22,8 @@
   /* Metals of the WebGL scene: brake disc steel and black chrome. */
   --color-steel: #8c9096;
   --color-chrome-dark: #3c3f44;
+  /* Tail light lens. */
+  --color-signal-red: #8e0d0b;
 
   --font-sans: 'Inter Variable', 'Helvetica Neue', Arial, sans-serif;
 

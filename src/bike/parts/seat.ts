@@ -117,7 +117,7 @@ function stitchLine(body: Loft, from: Vector2, to: Vector2): Matrix4[] {
 
 /**
  * Low solo seat from the photo: leather cushion (procedural grain) with a raised centre
- * panel, piping along both top edges and copper stitching round the panel (instanced).
+ * panel, piping along both top edges and black stitching round the panel (instanced).
  * Origin: the lowest point of the seat top (seat height).
  */
 export function createSeat(materials: BikeMaterials): Group {
@@ -145,6 +145,6 @@ export function createSeat(materials: BikeMaterials): Group {
     [new Vector2(0, -0.5), new Vector2(1, 0), new Vector2(0, 0.5)],
     5,
   );
-  instanced('seat-stitches', stitch, materials.copper, stitches, group);
+  instanced('seat-stitches', stitch, materials.thread, stitches, group);
   return group;
 }

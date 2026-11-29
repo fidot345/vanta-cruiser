@@ -1,37 +1,10 @@
-import type { Vector3 } from 'three';
-import { Group } from 'three';
-import { EXHAUST_DIMENSIONS, type Pair, type Triple } from '../../config/bike.ts';
-import {
-  alignY,
-  at,
-  lengthFractions,
-  mesh,
-  revolve,
-  roundedRect,
-  sideSlab,
-  smoothPath,
-  sweep,
-  vec,
-} from '../geometry.ts';
+import { Group, type Vector3 } from 'three';
+import { EXHAUST_DIMENSIONS, type Triple } from '../../config/bike.ts';
+import { alignY, at, lengthFractions, mesh, revolve, smoothPath, sweep, vec } from '../geometry.ts';
 import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 
 const d = EXHAUST_DIMENSIONS;
-
-/** Shotgun muffler along `from` → `to`: inlet cone, body, lip, recessed cap, tailpipe. */
-function muffler(name: string, from: Triple, to: Triple, materials: BikeMaterials, parent: Group) {
-  const start = vec(from);
-  const axis = vec(to).sub(start);
-  const length = axis.length();
-  const profile: Pair[] = [
-    ...d.muffler.inlet,
-    ...d.muffler.outlet.map(([radius, back]): Pair => [radius, length + back]),
-  ];
-  const body = mesh(name, revolve(profile, 'y', { segments: 40 }), materials.matte, parent);
-  body.position.copy(start);
-  alignY(body, axis);
-  return start;
-}
 
 /** Part of a polyline between two length fractions. */
 function slicePath(points: readonly Vector3[], from: number, to: number): Vector3[] {
@@ -107,35 +80,18 @@ function header(
 }
 
 /**
- * 2-into-2 shotgun exhaust on the right side, matte black as in the photo: front and rear
- * headers with port flanges sweep down and back under heat shields (clamped at both ends)
- * into two stacked mufflers with inlet cones and recessed end caps, tied by a bracket.
- * Modelled in bike space.
+ * Front and rear headers of the 2-into-2 exhaust on the right, matte black as in the photo:
+ * port flanges, pipes sweeping down and back into the muffler inlets, heat shields over the
+ * visible runs, clamped at both ends. Modelled in bike space.
  */
-export function createExhaust(materials: BikeMaterials): Group {
+export function createExhaustHeaders(materials: BikeMaterials): Group {
   const group = new Group();
-  group.name = 'exhaust';
-
-  const lowerInlet = muffler(
-    'exhaust-muffler-lower',
-    d.lowerMuffler.from,
-    d.lowerMuffler.to,
-    materials,
-    group,
-  );
-  const upperInlet = muffler(
-    'exhaust-muffler-upper',
-    d.upperMuffler.from,
-    d.upperMuffler.to,
-    materials,
-    group,
-  );
-
+  group.name = 'exhaust-headers';
   header(
     'exhaust-header-front',
     LAYOUT.frontExhaustPort,
     d.frontHeader,
-    lowerInlet,
+    vec(d.lowerMuffler.from),
     d.shield.front,
     materials,
     group,
@@ -144,33 +100,10 @@ export function createExhaust(materials: BikeMaterials): Group {
     'exhaust-header-rear',
     LAYOUT.rearExhaustPort,
     d.rearHeader,
-    upperInlet,
+    vec(d.upperMuffler.from),
     d.shield.rear,
     materials,
     group,
   );
-
-  /* Bracket strap across both mufflers. */
-  const lowerAt = vec(d.lowerMuffler.from).lerp(
-    vec(d.lowerMuffler.to),
-    (d.bracket.at - d.lowerMuffler.from[0]) / (d.lowerMuffler.to[0] - d.lowerMuffler.from[0]),
-  );
-  const upperAt = vec(d.upperMuffler.from).lerp(
-    vec(d.upperMuffler.to),
-    (d.bracket.at - d.upperMuffler.from[0]) / (d.upperMuffler.to[0] - d.upperMuffler.from[0]),
-  );
-  const middle = lowerAt.clone().add(upperAt).multiplyScalar(0.5);
-  const height = upperAt.y - lowerAt.y;
-  const bracket = mesh(
-    'exhaust-bracket',
-    sideSlab(
-      roundedRect(d.bracket.width, height, d.bracket.width / 2),
-      d.bracket.thickness / 2,
-      0.002,
-    ),
-    materials.matte,
-    group,
-  );
-  bracket.position.set(middle.x, middle.y, middle.z - 0.046 - d.bracket.thickness / 2);
   return group;
 }

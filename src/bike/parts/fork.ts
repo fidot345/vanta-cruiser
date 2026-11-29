@@ -1,23 +1,14 @@
 import { Group, Vector3 } from 'three';
 import { FORK_DIMENSIONS, type Pair } from '../../config/bike.ts';
-import {
-  barProfile,
-  hexBoltGeometry,
-  hullOfCircles,
-  instanced,
-  mesh,
-  placement,
-  plate,
-  revolve,
-} from '../geometry.ts';
+import { barProfile, hexBoltGeometry, instanced, mesh, placement, revolve } from '../geometry.ts';
 import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 
 /**
- * Wide fork from the photo: gloss sliders with axle lugs, dust seals, a short exposed band
- * of black-chrome stanchion, gloss shrouds up through the sculpted triple clamps, fork caps,
- * the axle with spacers and nut. Fork frame: origin at the upper clamp top on the steering
- * axis, +y up the axis, +x forward. The raked orientation is applied by the assembly.
+ * Wide 49 mm fork legs from the photo: gloss sliders with axle lugs and pinch bolts, dust
+ * seals, a short band of black-chrome stanchion, gloss shrouds up through the clamps and
+ * fork caps. Fork frame: origin at the upper clamp top on the steering axis, +y up the
+ * axis, +x forward; the raked orientation comes from the assembly.
  */
 export function createFork(materials: BikeMaterials): Group {
   const group = new Group();
@@ -72,91 +63,17 @@ export function createFork(materials: BikeMaterials): Group {
     group.add(leg);
   }
 
-  /* Pinch bolts on the lugs and the clamps, one instanced draw. */
+  /* Axle pinch bolts on the back of both lugs, one instanced draw. */
   const boltSize = 0.014;
-  const bolts = [1, -1].flatMap((side) => [
-    placement(
-      new Vector3(legX - 0.036, axleY - 0.012, side * (d.legHalfSpacing + 0.018)),
-      new Vector3(-1, 0, 0),
-      boltSize,
-    ),
-    placement(
-      new Vector3(legX - 0.036, axleY + 0.016, side * (d.legHalfSpacing + 0.018)),
-      new Vector3(-1, 0, 0),
-      boltSize,
-    ),
-    placement(
-      new Vector3(
-        legX + d.clamp.endRadius * 0.85,
-        -LAYOUT.lowerClampBelowUpperClamp - d.clamp.lowerThickness / 2,
-        side * d.legHalfSpacing,
+  const bolts = [1, -1].flatMap((side) =>
+    [-0.012, 0.016].map((dy) =>
+      placement(
+        new Vector3(legX - 0.036, axleY + dy, side * (d.legHalfSpacing + 0.018)),
+        new Vector3(-1, 0, 0),
+        boltSize,
       ),
-      new Vector3(1, 0, 0),
-      boltSize,
     ),
-    placement(
-      new Vector3(
-        legX + d.clamp.endRadius * 0.85,
-        -d.clamp.upperThickness / 2,
-        side * d.legHalfSpacing,
-      ),
-      new Vector3(1, 0, 0),
-      boltSize,
-    ),
-  ]);
+  );
   instanced('fork-bolts', hexBoltGeometry(), materials.darkChrome, bolts, group);
-
-  const { endRadius, stemRadius, upperThickness, lowerThickness, bevel } = d.clamp;
-  const clampOutline = hullOfCircles([
-    [legX, d.legHalfSpacing, endRadius],
-    [legX, -d.legHalfSpacing, endRadius],
-    [-0.01, 0, stemRadius],
-  ]);
-  const upper = mesh(
-    'fork-clamp-upper',
-    plate(clampOutline, upperThickness, bevel * 0.7),
-    materials.gloss,
-    group,
-  );
-  upper.position.y = -upperThickness;
-  const lower = mesh(
-    'fork-clamp-lower',
-    plate(clampOutline, lowerThickness, bevel),
-    materials.gloss,
-    group,
-  );
-  lower.position.y = -LAYOUT.lowerClampBelowUpperClamp - lowerThickness;
-
-  const axleHalf = d.legHalfSpacing + d.lug.length / 2 + 0.008;
-  const axle = mesh(
-    'fork-axle',
-    revolve(barProfile(d.axleRadius, axleHalf), 'z'),
-    materials.darkChrome,
-    group,
-  );
-  axle.position.set(legX, axleY, 0);
-  const spacerLength = d.legHalfSpacing - d.lug.length / 2 - d.hubFace;
-  const spacer = revolve(barProfile(d.spacerRadius, spacerLength / 2), 'z', { segments: 24 });
-  for (const side of [1, -1]) {
-    const piece = mesh('fork-axle-spacer', spacer, materials.darkChrome, group);
-    piece.position.set(legX, axleY, side * (d.hubFace + spacerLength / 2));
-  }
-  const nut = mesh(
-    'fork-axle-nut',
-    revolve(
-      [
-        [0, 0],
-        [d.axleNut / 2, 0],
-        [d.axleNut / 2, 0.014],
-        [d.axleNut * 0.4, 0.018],
-        [0, 0.018],
-      ],
-      'z',
-      { segments: 6 },
-    ),
-    materials.darkChrome,
-    group,
-  );
-  nut.position.set(legX, axleY, axleHalf - 0.006);
   return group;
 }

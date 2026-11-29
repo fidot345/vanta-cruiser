@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { createBike, type Bike } from './bike/bike.ts';
 import type { CameraViewId } from './config/camera.ts';
+import { EXPLODE_CONFIG } from './config/explode.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
 import type { QualityTier } from './config/quality.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
@@ -97,6 +98,9 @@ export async function createApp({
   await done('scene');
 
   const bike = createBike(colors, environment.texture);
+  if (cameraView === 'exploded') {
+    bike.setExplode(EXPLODE_CONFIG.previewAmount);
+  }
   scene.add(bike.group);
   await done('model');
 

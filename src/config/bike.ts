@@ -238,6 +238,8 @@ export const WHEEL_DIMENSIONS = {
     windowInner: 0.098,
     windowOuter: 0.128,
     windowSpanDeg: 38,
+    /** Hub bolts on the outer face, between the bore and the windows. */
+    bolts: { count: 5, radius: 0.091, size: 0.012 },
   },
 } as const;
 
@@ -295,13 +297,33 @@ export const FORK_DIMENSIONS = {
   spacerRadius: 0.021,
   hubFace: 0.111,
   axleNut: 0.034,
+  /** Steering stem nut on top of the upper clamp. */
+  stemNut: { radius: 0.018, height: 0.012, chamfer: 0.002 },
+} as const;
+
+/** Rear axle and hub details (the front axle sizes are in FORK_DIMENSIONS). */
+export const AXLE_DIMENSIONS = {
+  rear: { radius: 0.0125, halfLength: 0.205, spacerRadius: 0.021, nut: 0.034 },
+  /** Snail-cam axle adjusters on the outer faces of the swingarm ends: [radius, z]. */
+  adjuster: {
+    thickness: 0.006,
+    profile: [
+      [0.014, 0],
+      [0.03, 0],
+      [0.03, 0.0045],
+      [0.028, 0.006],
+      [0.014, 0.006],
+    ] satisfies readonly Pair[],
+  },
+  /** Sealed hub bearings in the hub recess of each wheel face. */
+  hubSeal: { inner: 0.0128, outer: 0.0212, depth: 0.0035, face: 0.1 },
 } as const;
 
 /**
- * Pointed fat ape-hanger from the photo: a straight centre section in the riser clamp, a
- * tight bend up, fat uprights leaning out and back, then a sharp pointed corner into the
- * near-horizontal grip sections. Bends are filleted with small radii so the corners stay
- * sharp. Origin: top of the upper fork clamp on the steering axis; bike axes.
+ * Pointed ape-hanger from the photo, a thin 1 in tube: a straight centre section in the
+ * riser clamp, tight bottom bends, uprights leaning out and back, then a sharp welded point
+ * (mitre) into the grip sections, which run back almost level. Corners were solved from the
+ * photo in ?view=reference. Origin: top of the upper fork clamp on the steering axis.
  */
 export const HANDLEBAR_DIMENSIONS = {
   /** Risers on the upper clamp and the clamp block on top of them. */
@@ -311,13 +333,14 @@ export const HANDLEBAR_DIMENSIONS = {
   barCorners: [
     [0, 0, 0],
     [0, 0, 0.19],
-    [-0.045, 0.315, 0.232],
-    [-0.245, 0.245, 0.492],
+    [-0.041, 0.3, 0.232],
+    [-0.166, 0.205, 0.6],
   ] satisfies readonly Triple[],
-  /** Fillet radius at the bottom bend and at the pointed top corner. */
-  bendRadii: [0.032, 0.016],
-  /** Bar radius by distance from the centre: centre, bottom bend, below the top, after it. */
-  radii: { center: 0.0175, upright: 0.0195, belowTop: 0.0162, grip: 0.0127 },
+  /** Fillet radius of the bottom bends; the top corners are mitred (no radius). */
+  bottomBendRadius: 0.032,
+  /** 1 in (25.4 mm) tube all along, and its segments around. */
+  barRadius: 0.0127,
+  barRadial: 24,
   /** Grip covers the last part of the bar: ribbed rubber, flange and bar-end cap. */
   grip: {
     length: 0.13,
@@ -348,25 +371,81 @@ export const HANDLEBAR_DIMENSIONS = {
     ] satisfies readonly Triple[],
     pivotRadius: 0.011,
   },
+  /**
+   * Flat oval mirrors from the photo, hanging below the grips. Head centre for the right
+   * side relative to the clamp centre (the left mirrors z), solved from both mirrors in the
+   * photo; the stalk foot under the perch in the controls frame (x forward, y up, z out).
+   */
   mirror: {
-    stalkRadius: 0.0058,
-    /** Stalk from the perch top down and slightly out; the head stays inside the grip end. */
-    stalk: [
-      [0.012, 0.022, 0.0],
-      [0.02, -0.025, 0.02],
-      [0.03, -0.1, 0.042],
-      [0.035, -0.15, 0.052],
-    ] satisfies readonly Triple[],
-    /** Teardrop oval head: length outwards, height, thickness; narrower at the inner end. */
-    length: 0.135,
-    height: 0.068,
-    thickness: 0.026,
-    innerTaper: 0.55,
-    /** Positive drops the outer end. */
-    tiltDeg: 4,
+    center: [-0.132, 0.109, 0.53] satisfies Triple,
+    mount: [0.018, -0.026, 0.004] satisfies Triple,
+    stalkRadius: 0.0045,
+    mountRadius: 0.0085,
+    mountLength: 0.02,
+    ballRadius: 0.0085,
+    /** Head: length outwards, height, thickness, edge rounding; narrower at the inner end. */
+    length: 0.15,
+    height: 0.075,
+    thickness: 0.016,
+    bevel: 0.005,
+    exponent: 2.6,
+    innerTaper: 0.85,
+    glassScale: 0.9,
+    /** Glass faces back to the rider: turned in by yawDeg, tilted up by tiltDeg (10–15°). */
+    yawDeg: 20,
+    tiltDeg: 13,
   },
-  /** Brake line and clutch cable from the perches down to the steering head. */
-  cable: { radius: 0.0045 },
+} as const;
+
+/**
+ * Cables and brake lines (src/bike/parts/cables.ts). Fork-frame points: origin at the upper
+ * clamp on the steering axis, +y up the axis, +x forward. The rest in bike space.
+ */
+export const CABLE_DIMENSIONS = {
+  hoseRadius: 0.0042,
+  clutchRadius: 0.0038,
+  loomRadius: 0.0055,
+  ferruleLength: 0.014,
+  banjoSize: 0.017,
+  /** Banjo fitting this far in from the upper end of the caliper, degrees. */
+  banjoInsetDeg: 9,
+  /** Front brake hose: under the lower clamp, down the back of the left leg (fork frame). */
+  frontBrake: [
+    [0.0, -0.29, -0.06],
+    [0.004, -0.34, -0.12],
+    [-0.007, -0.45, -0.152],
+    [-0.007, -0.62, -0.158],
+    [-0.04, -0.705, -0.156],
+  ] satisfies readonly Triple[],
+  /** Clutch cable: under the lower clamp (fork frame), then inside the frame to the gearbox. */
+  clutchStart: [0.0, -0.29, 0.05] satisfies Triple,
+  clutch: [
+    [0.47, 0.7, 0.045],
+    [0.425, 0.55, 0.04],
+    [0.36, 0.3, 0.04],
+    [0.28, 0.15, 0.06],
+    [0.12, 0.132, 0.09],
+    [-0.1, 0.135, 0.092],
+    [-0.16, 0.2, 0.104],
+    [-0.18, 0.28, 0.112],
+  ] satisfies readonly Triple[],
+  /** Switch loom: under the lower clamp, then back under the tank. */
+  loomStart: [-0.02, -0.29, 0.0] satisfies Triple,
+  loom: [
+    [0.42, 0.71, 0.03],
+    [0.25, 0.78, 0.04],
+    [0.05, 0.755, 0.05],
+  ] satisfies readonly Triple[],
+  /** Rear brake hose: master cylinder, frame rail, inside the right swingarm arm. */
+  rearBrake: [
+    [0.25, 0.19, 0.125],
+    [0.15, 0.128, 0.115],
+    [-0.1, 0.122, 0.115],
+    [-0.3, 0.17, 0.118],
+    [-0.42, 0.25, 0.125],
+    [-0.6, 0.265, 0.128],
+    [-0.69, 0.262, 0.134],
+  ] satisfies readonly Triple[],
 } as const;
 
 export const HEADLIGHT_DIMENSIONS = {
@@ -481,6 +560,9 @@ export const TANK_DIMENSIONS = {
       [0.012, 0.016],
       [0, 0.016],
     ] satisfies readonly Pair[],
+    /** Filler-neck flange under the cap and the knurled rim. */
+    flange: { inner: 0.0405, outer: 0.0465, from: -0.002, to: 0.0012 },
+    knurl: { count: 36, radius: 0.0405, y: 0.004, depth: 0.0016, height: 0.006, width: 0.0022 },
   },
   /** Console along the top centre: length fractions, half widths front/rear, height. */
   console: {
@@ -504,6 +586,28 @@ export const TANK_DIMENSIONS = {
     ] satisfies readonly Pair[],
     faceRadius: 0.037,
     glassHeight: 0.01,
+    /** Dial: ticks round the sweep (the gap faces the rider), needle at rest, LCD window. */
+    ticks: {
+      count: 21,
+      fromDeg: -140,
+      toDeg: 140,
+      radius: 0.034,
+      length: 0.0035,
+      longLength: 0.006,
+      width: 0.0011,
+      height: 0.0005,
+      y: 0.0024,
+    },
+    needle: {
+      length: 0.03,
+      width: 0.0016,
+      height: 0.0008,
+      tail: 0.006,
+      y: 0.0045,
+      hubRadius: 0.0045,
+      restDeg: -140,
+    },
+    lcd: { length: 0.012, width: 0.024, corner: 0.002, thickness: 0.0006, offset: -0.019 },
   },
 } as const;
 
@@ -586,6 +690,8 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Circle[],
     centerZ: -0.14,
     halfDepth: 0.035,
+    /** Cover screws round the edge, pulled in from it. */
+    bolts: { count: 12, inset: 0.013, size: 0.012 },
   },
   /** Round covers: [x, y] centre, lathe profile [radius, z outwards from the case]. */
   derby: {
@@ -601,6 +707,7 @@ export const ENGINE_DIMENSIONS = {
       [0.072, 0.004],
       [0.075, 0],
     ] satisfies readonly Pair[],
+    bolts: { count: 5, radius: 0.066, size: 0.011, lift: 0.006 },
   },
   camCover: {
     center: [0.045, -0.02],
@@ -643,7 +750,18 @@ export const ENGINE_DIMENSIONS = {
   rocker: { lengthX: 0.176, widthZ: 0.196, corner: 0.05, base: 0.355, height: 0.05, bevel: 0.016 },
   /** Copper strip round the bottom edge of each rocker box. */
   rockerAccent: { inset: 0.004, width: 0.006, height: 0.007 },
-  /** Round air cleaner on the right side, centred over the V: stadium outline. */
+  /** Cover screws on top of each rocker box, [x, z] in the cylinder frame. */
+  rockerBolts: {
+    positions: [
+      [0.06, 0.07],
+      [-0.06, 0.07],
+      [0.06, -0.07],
+      [-0.06, -0.07],
+    ] satisfies readonly Pair[],
+    size: 0.013,
+    sink: 0.002,
+  },
+  /** Oval air cleaner on the right side, centred over the V (superellipse outline). */
   airCleaner: {
     center: [0.0, 0.29],
     halfWidth: 0.112,
@@ -670,6 +788,15 @@ export const ENGINE_DIMENSIONS = {
       [-0.012, 0.27, 0.098],
     ] satisfies readonly Triple[],
     camSpread: 0.02,
+    /** Lifter cover block the tubes stand on, just above the cam cover. */
+    lifterCover: {
+      length: 0.07,
+      depth: 0.034,
+      height: 0.032,
+      corner: 0.012,
+      bevel: 0.004,
+      overlap: 0.02,
+    },
   },
   /** Oil filter canister at the front of the crankcase. */
   oilFilter: { at: [0.13, -0.075, 0.05], axis: [1, -0.35, 0.25], radius: 0.037, length: 0.085 },
@@ -680,6 +807,8 @@ export const ENGINE_DIMENSIONS = {
     z: -0.118,
     halfWidth: 0.014,
     halfThickness: 0.0035,
+    /** Guard over the upper run: length fractions of the run, stand-off, size. */
+    guard: { from: 0.45, to: 0.95, gap: 0.022, thickness: 0.003, halfWidth: 0.022 },
   },
   /** Exhaust ports in the cylinder frame: [x across, along the axis, z]. */
   frontPort: [0.08, 0.31, 0.05],
@@ -834,21 +963,6 @@ export const FRAME_DIMENSIONS = {
     braceX: -0.46,
     braceRadius: 0.024,
   },
-  /** Mono shock under the seat: ends and lathe profile [radius, fraction]. */
-  shock: {
-    from: [-0.44, 0.38, 0],
-    to: [-0.16, 0.6, 0],
-    profile: [
-      [0, 0],
-      [0.022, 0],
-      [0.022, 0.08],
-      [0.034, 0.1],
-      [0.034, 0.62],
-      [0.024, 0.66],
-      [0.024, 1],
-      [0, 1],
-    ] satisfies readonly Pair[],
-  },
   /**
    * Fenders from the photo. The section is the tyre section offset outwards by `gap`, cut
    * `drop` below the crown, so the fender hugs the tyre. Angles around the axle in degrees
@@ -865,6 +979,8 @@ export const FRAME_DIMENSIONS = {
     kick: 0,
     kickDeg: 1,
   },
+  /** Blocks tying the front fender sides to the sliders: distances up the leg, z, size. */
+  frontFenderMounts: { along: [0.25, 0.32], z: 0.131, size: [0.03, 0.026, 0.012] },
   rearFender: {
     gap: 0.016,
     thickness: 0.0045,
@@ -874,52 +990,6 @@ export const FRAME_DIMENSIONS = {
     steps: 64,
     kick: 0.034,
     kickDeg: 30,
-  },
-  /** Chin fairing in front of the crankcase: side profile and half width. */
-  chinSpoiler: {
-    circles: [
-      [0.385, 0.5, 0.02],
-      [0.33, 0.15, 0.035],
-      [0.15, 0.125, 0.03],
-      [0.2, 0.32, 0.02],
-    ] satisfies readonly Circle[],
-    halfDepth: 0.1,
-    bevel: 0.025,
-    /**
-     * Vent slots on each flank, parallel to the leaning front edge as in the photo:
-     * slot centres [x, y], length, width, lean (degrees from horizontal), slats per slot.
-     */
-    vents: {
-      centers: [
-        [0.312, 0.31],
-        [0.272, 0.3],
-        [0.232, 0.29],
-      ] satisfies readonly Pair[],
-      length: 0.2,
-      width: 0.018,
-      leanDeg: 81,
-      frame: 0.0045,
-      slats: 7,
-    },
-  },
-  /** Gloss side covers under the seat with a copper stripe along the lower edge. */
-  sideCover: {
-    outline: [
-      [-0.48, 0.44],
-      [-0.2, 0.455],
-      [-0.175, 0.6],
-      [-0.4, 0.635],
-      [-0.5, 0.56],
-    ] satisfies readonly Pair[],
-    corner: 0.035,
-    z: 0.142,
-    thickness: 0.016,
-    bevel: 0.006,
-    stripe: { from: [-0.46, 0.462], to: [-0.205, 0.474], radius: 0.0032 },
-    bolts: [
-      [-0.45, 0.6],
-      [-0.215, 0.585],
-    ] satisfies readonly Pair[],
   },
   /** Rear fender struts on both sides: side outline circles, z of the plate, thickness. */
   fenderStrut: {
@@ -965,7 +1035,302 @@ export const FRAME_DIMENSIONS = {
     leverRadius: 0.008,
     padRadius: 0.018,
     padLength: 0.06,
+    /** Rear brake master cylinder behind the pedal pivot and its reservoir. */
+    masterCylinder: {
+      at: [0.25, 0.195, 0.125] satisfies Triple,
+      axis: [-0.45, 1, 0] satisfies Triple,
+      profile: [
+        [0, 0],
+        [0.012, 0],
+        [0.013, 0.006],
+        [0.013, 0.05],
+        [0.01, 0.058],
+        [0, 0.058],
+      ] satisfies readonly Pair[],
+      reservoir: {
+        at: [0.21, 0.27, 0.118] satisfies Triple,
+        profile: [
+          [0, 0],
+          [0.014, 0],
+          [0.0145, 0.004],
+          [0.0145, 0.03],
+          [0.011, 0.036],
+          [0.006, 0.037],
+          [0.006, 0.042],
+          [0, 0.042],
+        ] satisfies readonly Pair[],
+      },
+    },
   },
+} as const;
+
+/**
+ * Hidden coil-over monoshock under the seat: eye centres, lathe profiles [radius, length
+ * fraction] of the damper and the rod, spring seats and coil, hydraulic preload adjuster
+ * knob on the left with its hose. Bike space.
+ */
+export const REAR_SHOCK_DIMENSIONS = {
+  from: [-0.44, 0.38, 0] satisfies Triple,
+  to: [-0.16, 0.6, 0] satisfies Triple,
+  damper: [
+    [0, 0.05],
+    [0.02, 0.05],
+    [0.022, 0.07],
+    [0.026, 0.1],
+    [0.026, 0.6],
+    [0.022, 0.62],
+    [0.011, 0.63],
+    [0, 0.63],
+  ] satisfies readonly Pair[],
+  rod: [
+    [0, 0.6],
+    [0.008, 0.6],
+    [0.008, 0.95],
+    [0, 0.95],
+  ] satisfies readonly Pair[],
+  seats: { at: [0.16, 0.88], inner: 0.012, outer: 0.04, thickness: 0.006 },
+  spring: { from: 0.18, to: 0.875, turns: 7, radius: 0.033, wire: 0.0045 },
+  eye: { radius: 0.017, halfWidth: 0.018 },
+  adjuster: {
+    at: [-0.27, 0.53, -0.115] satisfies Triple,
+    profile: [
+      [0, 0],
+      [0.019, 0],
+      [0.02, 0.004],
+      [0.02, 0.024],
+      [0.016, 0.03],
+      [0, 0.03],
+    ] satisfies readonly Pair[],
+    hose: [
+      [-0.27, 0.53, -0.112],
+      [-0.27, 0.53, -0.07],
+      [-0.25, 0.54, -0.03],
+      [-0.235, 0.545, 0],
+    ] satisfies readonly Triple[],
+    hoseRadius: 0.004,
+  },
+} as const;
+
+/**
+ * Tall lower fairing in front of the engine, as in the photo: hangs from the frame from
+ * just under the tank almost down to the footpeg line. Side-view points [x, y] in bike
+ * space: the front edge on the nose line, the crease between the vent face and the folded
+ * side face, the rear edge (each bottom first). Vent slots [x, bottom, top] in the vent face.
+ */
+export const LOWER_FAIRING_DIMENSIONS = {
+  noseX: 0.44,
+  noseHalfWidth: 0.078,
+  /** Vent faces splay back from the nose; the side faces fold further out. */
+  splayDeg: 14,
+  foldDeg: 32,
+  thickness: 0.006,
+  bevel: 0.0025,
+  front: [
+    [0.44, 0.11],
+    [0.44, 0.635],
+  ] satisfies readonly Pair[],
+  crease: [
+    [0.305, 0.095],
+    [0.385, 0.64],
+  ] satisfies readonly Pair[],
+  rear: [
+    [0.25, 0.09],
+    [0.36, 0.645],
+  ] satisfies readonly Pair[],
+  /** Corner radii: vent face front-bottom, front-top, crease top and bottom; side face. */
+  ventCorners: [0.05, 0.012, 0, 0],
+  sideCorners: [0, 0, 0.02, 0.035],
+  nose: { depth: 0.02, span: [0.628, 0.17] },
+  vents: {
+    width: 0.012,
+    slots: [
+      [0.422, 0.2, 0.59],
+      [0.4, 0.2, 0.58],
+      [0.378, 0.21, 0.47],
+      [0.356, 0.215, 0.33],
+    ] satisfies readonly Triple[],
+    /** Dark vent plate behind the slots, inside the vent face. */
+    plate: [
+      [0.43, 0.19],
+      [0.43, 0.6],
+      [0.39, 0.6],
+      [0.35, 0.34],
+      [0.345, 0.2],
+    ] satisfies readonly Pair[],
+    plateCorner: 0.008,
+    plateGap: 0.006,
+    plateThickness: 0.003,
+  },
+  screws: [
+    [0.405, 0.615],
+    [0.37, 0.135],
+  ] satisfies readonly Pair[],
+  screwSize: 0.013,
+  /** Mounting tab from the inside of the vent face to the down tube. */
+  tab: { x: 0.34, y: 0.3, length: 0.04, height: 0.022, thickness: 0.03 },
+} as const;
+
+/**
+ * Horseshoe oil tank under the seat: the visible gloss side panels (outline [x, y] in bike
+ * space, copper stripe, screws), the lobes behind them, the bridge round the back of the
+ * shock, filler neck and the feed and return hoses to the engine.
+ */
+export const OIL_TANK_DIMENSIONS = {
+  panel: {
+    outline: [
+      [-0.48, 0.44],
+      [-0.2, 0.455],
+      [-0.175, 0.6],
+      [-0.4, 0.635],
+      [-0.5, 0.56],
+    ] satisfies readonly Pair[],
+    corner: 0.035,
+    z: 0.142,
+    thickness: 0.016,
+    bevel: 0.006,
+    stripe: { from: [-0.46, 0.462], to: [-0.205, 0.474], radius: 0.0032 },
+    bolts: [
+      [-0.45, 0.6],
+      [-0.215, 0.585],
+    ] satisfies readonly Pair[],
+  },
+  lobe: {
+    outline: [
+      [-0.47, 0.452],
+      [-0.21, 0.465],
+      [-0.19, 0.59],
+      [-0.4, 0.622],
+      [-0.488, 0.56],
+    ] satisfies readonly Pair[],
+    corner: 0.03,
+    halfDepth: 0.03,
+    bevel: 0.008,
+  },
+  bridge: {
+    outline: [
+      [-0.475, 0.47],
+      [-0.43, 0.465],
+      [-0.425, 0.6],
+      [-0.47, 0.59],
+    ] satisfies readonly Pair[],
+    corner: 0.015,
+    halfDepth: 0.085,
+    bevel: 0.008,
+  },
+  filler: {
+    at: [-0.215, 0.595, -0.11] satisfies Triple,
+    axis: [0.3, 1, 0] satisfies Triple,
+    profile: [
+      [0, 0],
+      [0.016, 0],
+      [0.016, 0.018],
+      [0.022, 0.02],
+      [0.022, 0.03],
+      [0.018, 0.034],
+      [0, 0.034],
+    ] satisfies readonly Pair[],
+  },
+  hoses: {
+    radius: 0.0055,
+    feed: [
+      [-0.23, 0.465, 0.1],
+      [-0.21, 0.43, 0.085],
+      [-0.18, 0.415, 0.06],
+    ] satisfies readonly Triple[],
+    return: [
+      [-0.26, 0.462, 0.09],
+      [-0.235, 0.42, 0.075],
+      [-0.2, 0.405, 0.045],
+    ] satisfies readonly Triple[],
+    fitting: [
+      [0, -0.012],
+      [0.009, -0.012],
+      [0.009, 0],
+      [0, 0],
+    ] satisfies readonly Pair[],
+  },
+} as const;
+
+/**
+ * Starter on the right side behind the rear cylinder base, on top of the gearbox, behind
+ * the rear header (engine frame, relative to the crank). Profiles [radius, z] along the
+ * motor axis across the bike.
+ */
+export const STARTER_DIMENSIONS = {
+  center: [-0.2, 0.115] satisfies Pair,
+  z: 0.06,
+  motorProfile: [
+    [0, 0],
+    [0.038, 0],
+    [0.038, 0.105],
+    [0.03, 0.11],
+    [0, 0.11],
+  ] satisfies readonly Pair[],
+  coverProfile: [
+    [0, 0.04],
+    [0.0445, 0.04],
+    [0.0455, 0.046],
+    [0.0455, 0.1],
+    [0.042, 0.11],
+    [0.032, 0.117],
+    [0.016, 0.12],
+    [0, 0.121],
+  ] satisfies readonly Pair[],
+  accent: { inner: 0.0452, outer: 0.0472, from: 0.06, to: 0.064 },
+  solenoid: {
+    offset: [0.0, 0.056] satisfies Pair,
+    profile: [
+      [0, 0],
+      [0.022, 0],
+      [0.022, 0.08],
+      [0.019, 0.088],
+      [0, 0.09],
+    ] satisfies readonly Pair[],
+    capZ: 0.09,
+    posts: [
+      [0.008, 0.006],
+      [-0.008, 0.006],
+    ] satisfies readonly Pair[],
+    postSize: 0.009,
+  },
+  flange: {
+    z: 0.04,
+    bolts: [
+      [0.05, -0.01],
+      [-0.05, 0.03],
+    ] satisfies readonly Pair[],
+    boltSize: 0.012,
+  },
+} as const;
+
+/**
+ * LED tail light under the rear fender tip: bracket strap path (bike space) with its two
+ * bolts, oval lamp centre and size; the lamp faces back (-x).
+ */
+export const TAIL_LIGHT_DIMENSIONS = {
+  bracket: {
+    path: [
+      [-1.105, 0.556, 0],
+      [-1.14, 0.545, 0],
+      [-1.158, 0.53, 0],
+    ] satisfies readonly Triple[],
+    thickness: 0.004,
+    halfWidth: 0.016,
+    bolts: [
+      [-1.11, 0.553, 0.008],
+      [-1.11, 0.553, -0.008],
+    ] satisfies readonly Triple[],
+    boltSize: 0.009,
+  },
+  center: [-1.16, 0.512, 0] satisfies Triple,
+  halfWidth: 0.05,
+  halfHeight: 0.017,
+  exponent: 3.2,
+  depth: 0.026,
+  bevel: 0.004,
+  trimWidth: 0.004,
+  lensDepth: 0.004,
+  leds: { count: 8, span: 0.07, size: 0.007 },
 } as const;
 
 /**
@@ -975,6 +1340,11 @@ export const FRAME_DIMENSIONS = {
 export const BIKE_MATERIAL_CONFIG = {
   /** Gloss black lacquer under a clear coat: tank, fenders, nacelle, covers, wheel faces. */
   paint: { roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 },
+  /**
+   * Gloss black lacquer on thin tubes (the bar): the same coat as the paint, but it mirrors
+   * the studio more softly (BIKE_REFLECTIONS) so a 1 in tube reads black, not chrome.
+   */
+  lacquer: { roughness: 0.3, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 },
   /** Gloss black powder coat: frame, swingarm, clamps, engine covers. */
   gloss: { roughness: 0.2, metalness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.1 },
   /** Satin black cast metal: cylinders, fins, crankcase. */
@@ -1001,12 +1371,22 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.45,
     normalScale: 0.6,
   },
+  /** Black seat stitching: matte thread with a soft sheen so the seams still read. */
+  thread: { roughness: 0.62, metalness: 0, sheen: 1, sheenRoughness: 0.35 },
   /** Headlight cover glass, drawn additively so only its reflections show. */
   glass: { roughness: 0.02, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.01 },
   /** Polished headlight reflector. */
   reflector: { roughness: 0.12, metalness: 1 },
   /** LED emitters; stage 4 animates the flash from this level. */
   led: { roughness: 0.3, metalness: 0, emissiveIntensity: 2.4 },
+  /** Red tail-light lens; a faint glow of the tail lamp. */
+  lens: {
+    roughness: 0.12,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    emissiveIntensity: 0.35,
+  },
 } as const;
 
 /**
@@ -1016,6 +1396,7 @@ export const BIKE_MATERIAL_CONFIG = {
  */
 export const BIKE_REFLECTIONS = {
   paint: 1,
+  lacquer: 0.38,
   gloss: 1,
   satin: 0.75,
   matte: 0.3,
@@ -1025,7 +1406,9 @@ export const BIKE_REFLECTIONS = {
   rubber: 0.55,
   grip: 0.4,
   leather: 0.55,
+  thread: 0.45,
   glass: 1,
   reflector: 1,
   led: 0,
+  lens: 1,
 } as const;
