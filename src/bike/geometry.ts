@@ -877,6 +877,40 @@ export function placement(
   return new Matrix4().compose(position, quaternion, size);
 }
 
+/**
+ * Matrix for an instance whose local +y runs along `along` and whose local +x turns as
+ * close to `outward` as the first allows (a clamp screw facing out, a flange ear up).
+ */
+export function framePlacement(
+  position: Vector3,
+  along: Vector3,
+  outward: Vector3,
+  scale: Vector3 | number = 1,
+): Matrix4 {
+  const y = along.clone().normalize();
+  let x = outward.clone().addScaledVector(y, -outward.dot(y));
+  if (x.lengthSq() < 1e-8) {
+    x = new Vector3(1, 0, 0).addScaledVector(y, -y.x);
+  }
+  x.normalize();
+  const z = x.clone().cross(y);
+  const size = typeof scale === 'number' ? new Vector3(scale, scale, scale) : scale;
+  return new Matrix4().makeBasis(x, y, z).scale(size).setPosition(position);
+}
+
+/** Lathe profile [radius, axial] of a ring with chamfered edges (bands, collars, seams). */
+export function bandProfile(inner: number, outer: number, from: number, to: number): Pair[] {
+  const chamfer = Math.min((outer - inner) * 0.6, (to - from) * 0.3);
+  return [
+    [inner, from],
+    [outer - chamfer, from],
+    [outer, from + chamfer],
+    [outer, to - chamfer],
+    [outer - chamfer, to],
+    [inner, to],
+  ];
+}
+
 /** InstancedMesh for repeated details (fins, bolts, stitches, inserts). */
 export function instanced(
   name: string,

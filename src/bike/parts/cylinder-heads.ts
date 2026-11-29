@@ -1,10 +1,22 @@
 import { Group, Matrix4, Vector3, type BufferGeometry } from 'three';
-import { ENGINE_DIMENSIONS } from '../../config/bike.ts';
-import { buttonBoltGeometry, instanced, mesh, placement, plate, roundedRect } from '../geometry.ts';
+import { ENGINE_DIMENSIONS, EXHAUST_DIMENSIONS } from '../../config/bike.ts';
+import {
+  alignY,
+  buttonBoltGeometry,
+  filletProfile,
+  instanced,
+  mesh,
+  placement,
+  plate,
+  revolve,
+  roundedRect,
+} from '../geometry.ts';
 import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 
 const d = ENGINE_DIMENSIONS;
+/** Port bore, a little wider than the header pipe that slides into it. */
+const EXHAUST_BORE = EXHAUST_DIMENSIONS.headerRadius + 0.0015;
 
 /** Copper strip round the bottom edge of a rocker box. */
 function rockerAccentGeometry(): BufferGeometry {
@@ -68,5 +80,34 @@ export function createCylinderHeads(materials: BikeMaterials): Group {
     }
   }
   instanced('engine-rocker-bolts', buttonBoltGeometry(), materials.darkChrome, bolts, group);
+
+  /* Cast exhaust port bosses on the heads; the header flanges seat on their faces. */
+  const boss = d.portBoss;
+  const bore = EXHAUST_BORE;
+  const bossGeometry = revolve(
+    filletProfile(
+      [
+        [0, -0.02],
+        [boss.radius + boss.fillet * 2, -0.02],
+        [boss.radius + boss.fillet * 2, -0.006],
+        [boss.radius, 0],
+        [boss.radius, boss.length],
+        [bore, boss.length],
+        [bore, boss.length - 0.012],
+        [0, boss.length - 0.012],
+      ],
+      [0, boss.fillet, boss.fillet, boss.fillet * 0.5, 0, 0],
+    ),
+    'y',
+    { segments: 32 },
+  );
+  for (const [name, port, direction] of [
+    ['front', LAYOUT.frontExhaustPort, LAYOUT.frontExhaustDirection],
+    ['rear', LAYOUT.rearExhaustPort, LAYOUT.rearExhaustDirection],
+  ] as const) {
+    const portBoss = mesh(`engine-port-boss-${name}`, bossGeometry, materials.satin, group);
+    portBoss.position.copy(port).sub(LAYOUT.crank);
+    alignY(portBoss, direction);
+  }
   return group;
 }

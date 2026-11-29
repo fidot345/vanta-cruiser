@@ -810,70 +810,136 @@ export const ENGINE_DIMENSIONS = {
     /** Guard over the upper run: length fractions of the run, stand-off, size. */
     guard: { from: 0.45, to: 0.95, gap: 0.022, thickness: 0.003, halfWidth: 0.022 },
   },
-  /** Exhaust ports in the cylinder frame: [x across, along the axis, z]. */
+  /**
+   * Exhaust ports in the cylinder frame: [x across, along the axis, z] on the head face,
+   * and the direction the pipe leaves the port (front head: forward and out to the right;
+   * rear head: out to the right). A cast boss stands on the head round each port.
+   */
   frontPort: [0.08, 0.31, 0.05],
-  rearPort: [-0.02, 0.3, 0.1],
+  frontPortDirection: [1, -0.1, 0.65],
+  rearPort: [-0.02, 0.3, 0.09],
+  rearPortDirection: [0.25, -0.05, 1],
+  portBoss: { radius: 0.031, length: 0.022, fillet: 0.004 },
 } as const;
 
 /**
- * 2-into-2 matte black exhaust on the right, from the photo: both headers sweep down and
- * back under heat shields into two stacked shotgun mufflers that end at the rear axle.
- * Bike space.
+ * 2-into-2 matte black exhaust on the right, from the photo. 45 mm header pipes bent like
+ * mandrel tubes: straight runs joined by bends of the given radius. The front header
+ * leaves the front head forward, drops in front of the case and runs back low into the
+ * lower muffler; the rear header leaves the rear head to the right, drops under the air
+ * cleaner in a J and runs back into the upper muffler. Bike space.
  */
 export const EXHAUST_DIMENSIONS = {
   headerRadius: 0.0225,
-  /** Header waypoints between the port and the muffler inlet. */
-  frontHeader: [
-    [0.3, 0.56, 0.1],
-    [0.328, 0.44, 0.165],
-    [0.292, 0.285, 0.205],
-    [0.17, 0.2, 0.226],
-    [0.0, 0.192, 0.234],
-    [-0.13, 0.212, 0.236],
-  ] satisfies readonly Triple[],
-  rearHeader: [
-    [-0.1, 0.56, 0.16],
-    [-0.13, 0.452, 0.216],
-    [-0.172, 0.38, 0.235],
-  ] satisfies readonly Triple[],
-  /** Heat shields over the visible runs: length fractions of each header and radius. */
+  /** Arc samples per 90° of a bend, and the longest straight step between rings. */
+  bendSegments: 10,
+  ringStep: 0.03,
+  /**
+   * Bent header centre lines: the pipe leaves the port boss straight for `stub` metres,
+   * then runs through the corners to the muffler inlet; one bend radius per corner (the
+   * stub end first).
+   */
+  frontHeader: {
+    stub: 0.06,
+    corners: [
+      [0.27, 0.47, 0.168],
+      [0.212, 0.3, 0.226],
+      [0.1, 0.205, 0.236],
+      [-0.08, 0.205, 0.236],
+    ] satisfies readonly Triple[],
+    bends: [0.05, 0.07, 0.11, 0.16, 0.2],
+  },
+  rearHeader: {
+    stub: 0.045,
+    corners: [
+      [-0.064, 0.552, 0.214],
+      [-0.048, 0.45, 0.234],
+      [-0.09, 0.366, 0.236],
+      [-0.17, 0.357, 0.236],
+    ] satisfies readonly Triple[],
+    bends: [0.035, 0.05, 0.08, 0.1, 0.12],
+  },
+  /**
+   * Heat shields over the visible runs: distance from the port flange where each starts,
+   * distance before the muffler inlet where it ends, radius, rolled lip at both ends; band
+   * clamps (length fractions of the shield) with a screw housing facing out.
+   */
   shield: {
     radius: 0.0315,
-    front: [0.2, 0.93],
-    rear: [0.3, 0.9],
-    clampRadius: 0.0338,
-    clampLength: 0.014,
+    front: { from: 0.11, before: 0.05, clamps: [0.04, 0.5, 0.96] },
+    rear: { from: 0.075, before: 0.045, clamps: [0.06, 0.94] },
+    lip: 0.0018,
+    lipLength: 0.008,
+    clamp: { band: 0.0016, width: 0.012, housing: [0.016, 0.012, 0.014] satisfies Triple },
   },
-  /** Port flanges: radius and thickness. */
-  flange: { radius: 0.034, thickness: 0.012 },
+  /**
+   * Port flange: oval plate with two ears held by studs and nuts, then the split retaining
+   * ring and two heat rings round the pipe just outside it.
+   */
+  flange: {
+    radius: 0.03,
+    earRadius: 0.012,
+    earSpan: 0.042,
+    thickness: 0.008,
+    nutSize: 0.017,
+    /** The pipe starts this far inside the port boss. */
+    pipeInset: 0.012,
+    retainer: { radius: 0.0285, length: 0.012, gap: 0.001 },
+    heatRings: { radius: 0.0262, length: 0.004, pitch: 0.009, count: 2, from: 0.02 },
+  },
+  /** Slip joint at each muffler inlet: band clamp with its bolt lug. */
+  joint: {
+    radius: 0.0262,
+    width: 0.016,
+    band: 0.0018,
+    lug: [0.012, 0.024, 0.014] satisfies Triple,
+    at: 0.012,
+    /** The lug faces out and a little down. */
+    facing: [0, -0.4, 1] satisfies Triple,
+  },
   /** Mufflers: start (inlet) and end in bike space. */
   lowerMuffler: { from: [-0.19, 0.224, 0.236], to: [-0.87, 0.268, 0.236] },
   upperMuffler: { from: [-0.235, 0.356, 0.236], to: [-0.905, 0.4, 0.236] },
   /**
-   * Muffler lathe profile [radius, metres from the inlet]; the end is measured back from
-   * the outlet: inlet cone, body, chamfered lip, recessed end cap, tailpipe.
+   * Muffler shell lathe profile [radius, metres from the inlet], filleted at each corner:
+   * inlet neck, long cone, body; the outlet end is measured back from the outlet. Rolled
+   * seams where the cone meets the body and before the end cap.
    */
   muffler: {
     inlet: [
       [0, 0],
-      [0.0235, 0],
-      [0.026, 0.02],
-      [0.043, 0.105],
-      [0.0465, 0.13],
+      [0.0236, 0],
+      [0.0236, 0.034],
+      [0.0465, 0.15],
     ] satisfies readonly Pair[],
+    /** Fillet radius at the rim, the neck and the cone end. */
+    inletFillets: [0, 0.03, 0.06],
     outlet: [
-      [0.0465, -0.018],
-      [0.0442, -0.006],
-      [0.0405, 0],
-      [0.0375, -0.004],
-      [0.0375, -0.011],
-      [0.0235, -0.011],
-      [0.0225, -0.04],
-      [0, -0.04],
+      [0.0465, -0.028],
+      [0, -0.028],
     ] satisfies readonly Pair[],
+    seams: { radius: 0.0478, width: 0.005, at: [0.152, -0.036] },
   },
+  /**
+   * End cap ("tip") on each muffler, lathe profile [radius, metres back from the outlet]
+   * from the shell to the face: sleeve over the shell with a rolled front lip, a chamfered
+   * rim, the recessed baffle face and the tailpipe that stands proud of it, open inside.
+   */
+  tip: [
+    [0.0465, -0.034],
+    [0.0492, -0.03],
+    [0.0492, -0.006],
+    [0.0476, 0],
+    [0.0442, 0],
+    [0.0432, -0.006],
+    [0.0262, -0.008],
+    [0.0262, 0.004],
+    [0.0244, 0.004],
+    [0.0244, -0.07],
+    [0, -0.07],
+  ] satisfies readonly Pair[],
   /** Bracket tying both mufflers to the frame near the rear axle. */
-  bracket: { at: -0.66, width: 0.03, thickness: 0.006 },
+  bracket: { at: -0.66, width: 0.03, thickness: 0.006, boltSize: 0.014 },
 } as const;
 
 /**
