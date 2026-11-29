@@ -720,8 +720,12 @@ export const SEAT_DIMENSIONS = {
 export const ENGINE_DIMENSIONS = {
   /** V angle between the cylinders, degrees. */
   vAngleDeg: 45,
-  /** Edge rounding of the cast cases. */
-  slabBevel: 0.014,
+  /** Edge rounding of the cast cases (crisp chamfer, two segments). */
+  slabBevel: 0.007,
+  /** Parting seam of the split crankcase on the centre plane: bead size. */
+  caseSeam: { radius: 0.0016, out: 0.0011 },
+  /** Gaskets: thickness and how far they stand out of the joint. */
+  gasket: { thickness: 0.0018, proud: 0.0016 },
   /** Side profiles relative to the crank, [x, y, r] circles, and their z extent. */
   crankcase: {
     circles: [
@@ -750,6 +754,8 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Circle[],
     centerZ: 0.1,
     halfDepth: 0.012,
+    /** Screws with washers round the edge, pulled in from it. */
+    bolts: { count: 8, inset: 0.011, size: 0.0115 },
   },
   oilPan: {
     circles: [
@@ -758,16 +764,56 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Circle[],
     halfDepth: 0.11,
   },
-  /** Left side: primary drive cover from the engine sprocket to the clutch. */
+  /**
+   * Left side: primary drive cover from the engine sprocket to the clutch. A cast shell:
+   * `profile` is [inset from the outline, depth out from the case face at `caseZ`] — a
+   * flange standing proud on its gasket, a step in, the wall, a rounded shoulder and the
+   * domed face.
+   */
   primary: {
     circles: [
       [0, -0.01, 0.105],
       [-0.27, 0.04, 0.125],
     ] satisfies readonly Circle[],
-    centerZ: -0.14,
-    halfDepth: 0.035,
-    /** Cover screws round the edge, pulled in from it. */
-    bolts: { count: 12, inset: 0.013, size: 0.012 },
+    caseZ: -0.105,
+    profile: [
+      [0.003, 0],
+      [-0.0012, 0.0018],
+      [-0.0022, 0.004],
+      [-0.0022, 0.009],
+      [0.001, 0.0115],
+      [0.0035, 0.013],
+      [0.0045, 0.05],
+      [0.008, 0.06],
+      [0.015, 0.0668],
+      [0.026, 0.0698],
+      [0.05, 0.0705],
+    ] satisfies readonly Pair[],
+    outlinePoints: 128,
+    /** Cover screws with washers round the face, pulled in from the edge. */
+    bolts: { count: 14, inset: 0.031, size: 0.0115, depth: 0.0702 },
+    /** Oval inspection cover on the face over the chain, with four screws. */
+    inspection: {
+      center: [-0.115, 0.03] satisfies Pair,
+      halfWidth: 0.044,
+      halfHeight: 0.027,
+      exponent: 2.6,
+      profile: [
+        [0.003, -0.002],
+        [0, 0.001],
+        [0, 0.004],
+        [0.004, 0.0065],
+        [0.012, 0.0075],
+        [0.03, 0.0078],
+      ] satisfies readonly Pair[],
+      screws: [
+        [0.03, 0.013],
+        [-0.03, 0.013],
+        [0.03, -0.013],
+        [-0.03, -0.013],
+      ] satisfies readonly Pair[],
+      screwSize: 0.0085,
+    },
   },
   /** Round covers: [x, y] centre, lathe profile [radius, z outwards from the case]. */
   derby: {
@@ -802,7 +848,7 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Pair[],
     /** Copper accent ring on the cover face: radii and height. */
     accent: { inner: 0.034, outer: 0.0375, z: 0.026 },
-    bolts: { count: 6, radius: 0.064, size: 0.012 },
+    bolts: { count: 8, radius: 0.066, size: 0.0125, lift: 0.0115 },
   },
   /** Cylinder barrel core along its axis, [radius, distance from the crank]. */
   barrelProfile: [
@@ -812,30 +858,124 @@ export const ENGINE_DIMENSIONS = {
     [0.065, 0.275],
   ] satisfies readonly Pair[],
   /**
-   * Cooling fins, one instanced draw: barrel fins from `from` to `to` along the axis,
-   * sizes across x and z growing towards the head; then larger head fins.
+   * Cooling fins, one instanced draw: thin cast fins at a tight pitch with chamfered edges
+   * (the chamfer catches the light, as the machined edges in the photo). Barrel fins from
+   * `from` to `to` along the axis, sizes across x and z growing towards the head; then
+   * larger head fins. Chamfer as a fraction of the fin thickness and of its size.
    */
   fins: {
-    thickness: 0.0034,
+    thickness: 0.0026,
     corner: 0.24,
-    barrel: { from: 0.122, to: 0.262, count: 14, x: [0.148, 0.168], z: [0.15, 0.164] },
-    head: { from: 0.28, to: 0.34, count: 6, x: [0.19, 0.18], z: [0.2, 0.19] },
+    chamfer: { along: 0.28, across: 0.006 },
+    barrel: { from: 0.118, to: 0.264, count: 22, x: [0.146, 0.17], z: [0.148, 0.166] },
+    head: { from: 0.279, to: 0.345, count: 9, x: [0.192, 0.182], z: [0.202, 0.19] },
   },
-  /** Cylinder head core and rocker box: rounded blocks across the axis. */
-  head: { lengthX: 0.16, widthZ: 0.18, corner: 0.045, base: 0.27, height: 0.09, bevel: 0.012 },
-  rocker: { lengthX: 0.176, widthZ: 0.196, corner: 0.05, base: 0.355, height: 0.05, bevel: 0.016 },
+  /** Gasket rings on the barrel axis: base gasket on the case, head gasket. */
+  barrelGaskets: [
+    { at: 0.1, radius: 0.076 },
+    { at: 0.272, radius: 0.074 },
+  ],
+  /** Cylinder head core: rounded block across the axis. */
+  head: { lengthX: 0.16, widthZ: 0.18, corner: 0.045, base: 0.27, height: 0.09, bevel: 0.006 },
+  /**
+   * Two-piece rocker box from the photo: the satin lower housing on the head, a gasket,
+   * then the gloss cover with a softer top edge and a raised rib along its crown. Outline
+   * sizes across the cylinder frame (x, z); heights along the axis.
+   */
+  rocker: {
+    lengthX: 0.176,
+    widthZ: 0.196,
+    corner: 0.05,
+    base: 0.355,
+    lower: { height: 0.021, bevel: 0.0035 },
+    cover: { height: 0.028, bevel: 0.0085, inset: 0.003 },
+    rib: { lengthX: 0.118, widthZ: 0.026, corner: 0.011, height: 0.0055, bevel: 0.0022 },
+  },
   /** Copper strip round the bottom edge of each rocker box. */
   rockerAccent: { inset: 0.004, width: 0.006, height: 0.007 },
-  /** Cover screws on top of each rocker box, [x, z] in the cylinder frame. */
+  /** Screws with washers round the top of each rocker cover, [x, z] in the cylinder frame. */
   rockerBolts: {
     positions: [
-      [0.06, 0.07],
-      [-0.06, 0.07],
-      [0.06, -0.07],
-      [-0.06, -0.07],
+      [0.06, 0.068],
+      [0.0, 0.077],
+      [-0.06, 0.068],
+      [-0.069, 0.0],
+      [-0.06, -0.068],
+      [0.0, -0.077],
+      [0.06, -0.068],
+      [0.069, 0.0],
     ] satisfies readonly Pair[],
-    size: 0.013,
-    sink: 0.002,
+    size: 0.0125,
+    sink: 0.0025,
+  },
+  /**
+   * Spark plugs on the left side of each head (cylinder frame [x, along, z]), with rubber
+   * boots, and the plug wires up into the V to the ignition coil under the tank (engine
+   * frame).
+   */
+  ignition: {
+    plugs: [
+      [-0.035, 0.322, -0.101],
+      [0.035, 0.322, -0.101],
+    ] satisfies readonly Triple[],
+    plug: [
+      [0, 0],
+      [0.0105, 0],
+      [0.0105, 0.012],
+      [0.0062, 0.014],
+      [0.0062, 0.03],
+      [0.0045, 0.034],
+      [0, 0.034],
+    ] satisfies readonly Pair[],
+    boot: [
+      [0, 0.012],
+      [0.0098, 0.012],
+      [0.0098, 0.03],
+      [0.0082, 0.046],
+      [0.0065, 0.05],
+      [0, 0.05],
+    ] satisfies readonly Pair[],
+    wireRadius: 0.0042,
+    /** Coil block in the V: centre, size; a tower on its left face for each wire. */
+    coil: {
+      at: [0.0, 0.338, -0.052] satisfies Triple,
+      size: [0.068, 0.044, 0.05] satisfies Triple,
+      towers: [
+        [0.017, 0.338, -0.077],
+        [-0.017, 0.338, -0.077],
+      ] satisfies readonly Triple[],
+      tower: [
+        [0, 0],
+        [0.0085, 0],
+        [0.0085, 0.006],
+        [0.0068, 0.016],
+        [0, 0.016],
+      ] satisfies readonly Pair[],
+    },
+    /** Wire waypoints between each boot and its coil tower (engine frame). */
+    wires: [
+      [
+        [0.085, 0.362, -0.138],
+        [0.045, 0.378, -0.112],
+      ],
+      [
+        [-0.085, 0.362, -0.138],
+        [-0.045, 0.378, -0.112],
+      ],
+    ] satisfies readonly (readonly Triple[])[],
+  },
+  /**
+   * Intake in the V behind the air cleaner: a runner from the inner face of each head to
+   * the throttle body, which runs out to the air cleaner backplate (engine frame).
+   */
+  intake: {
+    throttle: { at: [0.0, 0.29] satisfies Pair, from: 0.03, to: 0.116, radius: 0.029 },
+    runnerRadius: 0.021,
+    /** Port on each head's inner face in the cylinder frame. */
+    ports: [
+      [-0.078, 0.315, 0.035],
+      [0.078, 0.315, 0.035],
+    ] satisfies readonly Triple[],
   },
   /**
    * Oval air cleaner on the right side, centred over the V and tucked under the tank as in
@@ -913,10 +1053,41 @@ export const ENGINE_DIMENSIONS = {
       corner: 0.012,
       bevel: 0.004,
       overlap: 0.02,
+      /** Two screws with washers on its top. */
+      screws: [-0.022, 0.022] satisfies readonly number[],
+      screwSize: 0.0095,
     },
+    /** Rubber seals where the tubes telescope and at the collar edges (length fractions). */
+    seals: { at: [0.08, 0.5, 0.9] satisfies readonly number[], radius: 0.0124, width: 0.0035 },
   },
-  /** Oil filter canister at the front of the crankcase. */
-  oilFilter: { at: [0.13, -0.075, 0.05], axis: [1, -0.35, 0.25], radius: 0.037, length: 0.085 },
+  /**
+   * Oil filter canister at the front of the crankcase on its cast adapter: crimped seam
+   * at the base, wrench flats on the end.
+   */
+  oilFilter: {
+    at: [0.13, -0.075, 0.05],
+    axis: [1, -0.35, 0.25],
+    radius: 0.037,
+    length: 0.085,
+    adapter: { radius: 0.042, length: 0.014 },
+    seam: { radius: 0.0388, width: 0.006 },
+    flats: { radius: 0.014, length: 0.008 },
+  },
+  /**
+   * Crankcase breather: hose from the case top between the cylinders, right side, to the
+   * air cleaner backplate, with fittings and clamps (engine frame).
+   */
+  breather: {
+    points: [
+      [-0.03, 0.124, 0.09],
+      [-0.03, 0.17, 0.1],
+      [-0.03, 0.205, 0.108],
+      [-0.03, 0.226, 0.113],
+    ] satisfies readonly Triple[],
+    radius: 0.0065,
+    clampAt: 0.016,
+    clamp: { width: 0.006, band: 0.0012, housing: [0.006, 0.005, 0.006] satisfies Triple },
+  },
   /** Belt final drive on the left: transmission sprocket centre and the belt section. */
   belt: {
     sprocket: [-0.31, -0.02],
@@ -924,8 +1095,17 @@ export const ENGINE_DIMENSIONS = {
     z: -0.118,
     halfWidth: 0.014,
     halfThickness: 0.0035,
-    /** Guard over the upper run: length fractions of the run, stand-off, size. */
-    guard: { from: 0.45, to: 0.95, gap: 0.022, thickness: 0.003, halfWidth: 0.022 },
+    /** Teeth on the inner face of the belt: pitch along the belt, height, length. */
+    teeth: { pitch: 0.014, height: 0.0026, length: 0.0055 },
+    /** Guard over the upper run: length fractions of the run, stand-off, size, outer lip. */
+    guard: {
+      from: 0.45,
+      to: 0.95,
+      gap: 0.022,
+      thickness: 0.003,
+      halfWidth: 0.022,
+      lip: { radius: 0.0032, drop: 0.004 },
+    },
   },
   /**
    * Exhaust ports in the cylinder frame: [x across, along the axis, z] on the head face,
@@ -1450,13 +1630,12 @@ export const OIL_TANK_DIMENSIONS = {
       [-0.235, 0.42, 0.075],
       [-0.2, 0.405, 0.045],
     ] satisfies readonly Triple[],
-    fitting: [
-      [0, -0.012],
-      [0.009, -0.012],
-      [0.009, 0],
-      [0, 0],
-    ] satisfies readonly Pair[],
+    /** Clamps this far in from each hose end. */
+    clampAt: 0.014,
+    clamp: { width: 0.006, band: 0.0012, housing: [0.006, 0.005, 0.006] satisfies Triple },
   },
+  /** Gasket between each side panel and its lobe. */
+  gasket: { thickness: 0.0016 },
 } as const;
 
 /**
@@ -1507,8 +1686,32 @@ export const STARTER_DIMENSIONS = {
       [0.05, -0.01],
       [-0.05, 0.03],
     ] satisfies readonly Pair[],
-    boltSize: 0.012,
+    boltSize: 0.013,
   },
+  /**
+   * Battery cable from the first solenoid post: a rubber terminal boot on the post, then
+   * the cable back and inboard behind the starter. Points are offsets from the post.
+   */
+  cable: {
+    radius: 0.0052,
+    points: [
+      [0, 0, 0.026],
+      [-0.01, 0.01, 0.036],
+      [-0.03, 0.028, 0.03],
+      [-0.042, 0.038, 0.005],
+      [-0.04, 0.042, -0.05],
+      [-0.038, 0.045, -0.09],
+    ] satisfies readonly Triple[],
+    boot: [
+      [0, -0.004],
+      [0.0095, -0.004],
+      [0.0095, 0.012],
+      [0.0065, 0.022],
+      [0, 0.022],
+    ] satisfies readonly Pair[],
+  },
+  /** Grooves round the cover body: z positions and depth. */
+  grooves: { at: [0.074, 0.084] satisfies readonly number[], depth: 0.0012, width: 0.0022 },
 } as const;
 
 /**

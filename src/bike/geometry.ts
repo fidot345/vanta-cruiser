@@ -1070,6 +1070,104 @@ export function ovalStack(
   return geometry;
 }
 
+/**
+ * Stack of outlines along +z (or -z with `facing` -1), each ring at its own z, skinned into
+ * a shell and closed by a fan at the last ring. Rings need equal point counts and run
+ * counter-clockwise; they close on themselves, so the shading has no seam.
+ */
+export function outlineStack(
+  rings: readonly (readonly Vector2[])[],
+  zs: readonly number[],
+  capEnd = true,
+  facing: 1 | -1 = 1,
+): BufferGeometry {
+  const count = at(rings, 0).length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  rings.forEach((ring, i) => {
+    if (ring.length !== count) {
+      throw new Error('outlineStack rings need equal point counts');
+    }
+    const ordered = facing > 0 ? ring : [...ring].reverse();
+    for (const [j, point] of ordered.entries()) {
+      positions.push(point.x, point.y, facing * at(zs, i));
+      uvs.push(j / count, i / Math.max(rings.length - 1, 1));
+    }
+  });
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let j = 0; j < count; j += 1) {
+      const a = i * count + j;
+      const a1 = i * count + ((j + 1) % count);
+      indices.push(a, a1, a + count, a1, a1 + count, a + count);
+    }
+  }
+  if (capEnd) {
+    const last = (rings.length - 1) * count;
+    const ring = at(rings, -1);
+    const center = ring.reduce((sum, p) => sum.add(p), new Vector2()).divideScalar(count);
+    const index = positions.length / 3;
+    positions.push(center.x, center.y, facing * at(zs, -1));
+    uvs.push(0.5, 1);
+    for (let j = 0; j < count; j += 1) {
+      indices.push(index, last + j, last + ((j + 1) % count));
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Cast cover or case shell from a hull of circles: `profile` is [inset, z] per ring, the
+ * inset taken off every circle (so each ring is the exact offset outline). A chamfered
+ * gasket flange, a rounded rim and a domed face come from a few rings.
+ */
+export function hullStack(
+  circles: readonly Circle[],
+  profile: readonly Pair[],
+  count: number,
+  facing: 1 | -1 = 1,
+): BufferGeometry {
+  const rings = profile.map(([inset]) =>
+    hullOfCircles(circles.map(([x, y, r]): Circle => [x, y, Math.max(r - inset, 0.002)]))
+      .getSpacedPoints(count)
+      .slice(0, count),
+  );
+  return outlineStack(
+    rings,
+    profile.map(([, z]) => z),
+    true,
+    facing,
+  );
+}
+
+/**
+ * Cover screw on a flat washer, standing on the origin along +y: unit size 1 across the
+ * washer; a domed button head with a hex recess on top.
+ */
+export function washerBoltGeometry(): BufferGeometry {
+  const washer = new LatheGeometry(
+    [new Vector2(0, 0), new Vector2(0.5, 0), new Vector2(0.5, 0.06), new Vector2(0.44, 0.1)],
+    12,
+  );
+  const head = new LatheGeometry(
+    [
+      new Vector2(0.36, 0.1),
+      new Vector2(0.36, 0.2),
+      new Vector2(0.27, 0.34),
+      new Vector2(0.14, 0.36),
+      new Vector2(0.12, 0.28),
+      new Vector2(0, 0.28),
+    ],
+    10,
+  );
+  return merge([washer, head]);
+}
+
 /** Superellipse outline centred on the origin (exponent 2 is an ellipse, larger is squarer). */
 export function superellipseShape(
   halfWidth: number,

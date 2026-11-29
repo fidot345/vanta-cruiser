@@ -22,7 +22,7 @@ import {
 } from '../geometry.ts';
 import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
-import { bandClampGeometry } from '../shared/exhaust.ts';
+import { bandClampGeometry } from '../shared/clamp.ts';
 
 const d = EXHAUST_DIMENSIONS;
 const UP = new Vector3(0, 1, 0);

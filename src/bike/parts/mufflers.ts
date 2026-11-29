@@ -16,7 +16,7 @@ import {
   vec,
 } from '../geometry.ts';
 import type { BikeMaterials } from '../materials.ts';
-import { bandClampGeometry } from '../shared/exhaust.ts';
+import { bandClampGeometry } from '../shared/clamp.ts';
 
 const d = EXHAUST_DIMENSIONS;
 const m = d.muffler;

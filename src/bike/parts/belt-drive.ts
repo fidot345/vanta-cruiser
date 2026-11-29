@@ -1,8 +1,19 @@
-import { Group, Path, Shape, Vector2, Vector3, type BufferGeometry, type Matrix4 } from 'three';
+import {
+  BoxGeometry,
+  Group,
+  Matrix4,
+  Path,
+  Quaternion,
+  Shape,
+  Vector2,
+  Vector3,
+  type BufferGeometry,
+} from 'three';
 import { ENGINE_DIMENSIONS, WHEEL_DIMENSIONS, type Pair } from '../../config/bike.ts';
 import {
   buttonBoltGeometry,
   degToRad,
+  at,
   densify,
   extrude,
   instanced,
@@ -63,6 +74,50 @@ function beltLoop(): BeltLoop {
   };
 }
 
+/**
+ * Teeth on the inner face of the belt loop, one transform per tooth at the belt pitch:
+ * each tooth runs across the belt and stands in towards the inside of the loop.
+ */
+function toothTransforms(points: readonly Vector3[]): Matrix4[] {
+  const t = belt.teeth;
+  const loop = [...points, at(points, 0)];
+  let area = 0;
+  for (let i = 1; i < loop.length; i += 1) {
+    const a = at(loop, i - 1);
+    const b = at(loop, i);
+    area += a.x * b.y - b.x * a.y;
+  }
+  /* Counter-clockwise loops have the inside on the left of the direction of travel. */
+  const side = area > 0 ? 1 : -1;
+  const transforms: Matrix4[] = [];
+  let travelled = 0;
+  let next = 0;
+  for (let i = 1; i < loop.length; i += 1) {
+    const a = at(loop, i - 1);
+    const b = at(loop, i);
+    const step = a.distanceTo(b);
+    const along = b.clone().sub(a).normalize();
+    const inward = new Vector3(-along.y, along.x, 0).multiplyScalar(side);
+    while (next <= travelled + step) {
+      const point = a.clone().lerp(b, (next - travelled) / step);
+      const center = point.addScaledVector(inward, belt.halfThickness + t.height / 2 - 0.0004);
+      const rotation = new Quaternion().setFromRotationMatrix(
+        new Matrix4().makeBasis(along, inward, new Vector3(0, 0, 1)),
+      );
+      transforms.push(
+        new Matrix4().compose(
+          center,
+          rotation,
+          new Vector3(t.length, t.height, belt.halfWidth * 1.9),
+        ),
+      );
+      next += t.pitch;
+    }
+    travelled += step;
+  }
+  return transforms;
+}
+
 /** Toothed belt pulley with lightening windows, on the rear wheel's left face. */
 function pulleyGeometry(): BufferGeometry {
   const outline: Vector2[] = [];
@@ -99,9 +154,9 @@ function pulleyGeometry(): BufferGeometry {
 }
 
 /**
- * Belt final drive on the left: the gearbox output sprocket, the toothed carbon belt, the
- * 66-tooth rear pulley with lightening windows bolted to the wheel hub, and the gloss guard
- * over the upper run. Modelled in bike space.
+ * Belt final drive on the left: the gearbox output sprocket, the carbon belt with its teeth
+ * on the inner face, the 66-tooth rear pulley with lightening windows bolted to the wheel
+ * hub, and the gloss guard with a rolled lip over the upper run. Modelled in bike space.
  */
 export function createBeltDrive(materials: BikeMaterials): Group {
   const group = new Group();
@@ -127,6 +182,13 @@ export function createBeltDrive(materials: BikeMaterials): Group {
       closed: true,
     }),
     materials.grip,
+    group,
+  );
+  instanced(
+    'engine-belt-teeth',
+    new BoxGeometry(1, 1, 1),
+    materials.grip,
+    toothTransforms(loop.points),
     group,
   );
 
@@ -167,6 +229,18 @@ export function createBeltDrive(materials: BikeMaterials): Group {
       radiusB: guard.halfWidth,
       normalHint: up,
       radial: 16,
+      caps: true,
+    }),
+    materials.gloss,
+    group,
+  );
+  /* Rolled lip along the guard's outer edge, turned down over the belt. */
+  const lipOffset = new Vector3(0, 0, -guard.halfWidth).addScaledVector(up, -guard.lip.drop);
+  mesh(
+    'belt-guard-lip',
+    sweep(densify([start.clone().add(lipOffset), end.clone().add(lipOffset)], 0.02), {
+      radius: guard.lip.radius,
+      radial: 10,
       caps: true,
     }),
     materials.gloss,
