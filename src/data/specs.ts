@@ -3,9 +3,9 @@ import type { ObjectId } from '../bike/object-ids.ts';
 /**
  * Spec labels for the disassembled objects (BRIEF section 7, AGENTS.md rules 5 and 6):
  * a title and 2–3 facts each, in the format of BRIEF section 3. Values are real figures
- * for the big-twin cruiser class (45° V-twin softail, 1,868 cc), no brand names; sizes
- * that describe this custom build (bar, mirrors, nacelle, fairing) are taken from the
- * model itself. Facts are shown in stage 5.
+ * for the big-twin cruiser class (45° V-twin, 1,868 cc), no brand names; sizes that
+ * describe this custom build (bar, mirrors, nacelle, fairing) are taken from the model
+ * itself. Facts are shown in stage 5.
  */
 export interface ObjectSpec {
   title: string;

@@ -5,8 +5,8 @@
  * +z to the rider's right (the exhaust side). Part modules read their dimensions from
  * here; group positions and explode vectors live in src/bike/assembly.ts.
  *
- * Reference values: big-twin softail cruiser class, 240/40 R18 tyres front and rear,
- * 1665 mm wheelbase, 30° rake, 132 mm trail, ~675 mm seat height.
+ * Reference values: big-twin cruiser class with a hidden-shock frame, 240/40 R18 tyres
+ * front and rear, 1665 mm wheelbase, 30° rake, 132 mm trail, ~675 mm seat height.
  */
 
 /** [x, y] in a part's side plane or [radius, axial] in a lathe profile. */
