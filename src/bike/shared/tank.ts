@@ -8,6 +8,8 @@ const options: LoftOptions = {
   topExponent: TANK_DIMENSIONS.topExponent,
   bottomExponent: TANK_DIMENSIONS.bottomExponent,
   tunnelDepth: TANK_DIMENSIONS.tunnelDepth,
+  rings: TANK_DIMENSIONS.rings,
+  around: TANK_DIMENSIONS.around,
 };
 
 /** The tank shell with its surface (tank frame: nose bottom at the origin, length along -x). */

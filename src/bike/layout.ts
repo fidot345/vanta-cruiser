@@ -68,6 +68,11 @@ function cylinderPoint(tilt: number, local: Triple): Vector3 {
   return new Vector3(crank.x + x * cos - y * sin, crank.y + x * sin + y * cos, z);
 }
 
+/** Direction given in a cylinder frame to a bike-space unit vector. */
+function cylinderDirection(tilt: number, local: Triple): Vector3 {
+  return cylinderPoint(tilt, local).sub(crank).normalize();
+}
+
 export const LAYOUT = {
   frontTyre,
   rearTyre,
@@ -91,6 +96,9 @@ export const LAYOUT = {
   rearCylinderTilt: halfV,
   frontExhaustPort: cylinderPoint(-halfV, ENGINE_DIMENSIONS.frontPort),
   rearExhaustPort: cylinderPoint(halfV, ENGINE_DIMENSIONS.rearPort),
+  /** Unit directions the header pipes leave the ports. */
+  frontExhaustDirection: cylinderDirection(-halfV, ENGINE_DIMENSIONS.frontPortDirection),
+  rearExhaustDirection: cylinderDirection(halfV, ENGINE_DIMENSIONS.rearPortDirection),
   swingarmPivot: new Vector3(BIKE_LAYOUT.swingarmPivot.x, BIKE_LAYOUT.swingarmPivot.y, 0),
   tankNose: new Vector3(BIKE_LAYOUT.tankNose.x, BIKE_LAYOUT.tankNose.y, 0),
   tankPitch: deg(BIKE_LAYOUT.tankPitchDeg),

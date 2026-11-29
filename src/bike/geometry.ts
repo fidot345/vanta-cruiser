@@ -266,6 +266,16 @@ export interface LoftOptions {
   bottomExponent: number;
   /** Raises the underside along the centre line (frame tunnel). */
   tunnelDepth?: number;
+  /**
+   * Surface the underside rests on (a seat pan moulded to the fender): height under
+   * (x, z) in the loft frame, or null where there is none. The underside never dips below
+   * it and lies on it wherever the station bottom is lower; `blend` rounds the crease
+   * where the two meet.
+   */
+  rest?: { height: (x: number, z: number) => number | null; blend: number };
+  /** Rings along the length and points round each ring (BIKE_DETAIL by default). */
+  rings?: number;
+  around?: number;
 }
 
 const signedPow = (value: number, exponent: number): number =>
@@ -291,6 +301,16 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
   );
   const tunnel = options.tunnelDepth ?? 0;
 
+  /* Smooth maximum of the station bottom and the rest surface under the point. */
+  const restingBottom = (x: number, z: number, bottom: number): number => {
+    const surface = options.rest?.height(x, z) ?? null;
+    if (surface === null || options.rest === undefined) {
+      return bottom;
+    }
+    const k = options.rest.blend;
+    return (bottom + surface + Math.sqrt((bottom - surface) ** 2 + k * k)) / 2;
+  };
+
   const pointAt = (u: number, angle: number): Vector3 => {
     const { x, y: halfWidth, z: top } = outline.getPoint(u);
     const { x: waist, y: bottom } = heights.getPoint(u);
@@ -305,9 +325,10 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
       );
     }
     const e = 2 / options.bottomExponent;
-    const depth = waist - bottom;
+    const z = halfWidth * signedPow(cos, e);
+    const depth = waist - restingBottom(x, z, bottom);
     const lift = Math.min(tunnel, depth * 0.7) * Math.abs(sin) ** 6;
-    return new Vector3(x, waist - depth * Math.abs(sin) ** e + lift, halfWidth * signedPow(cos, e));
+    return new Vector3(x, waist - depth * Math.abs(sin) ** e + lift, z);
   };
 
   const centerAt = (u: number): Vector3 => {
@@ -343,8 +364,8 @@ export function loft(stations: readonly LoftStation[], options: LoftOptions): Lo
     'catmullrom',
   );
 
-  const rings = BIKE_DETAIL.loftLength;
-  const around = BIKE_DETAIL.loftAround;
+  const rings = options.rings ?? BIKE_DETAIL.loftLength;
+  const around = options.around ?? BIKE_DETAIL.loftAround;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -877,6 +898,40 @@ export function placement(
   return new Matrix4().compose(position, quaternion, size);
 }
 
+/**
+ * Matrix for an instance whose local +y runs along `along` and whose local +x turns as
+ * close to `outward` as the first allows (a clamp screw facing out, a flange ear up).
+ */
+export function framePlacement(
+  position: Vector3,
+  along: Vector3,
+  outward: Vector3,
+  scale: Vector3 | number = 1,
+): Matrix4 {
+  const y = along.clone().normalize();
+  let x = outward.clone().addScaledVector(y, -outward.dot(y));
+  if (x.lengthSq() < 1e-8) {
+    x = new Vector3(1, 0, 0).addScaledVector(y, -y.x);
+  }
+  x.normalize();
+  const z = x.clone().cross(y);
+  const size = typeof scale === 'number' ? new Vector3(scale, scale, scale) : scale;
+  return new Matrix4().makeBasis(x, y, z).scale(size).setPosition(position);
+}
+
+/** Lathe profile [radius, axial] of a ring with chamfered edges (bands, collars, seams). */
+export function bandProfile(inner: number, outer: number, from: number, to: number): Pair[] {
+  const chamfer = Math.min((outer - inner) * 0.6, (to - from) * 0.3);
+  return [
+    [inner, from],
+    [outer - chamfer, from],
+    [outer, from + chamfer],
+    [outer, to - chamfer],
+    [outer - chamfer, to],
+    [inner, to],
+  ];
+}
+
 /** InstancedMesh for repeated details (fins, bolts, stitches, inserts). */
 export function instanced(
   name: string,
@@ -960,6 +1015,159 @@ export function buttonBoltGeometry(): BufferGeometry {
   );
 }
 
+/**
+ * Stack of superellipse rings along +z, skinned into a shell and closed by a fan at the
+ * last ring: a domed oval cover, a trim ring, a backplate. `profile` is [inset, z] per
+ * ring, the inset shrinking both half axes (negative grows them).
+ */
+export function ovalStack(
+  halfWidth: number,
+  halfHeight: number,
+  exponent: number,
+  profile: readonly Pair[],
+  segments: number,
+  capEnd = true,
+): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  /* Rings close on themselves (no seam vertex), so the shading has no seam. */
+  const row = segments;
+  profile.forEach(([inset, z], i) => {
+    for (let j = 0; j < segments; j += 1) {
+      const angle = (j / segments) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      positions.push(
+        (halfWidth - inset) * Math.sign(cos) * Math.abs(cos) ** (2 / exponent),
+        (halfHeight - inset) * Math.sign(sin) * Math.abs(sin) ** (2 / exponent),
+        z,
+      );
+      uvs.push(j / segments, i / Math.max(profile.length - 1, 1));
+    }
+  });
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    for (let j = 0; j < segments; j += 1) {
+      const a = i * row + j;
+      const a1 = i * row + ((j + 1) % segments);
+      indices.push(a, a1, a + row, a1, a1 + row, a + row);
+    }
+  }
+  if (capEnd) {
+    const last = (profile.length - 1) * row;
+    const center = positions.length / 3;
+    positions.push(0, 0, at(profile, -1)[1]);
+    uvs.push(0.5, 1);
+    for (let j = 0; j < segments; j += 1) {
+      indices.push(center, last + j, last + ((j + 1) % segments));
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Stack of outlines along +z (or -z with `facing` -1), each ring at its own z, skinned into
+ * a shell and closed by a fan at the last ring. Rings need equal point counts and run
+ * counter-clockwise; they close on themselves, so the shading has no seam.
+ */
+export function outlineStack(
+  rings: readonly (readonly Vector2[])[],
+  zs: readonly number[],
+  capEnd = true,
+  facing: 1 | -1 = 1,
+): BufferGeometry {
+  const count = at(rings, 0).length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  rings.forEach((ring, i) => {
+    if (ring.length !== count) {
+      throw new Error('outlineStack rings need equal point counts');
+    }
+    const ordered = facing > 0 ? ring : [...ring].reverse();
+    for (const [j, point] of ordered.entries()) {
+      positions.push(point.x, point.y, facing * at(zs, i));
+      uvs.push(j / count, i / Math.max(rings.length - 1, 1));
+    }
+  });
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let j = 0; j < count; j += 1) {
+      const a = i * count + j;
+      const a1 = i * count + ((j + 1) % count);
+      indices.push(a, a1, a + count, a1, a1 + count, a + count);
+    }
+  }
+  if (capEnd) {
+    const last = (rings.length - 1) * count;
+    const ring = at(rings, -1);
+    const center = ring.reduce((sum, p) => sum.add(p), new Vector2()).divideScalar(count);
+    const index = positions.length / 3;
+    positions.push(center.x, center.y, facing * at(zs, -1));
+    uvs.push(0.5, 1);
+    for (let j = 0; j < count; j += 1) {
+      indices.push(index, last + j, last + ((j + 1) % count));
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Cast cover or case shell from a hull of circles: `profile` is [inset, z] per ring, the
+ * inset taken off every circle (so each ring is the exact offset outline). A chamfered
+ * gasket flange, a rounded rim and a domed face come from a few rings.
+ */
+export function hullStack(
+  circles: readonly Circle[],
+  profile: readonly Pair[],
+  count: number,
+  facing: 1 | -1 = 1,
+): BufferGeometry {
+  const rings = profile.map(([inset]) =>
+    hullOfCircles(circles.map(([x, y, r]): Circle => [x, y, Math.max(r - inset, 0.002)]))
+      .getSpacedPoints(count)
+      .slice(0, count),
+  );
+  return outlineStack(
+    rings,
+    profile.map(([, z]) => z),
+    true,
+    facing,
+  );
+}
+
+/**
+ * Cover screw on a flat washer, standing on the origin along +y: unit size 1 across the
+ * washer; a domed button head with a hex recess on top.
+ */
+export function washerBoltGeometry(): BufferGeometry {
+  const washer = new LatheGeometry(
+    [new Vector2(0, 0), new Vector2(0.5, 0), new Vector2(0.5, 0.06), new Vector2(0.44, 0.1)],
+    12,
+  );
+  const head = new LatheGeometry(
+    [
+      new Vector2(0.36, 0.1),
+      new Vector2(0.36, 0.2),
+      new Vector2(0.27, 0.34),
+      new Vector2(0.14, 0.36),
+      new Vector2(0.12, 0.28),
+      new Vector2(0, 0.28),
+    ],
+    10,
+  );
+  return merge([washer, head]);
+}
+
 /** Superellipse outline centred on the origin (exponent 2 is an ellipse, larger is squarer). */
 export function superellipseShape(
   halfWidth: number,
@@ -984,6 +1192,14 @@ export function superellipseShape(
 
 /** Closed outline through `points` (counter-clockwise) with rounded corners. */
 export function roundedPolygon(points: readonly Pair[], radius: number | readonly number[]): Shape {
+  return new Shape(roundedOutline(points, radius));
+}
+
+/** Points of a closed polygon with every corner replaced by an arc of its radius. */
+export function roundedOutline(
+  points: readonly Pair[],
+  radius: number | readonly number[],
+): Vector2[] {
   const n = points.length;
   const radii = (i: number): number =>
     typeof radius === 'number' ? radius : (radius[((i % n) + n) % n] ?? 0);
@@ -995,5 +1211,5 @@ export function roundedPolygon(points: readonly Pair[], radius: number | readonl
     const arc = filletProfile([prev, corner, next], radii(i));
     outline.push(...arc.slice(1, -1));
   }
-  return new Shape(outline);
+  return outline;
 }

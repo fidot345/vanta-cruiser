@@ -3,9 +3,9 @@ import type { ObjectId } from '../bike/object-ids.ts';
 /**
  * Spec labels for the disassembled objects (BRIEF section 7, AGENTS.md rules 5 and 6):
  * a title and 2–3 facts each, in the format of BRIEF section 3. Values are real figures
- * for the big-twin cruiser class (45° V-twin softail, 1,868 cc), no brand names; sizes
- * that describe this custom build (bar, mirrors, nacelle, fairing) are taken from the
- * model itself. Facts are shown in stage 5.
+ * for the big-twin cruiser class (45° V-twin, 1,868 cc), no brand names; sizes that
+ * describe this custom build (bar, mirrors, nacelle, fairing) are taken from the model
+ * itself. Facts are shown in stage 5.
  */
 export interface ObjectSpec {
   title: string;
@@ -27,7 +27,11 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   tank: {
     title: 'Fuel tank',
-    facts: ['18.9 L (5 gal) steel tank', 'Low-fuel light at about 3.8 L', 'Copper pinstripe inlay'],
+    facts: [
+      '18.9 L (5 gal) steel tank',
+      'Low-fuel light at about 3.8 L',
+      'Inlaid copper edge and pinstripe',
+    ],
   },
   'tank-gauge': {
     title: 'Tank gauge',
@@ -43,7 +47,11 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   seat: {
     title: 'Seat',
-    facts: ['Solo seat', '675 mm seat height', 'Leather with stitched centre panel'],
+    facts: [
+      'Solo seat, pan moulded to the fender',
+      '675 mm seat height',
+      'Leather with stitched centre panel',
+    ],
   },
   handlebar: {
     title: 'Handlebar',
@@ -119,7 +127,7 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   'air-cleaner': {
     title: 'Air cleaner',
-    facts: ['Oval high-flow cover', 'Washable exposed element', 'Fibreglass filter media'],
+    facts: ['Oval high-flow cover', 'Washable exposed pleated element', 'Fibreglass filter media'],
   },
   'primary-drive': {
     title: 'Primary drive',
@@ -151,7 +159,11 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   'fender-rear': {
     title: 'Rear fender',
-    facts: ['Steel, bobbed tail', 'Forged aluminium fender supports', 'Gloss black, clear coat'],
+    facts: [
+      'Steel, bobbed tail, rolled edges',
+      '292 mm wide, 30 mm over the tyre',
+      'Forged aluminium fender supports',
+    ],
   },
   'lower-fairing': {
     title: 'Lower fairing',

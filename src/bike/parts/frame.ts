@@ -5,9 +5,9 @@ import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 
 /**
- * Softail-style frame in gloss black: steering head, single backbone under the tank, seat
- * rails, seat posts, down tubes wrapping under the engine to the swingarm pivot, and the
- * pivot cross tube. Modelled in bike space.
+ * Hardtail-look frame with a hidden rear shock, in gloss black: steering head, single
+ * backbone under the tank, seat rails, seat posts, down tubes wrapping under the engine to
+ * the swingarm pivot, and the pivot cross tube. Modelled in bike space.
  */
 export function createFrame(materials: BikeMaterials): Group {
   const group = new Group();

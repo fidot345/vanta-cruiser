@@ -5,8 +5,8 @@
  * +z to the rider's right (the exhaust side). Part modules read their dimensions from
  * here; group positions and explode vectors live in src/bike/assembly.ts.
  *
- * Reference values: big-twin softail cruiser class, 240/40 R18 tyres front and rear,
- * 1665 mm wheelbase, 30° rake, 132 mm trail, ~675 mm seat height.
+ * Reference values: big-twin cruiser class with a hidden-shock frame, 240/40 R18 tyres
+ * front and rear, 1665 mm wheelbase, 30° rake, 132 mm trail, ~675 mm seat height.
  */
 
 /** [x, y] in a part's side plane or [radius, axial] in a lathe profile. */
@@ -68,7 +68,7 @@ export const TYRES: Readonly<Record<'front' | 'rear', TyreSpec>> = {
   rear: { widthMm: 240, aspectPct: 40, rimIn: 18 },
 };
 
-/** Tessellation. Budget: under 250k triangles for the whole bike (bike.test.ts checks it). */
+/** Tessellation. Budget: 500–600k triangles for the whole bike (BRIEF 7.1; bike.test.ts). */
 export const BIKE_DETAIL = {
   /** Around the tyre; the body, rings and fenders use their own counts below. */
   wheelSegments: 96,
@@ -509,7 +509,8 @@ export const HEADLIGHT_DIMENSIONS = {
 export const TANK_DIMENSIONS = {
   /**
    * Teardrop tank from the photo, 0.63 m long, nose at the origin: tall blunt nose, the top
-   * line falling to the seat, a deep rounded underside and a tapered tail.
+   * line falling to the seat, deep convex flanks over a crisp lower edge and a tapered
+   * tail.
    */
   stations: [
     { x: 0, halfWidth: 0.07, top: 0.16, waist: 0.085, bottom: 0.025 },
@@ -522,14 +523,22 @@ export const TANK_DIMENSIONS = {
     { x: -0.57, halfWidth: 0.098, top: 0.126, waist: 0.05, bottom: -0.012 },
     { x: -0.625, halfWidth: 0.05, top: 0.095, waist: 0.045, bottom: 0.008 },
   ] satisfies readonly LoftStation[],
-  /** Superellipse exponents: higher is boxier. */
-  topExponent: 2.6,
-  bottomExponent: 3.4,
+  /**
+   * Superellipse exponents: higher is boxier. A broad crown turning tightly into the
+   * flanks, and a square lower half that gives the crisp lower edge.
+   */
+  topExponent: 2.9,
+  bottomExponent: 6.5,
+  /** Shell tessellation: rings along the length, points round each section. */
+  rings: 84,
+  around: 96,
   /** Frame tunnel raised into the underside at the centre line. */
   tunnelDepth: 0.05,
   /**
-   * Copper crescent inlaid in each flank behind the nose, as in the photo: keys are
-   * [length fraction, section angle in degrees], top end first. Width swells to the middle.
+   * Thin copper edge inlaid in each flank behind the nose, as in the photo: a crescent
+   * through keys [length fraction, section angle in degrees], top end first, with a flat
+   * top and crisp sides; it swells a little to the middle and tapers at the tips. A paint
+   * pinstripe runs alongside it, `offset` further back along the length.
    */
   stripe: {
     keys: [
@@ -542,11 +551,49 @@ export const TANK_DIMENSIONS = {
       [0.345, -42],
       [0.4, -50],
     ] satisfies readonly Pair[],
-    samples: 72,
-    maxHalfWidth: 0.0058,
-    endHalfWidth: 0.0003,
-    height: 0.0011,
+    samples: 96,
+    maxHalfWidth: 0.0028,
+    endHalfWidth: 0.0004,
+    height: 0.0005,
+    exponent: 8,
   },
+  pinstripe: { offset: 0.016, halfWidth: 0.0008, height: 0.0002, from: 0.06, to: 0.94 },
+  /** Weld seam along the spine, nose to console and console to tail: length fractions. */
+  spineSeam: {
+    runs: [
+      [0.015, 0.27],
+      [0.93, 0.985],
+    ] satisfies readonly Pair[],
+    halfWidth: 0.0013,
+    height: 0.0007,
+    samples: 40,
+  },
+  /** Seam lip along the crisp lower edge of each flank: section angle and size. */
+  lowerSeam: {
+    angleDeg: -46,
+    from: 0.03,
+    to: 0.97,
+    halfWidth: 0.0028,
+    height: 0.0009,
+    samples: 90,
+  },
+  /**
+   * Mounting brackets at the base: a U-bracket under the nose (two tabs either side of the
+   * tunnel, a through bolt with nuts and rubber grommets) and a single tab at the tail.
+   * Tank frame: x along the tank, the tab hangs below the underside at `z`.
+   */
+  mounts: {
+    front: { x: -0.07, z: 0.034, length: 0.042, drop: 0.032, thickness: 0.0045 },
+    rear: { x: -0.585, z: 0, length: 0.036, drop: 0.028, thickness: 0.005 },
+    boltRadius: 0.0042,
+    grommet: { radius: 0.0105, length: 0.008 },
+    nutSize: 0.014,
+  },
+  /** Welded collar round the filler neck, under the cap: radii, height, sunk into the top. */
+  fillerCollar: { inner: 0.0465, outer: 0.057, height: 0.0028, sink: 0.004 },
+  /** Cup round the gauge on the console and the console screws (length fractions). */
+  gaugeCup: { inner: 0.0472, outer: 0.0545, height: 0.0065 },
+  consoleScrews: { at: [0.29, 0.91] satisfies readonly number[], spread: 0.6, size: 0.0085 },
   /** Filler cap: lathe profile [radius, height] and its position along the top. */
   cap: {
     at: 0.2,
@@ -608,24 +655,53 @@ export const TANK_DIMENSIONS = {
       restDeg: -140,
     },
     lcd: { length: 0.012, width: 0.024, corner: 0.002, thickness: 0.0006, offset: -0.019 },
+    /**
+     * Row of indicator lamps on the console behind the gauge (towards the rider): length
+     * fraction, spacing across, bezel and lens lathe profiles [radius, height].
+     */
+    lamps: {
+      at: 0.425,
+      count: 4,
+      spacing: 0.0165,
+      bezel: [
+        [0.0034, 0],
+        [0.0056, 0],
+        [0.0056, 0.0022],
+        [0.0046, 0.0032],
+        [0.0034, 0.0028],
+      ] satisfies readonly Pair[],
+      lens: [
+        [0, 0.0034],
+        [0.0026, 0.003],
+        [0.0036, 0.0018],
+        [0.0036, 0],
+        [0, 0],
+      ] satisfies readonly Pair[],
+    },
   },
 } as const;
 
 export const SEAT_DIMENSIONS = {
-  /** Solo seat from the photo. Origin is the lowest point of the seat top. */
+  /**
+   * Solo seat from the photo. Origin is the lowest point of the seat top. Over the rear
+   * fender the station bottoms sit below the fender: the pan is moulded to the fender
+   * top (src/bike/shared/fender.ts), so the seat lies on it without a gap.
+   */
   stations: [
     { x: 0.23, halfWidth: 0.025, top: 0.07, waist: 0.04, bottom: 0.03 },
     { x: 0.19, halfWidth: 0.065, top: 0.068, waist: 0.035, bottom: 0.0 },
     { x: 0.1, halfWidth: 0.105, top: 0.03, waist: -0.01, bottom: -0.06 },
     { x: 0.0, halfWidth: 0.15, top: 0.0, waist: -0.04, bottom: -0.09 },
-    { x: -0.08, halfWidth: 0.17, top: 0.006, waist: -0.04, bottom: -0.09 },
-    { x: -0.15, halfWidth: 0.172, top: 0.03, waist: -0.02, bottom: -0.075 },
-    { x: -0.2, halfWidth: 0.16, top: 0.06, waist: 0.01, bottom: -0.05 },
-    { x: -0.235, halfWidth: 0.12, top: 0.072, waist: 0.03, bottom: -0.025 },
-    { x: -0.25, halfWidth: 0.04, top: 0.06, waist: 0.035, bottom: 0.02 },
+    { x: -0.08, halfWidth: 0.168, top: 0.006, waist: -0.04, bottom: -0.092 },
+    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.14 },
+    { x: -0.2, halfWidth: 0.145, top: 0.058, waist: 0.012, bottom: -0.13 },
+    { x: -0.24, halfWidth: 0.122, top: 0.07, waist: 0.026, bottom: -0.13 },
+    { x: -0.268, halfWidth: 0.06, top: 0.06, waist: 0.03, bottom: -0.13 },
   ] satisfies readonly LoftStation[],
   topExponent: 4,
   bottomExponent: 6,
+  /** Rounds the crease where the pan leaves the fender (smooth maximum width), metres. */
+  restBlend: 0.006,
   /**
    * Raised centre panel: length fractions and half-angle from the top (degrees) of the
    * section it covers, its height and the soft edge (fraction of the panel).
@@ -644,8 +720,12 @@ export const SEAT_DIMENSIONS = {
 export const ENGINE_DIMENSIONS = {
   /** V angle between the cylinders, degrees. */
   vAngleDeg: 45,
-  /** Edge rounding of the cast cases. */
-  slabBevel: 0.014,
+  /** Edge rounding of the cast cases (crisp chamfer, two segments). */
+  slabBevel: 0.007,
+  /** Parting seam of the split crankcase on the centre plane: bead size. */
+  caseSeam: { radius: 0.0016, out: 0.0011 },
+  /** Gaskets: thickness and how far they stand out of the joint. */
+  gasket: { thickness: 0.0018, proud: 0.0016 },
   /** Side profiles relative to the crank, [x, y, r] circles, and their z extent. */
   crankcase: {
     circles: [
@@ -674,6 +754,8 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Circle[],
     centerZ: 0.1,
     halfDepth: 0.012,
+    /** Screws with washers round the edge, pulled in from it. */
+    bolts: { count: 8, inset: 0.011, size: 0.0115 },
   },
   oilPan: {
     circles: [
@@ -682,16 +764,56 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Circle[],
     halfDepth: 0.11,
   },
-  /** Left side: primary drive cover from the engine sprocket to the clutch. */
+  /**
+   * Left side: primary drive cover from the engine sprocket to the clutch. A cast shell:
+   * `profile` is [inset from the outline, depth out from the case face at `caseZ`] — a
+   * flange standing proud on its gasket, a step in, the wall, a rounded shoulder and the
+   * domed face.
+   */
   primary: {
     circles: [
       [0, -0.01, 0.105],
       [-0.27, 0.04, 0.125],
     ] satisfies readonly Circle[],
-    centerZ: -0.14,
-    halfDepth: 0.035,
-    /** Cover screws round the edge, pulled in from it. */
-    bolts: { count: 12, inset: 0.013, size: 0.012 },
+    caseZ: -0.105,
+    profile: [
+      [0.003, 0],
+      [-0.0012, 0.0018],
+      [-0.0022, 0.004],
+      [-0.0022, 0.009],
+      [0.001, 0.0115],
+      [0.0035, 0.013],
+      [0.0045, 0.05],
+      [0.008, 0.06],
+      [0.015, 0.0668],
+      [0.026, 0.0698],
+      [0.05, 0.0705],
+    ] satisfies readonly Pair[],
+    outlinePoints: 128,
+    /** Cover screws with washers round the face, pulled in from the edge. */
+    bolts: { count: 14, inset: 0.031, size: 0.0115, depth: 0.0702 },
+    /** Oval inspection cover on the face over the chain, with four screws. */
+    inspection: {
+      center: [-0.115, 0.03] satisfies Pair,
+      halfWidth: 0.044,
+      halfHeight: 0.027,
+      exponent: 2.6,
+      profile: [
+        [0.003, -0.002],
+        [0, 0.001],
+        [0, 0.004],
+        [0.004, 0.0065],
+        [0.012, 0.0075],
+        [0.03, 0.0078],
+      ] satisfies readonly Pair[],
+      screws: [
+        [0.03, 0.013],
+        [-0.03, 0.013],
+        [0.03, -0.013],
+        [-0.03, -0.013],
+      ] satisfies readonly Pair[],
+      screwSize: 0.0085,
+    },
   },
   /** Round covers: [x, y] centre, lathe profile [radius, z outwards from the case]. */
   derby: {
@@ -726,7 +848,7 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Pair[],
     /** Copper accent ring on the cover face: radii and height. */
     accent: { inner: 0.034, outer: 0.0375, z: 0.026 },
-    bolts: { count: 6, radius: 0.064, size: 0.012 },
+    bolts: { count: 8, radius: 0.066, size: 0.0125, lift: 0.0115 },
   },
   /** Cylinder barrel core along its axis, [radius, distance from the crank]. */
   barrelProfile: [
@@ -736,46 +858,181 @@ export const ENGINE_DIMENSIONS = {
     [0.065, 0.275],
   ] satisfies readonly Pair[],
   /**
-   * Cooling fins, one instanced draw: barrel fins from `from` to `to` along the axis,
-   * sizes across x and z growing towards the head; then larger head fins.
+   * Cooling fins, one instanced draw: thin cast fins at a tight pitch with chamfered edges
+   * (the chamfer catches the light, as the machined edges in the photo). Barrel fins from
+   * `from` to `to` along the axis, sizes across x and z growing towards the head; then
+   * larger head fins. Chamfer as a fraction of the fin thickness and of its size.
    */
   fins: {
-    thickness: 0.0034,
+    thickness: 0.0026,
     corner: 0.24,
-    barrel: { from: 0.122, to: 0.262, count: 14, x: [0.148, 0.168], z: [0.15, 0.164] },
-    head: { from: 0.28, to: 0.34, count: 6, x: [0.19, 0.18], z: [0.2, 0.19] },
+    chamfer: { along: 0.28, across: 0.006 },
+    barrel: { from: 0.118, to: 0.264, count: 22, x: [0.146, 0.17], z: [0.148, 0.166] },
+    head: { from: 0.279, to: 0.345, count: 9, x: [0.192, 0.182], z: [0.202, 0.19] },
   },
-  /** Cylinder head core and rocker box: rounded blocks across the axis. */
-  head: { lengthX: 0.16, widthZ: 0.18, corner: 0.045, base: 0.27, height: 0.09, bevel: 0.012 },
-  rocker: { lengthX: 0.176, widthZ: 0.196, corner: 0.05, base: 0.355, height: 0.05, bevel: 0.016 },
+  /** Gasket rings on the barrel axis: base gasket on the case, head gasket. */
+  barrelGaskets: [
+    { at: 0.1, radius: 0.076 },
+    { at: 0.272, radius: 0.074 },
+  ],
+  /** Cylinder head core: rounded block across the axis. */
+  head: { lengthX: 0.16, widthZ: 0.18, corner: 0.045, base: 0.27, height: 0.09, bevel: 0.006 },
+  /**
+   * Two-piece rocker box from the photo: the satin lower housing on the head, a gasket,
+   * then the gloss cover with a softer top edge and a raised rib along its crown. Outline
+   * sizes across the cylinder frame (x, z); heights along the axis.
+   */
+  rocker: {
+    lengthX: 0.176,
+    widthZ: 0.196,
+    corner: 0.05,
+    base: 0.355,
+    lower: { height: 0.021, bevel: 0.0035 },
+    cover: { height: 0.028, bevel: 0.0085, inset: 0.003 },
+    rib: { lengthX: 0.118, widthZ: 0.026, corner: 0.011, height: 0.0055, bevel: 0.0022 },
+  },
   /** Copper strip round the bottom edge of each rocker box. */
   rockerAccent: { inset: 0.004, width: 0.006, height: 0.007 },
-  /** Cover screws on top of each rocker box, [x, z] in the cylinder frame. */
+  /** Screws with washers round the top of each rocker cover, [x, z] in the cylinder frame. */
   rockerBolts: {
     positions: [
-      [0.06, 0.07],
-      [-0.06, 0.07],
-      [0.06, -0.07],
-      [-0.06, -0.07],
+      [0.06, 0.068],
+      [0.0, 0.077],
+      [-0.06, 0.068],
+      [-0.069, 0.0],
+      [-0.06, -0.068],
+      [0.0, -0.077],
+      [0.06, -0.068],
+      [0.069, 0.0],
     ] satisfies readonly Pair[],
-    size: 0.013,
-    sink: 0.002,
+    size: 0.0125,
+    sink: 0.0025,
   },
-  /** Oval air cleaner on the right side, centred over the V (superellipse outline). */
+  /**
+   * Spark plugs on the left side of each head (cylinder frame [x, along, z]), with rubber
+   * boots, and the plug wires up into the V to the ignition coil under the tank (engine
+   * frame).
+   */
+  ignition: {
+    plugs: [
+      [-0.035, 0.322, -0.101],
+      [0.035, 0.322, -0.101],
+    ] satisfies readonly Triple[],
+    plug: [
+      [0, 0],
+      [0.0105, 0],
+      [0.0105, 0.012],
+      [0.0062, 0.014],
+      [0.0062, 0.03],
+      [0.0045, 0.034],
+      [0, 0.034],
+    ] satisfies readonly Pair[],
+    boot: [
+      [0, 0.012],
+      [0.0098, 0.012],
+      [0.0098, 0.03],
+      [0.0082, 0.046],
+      [0.0065, 0.05],
+      [0, 0.05],
+    ] satisfies readonly Pair[],
+    wireRadius: 0.0042,
+    /** Coil block in the V: centre, size; a tower on its left face for each wire. */
+    coil: {
+      at: [0.0, 0.338, -0.052] satisfies Triple,
+      size: [0.068, 0.044, 0.05] satisfies Triple,
+      towers: [
+        [0.017, 0.338, -0.077],
+        [-0.017, 0.338, -0.077],
+      ] satisfies readonly Triple[],
+      tower: [
+        [0, 0],
+        [0.0085, 0],
+        [0.0085, 0.006],
+        [0.0068, 0.016],
+        [0, 0.016],
+      ] satisfies readonly Pair[],
+    },
+    /** Wire waypoints between each boot and its coil tower (engine frame). */
+    wires: [
+      [
+        [0.085, 0.362, -0.138],
+        [0.045, 0.378, -0.112],
+      ],
+      [
+        [-0.085, 0.362, -0.138],
+        [-0.045, 0.378, -0.112],
+      ],
+    ] satisfies readonly (readonly Triple[])[],
+  },
+  /**
+   * Intake in the V behind the air cleaner: a runner from the inner face of each head to
+   * the throttle body, which runs out to the air cleaner backplate (engine frame).
+   */
+  intake: {
+    throttle: { at: [0.0, 0.29] satisfies Pair, from: 0.03, to: 0.116, radius: 0.029 },
+    runnerRadius: 0.021,
+    /** Port on each head's inner face in the cylinder frame. */
+    ports: [
+      [-0.078, 0.315, 0.035],
+      [0.078, 0.315, 0.035],
+    ] satisfies readonly Triple[],
+  },
+  /**
+   * Oval air cleaner on the right side, centred over the V and tucked under the tank as in
+   * the photo: superellipse outline of the cover. From the engine out (z): the backplate,
+   * the pleated element standing a little proud of the cover with an end band at each
+   * side, then the domed cover. Profiles are [inset from the cover outline, z from
+   * `backZ`]; a negative inset grows the outline.
+   */
   airCleaner: {
     center: [0.0, 0.29],
     halfWidth: 0.112,
     halfHeight: 0.085,
-    exponent: 3.2,
-    /** z of the backplate, element and cover. */
+    exponent: 2.45,
+    segments: 96,
     backZ: 0.115,
-    backDepth: 0.012,
-    elementDepth: 0.06,
-    pleats: 84,
-    pleatDepth: 0.008,
-    coverDepth: 0.022,
-    coverBevel: 0.01,
-    trimWidth: 0.006,
+    backplate: [
+      [0.006, -0.002],
+      [-0.01, -0.002],
+      [-0.012, 0.002],
+      [-0.012, 0.009],
+      [-0.009, 0.012],
+      [0.01, 0.012],
+    ] satisfies readonly Pair[],
+    /** Pleated element: outline grown by `grow`, z range, pleat count and depth. */
+    element: { grow: 0.006, from: 0.012, to: 0.074, pleats: 128, depth: 0.0042 },
+    /** End bands of the element: width across the pleats and thickness along z. */
+    band: { width: 0.007, thickness: 0.0035, lip: 0.0015 },
+    /** Cover shell: the chamfered rim (black-chrome trim) up to the dark domed face. */
+    trim: [
+      [0.006, 0.072],
+      [-0.0015, 0.074],
+      [-0.0025, 0.077],
+      [-0.0025, 0.083],
+      [0.002, 0.09],
+      [0.008, 0.0945],
+      [0.015, 0.0965],
+      [0.017, 0.0965],
+    ] satisfies readonly Pair[],
+    face: [
+      [0.0165, 0.096],
+      [0.02, 0.0978],
+      [0.05, 0.0992],
+      [0.09, 0.0998],
+    ] satisfies readonly Pair[],
+    /** Raised plate in the middle of the face (no lettering): inset, z, chamfer. */
+    plate: [
+      [0.034, 0.0985],
+      [0.036, 0.1012],
+      [0.039, 0.1022],
+      [0.1, 0.1024],
+    ] satisfies readonly Pair[],
+    /** Two screws holding the plate, [x, y] from the centre. */
+    screws: [
+      [-0.06, 0],
+      [0.06, 0],
+    ] satisfies readonly Pair[],
+    screwSize: 0.0075,
   },
   /** Pushrod tubes on the right side: from the cam cover to each head base. */
   pushrods: {
@@ -796,10 +1053,41 @@ export const ENGINE_DIMENSIONS = {
       corner: 0.012,
       bevel: 0.004,
       overlap: 0.02,
+      /** Two screws with washers on its top. */
+      screws: [-0.022, 0.022] satisfies readonly number[],
+      screwSize: 0.0095,
     },
+    /** Rubber seals where the tubes telescope and at the collar edges (length fractions). */
+    seals: { at: [0.08, 0.5, 0.9] satisfies readonly number[], radius: 0.0124, width: 0.0035 },
   },
-  /** Oil filter canister at the front of the crankcase. */
-  oilFilter: { at: [0.13, -0.075, 0.05], axis: [1, -0.35, 0.25], radius: 0.037, length: 0.085 },
+  /**
+   * Oil filter canister at the front of the crankcase on its cast adapter: crimped seam
+   * at the base, wrench flats on the end.
+   */
+  oilFilter: {
+    at: [0.13, -0.075, 0.05],
+    axis: [1, -0.35, 0.25],
+    radius: 0.037,
+    length: 0.085,
+    adapter: { radius: 0.042, length: 0.014 },
+    seam: { radius: 0.0388, width: 0.006 },
+    flats: { radius: 0.014, length: 0.008 },
+  },
+  /**
+   * Crankcase breather: hose from the case top between the cylinders, right side, to the
+   * air cleaner backplate, with fittings and clamps (engine frame).
+   */
+  breather: {
+    points: [
+      [-0.03, 0.124, 0.09],
+      [-0.03, 0.17, 0.1],
+      [-0.03, 0.205, 0.108],
+      [-0.03, 0.226, 0.113],
+    ] satisfies readonly Triple[],
+    radius: 0.0065,
+    clampAt: 0.016,
+    clamp: { width: 0.006, band: 0.0012, housing: [0.006, 0.005, 0.006] satisfies Triple },
+  },
   /** Belt final drive on the left: transmission sprocket centre and the belt section. */
   belt: {
     sprocket: [-0.31, -0.02],
@@ -807,73 +1095,148 @@ export const ENGINE_DIMENSIONS = {
     z: -0.118,
     halfWidth: 0.014,
     halfThickness: 0.0035,
-    /** Guard over the upper run: length fractions of the run, stand-off, size. */
-    guard: { from: 0.45, to: 0.95, gap: 0.022, thickness: 0.003, halfWidth: 0.022 },
+    /** Teeth on the inner face of the belt: pitch along the belt, height, length. */
+    teeth: { pitch: 0.014, height: 0.0026, length: 0.0055 },
+    /** Guard over the upper run: length fractions of the run, stand-off, size, outer lip. */
+    guard: {
+      from: 0.45,
+      to: 0.95,
+      gap: 0.022,
+      thickness: 0.003,
+      halfWidth: 0.022,
+      lip: { radius: 0.0032, drop: 0.004 },
+    },
   },
-  /** Exhaust ports in the cylinder frame: [x across, along the axis, z]. */
+  /**
+   * Exhaust ports in the cylinder frame: [x across, along the axis, z] on the head face,
+   * and the direction the pipe leaves the port (front head: forward and out to the right;
+   * rear head: out to the right). A cast boss stands on the head round each port.
+   */
   frontPort: [0.08, 0.31, 0.05],
-  rearPort: [-0.02, 0.3, 0.1],
+  frontPortDirection: [1, -0.1, 0.65],
+  rearPort: [-0.02, 0.3, 0.09],
+  rearPortDirection: [0.25, -0.05, 1],
+  portBoss: { radius: 0.031, length: 0.022, fillet: 0.004 },
 } as const;
 
 /**
- * 2-into-2 matte black exhaust on the right, from the photo: both headers sweep down and
- * back under heat shields into two stacked shotgun mufflers that end at the rear axle.
- * Bike space.
+ * 2-into-2 matte black exhaust on the right, from the photo. 45 mm header pipes bent like
+ * mandrel tubes: straight runs joined by bends of the given radius. The front header
+ * leaves the front head forward, drops in front of the case and runs back low into the
+ * lower muffler; the rear header leaves the rear head to the right, drops under the air
+ * cleaner in a J and runs back into the upper muffler. Bike space.
  */
 export const EXHAUST_DIMENSIONS = {
   headerRadius: 0.0225,
-  /** Header waypoints between the port and the muffler inlet. */
-  frontHeader: [
-    [0.3, 0.56, 0.1],
-    [0.328, 0.44, 0.165],
-    [0.292, 0.285, 0.205],
-    [0.17, 0.2, 0.226],
-    [0.0, 0.192, 0.234],
-    [-0.13, 0.212, 0.236],
-  ] satisfies readonly Triple[],
-  rearHeader: [
-    [-0.1, 0.56, 0.16],
-    [-0.13, 0.452, 0.216],
-    [-0.172, 0.38, 0.235],
-  ] satisfies readonly Triple[],
-  /** Heat shields over the visible runs: length fractions of each header and radius. */
+  /** Arc samples per 90° of a bend, and the longest straight step between rings. */
+  bendSegments: 10,
+  ringStep: 0.03,
+  /**
+   * Bent header centre lines: the pipe leaves the port boss straight for `stub` metres,
+   * then runs through the corners to the muffler inlet; one bend radius per corner (the
+   * stub end first).
+   */
+  frontHeader: {
+    stub: 0.06,
+    corners: [
+      [0.27, 0.47, 0.168],
+      [0.212, 0.3, 0.226],
+      [0.1, 0.205, 0.236],
+      [-0.08, 0.205, 0.236],
+    ] satisfies readonly Triple[],
+    bends: [0.05, 0.07, 0.11, 0.16, 0.2],
+  },
+  rearHeader: {
+    stub: 0.045,
+    corners: [
+      [-0.064, 0.552, 0.214],
+      [-0.048, 0.45, 0.234],
+      [-0.09, 0.366, 0.236],
+      [-0.17, 0.357, 0.236],
+    ] satisfies readonly Triple[],
+    bends: [0.035, 0.05, 0.08, 0.1, 0.12],
+  },
+  /**
+   * Heat shields over the visible runs: distance from the port flange where each starts,
+   * distance before the muffler inlet where it ends, radius, rolled lip at both ends; band
+   * clamps (length fractions of the shield) with a screw housing facing out.
+   */
   shield: {
     radius: 0.0315,
-    front: [0.2, 0.93],
-    rear: [0.3, 0.9],
-    clampRadius: 0.0338,
-    clampLength: 0.014,
+    front: { from: 0.11, before: 0.05, clamps: [0.04, 0.5, 0.96] },
+    rear: { from: 0.075, before: 0.045, clamps: [0.06, 0.94] },
+    lip: 0.0018,
+    lipLength: 0.008,
+    clamp: { band: 0.0016, width: 0.012, housing: [0.016, 0.012, 0.014] satisfies Triple },
   },
-  /** Port flanges: radius and thickness. */
-  flange: { radius: 0.034, thickness: 0.012 },
+  /**
+   * Port flange: oval plate with two ears held by studs and nuts, then the split retaining
+   * ring and two heat rings round the pipe just outside it.
+   */
+  flange: {
+    radius: 0.03,
+    earRadius: 0.012,
+    earSpan: 0.042,
+    thickness: 0.008,
+    nutSize: 0.017,
+    /** The pipe starts this far inside the port boss. */
+    pipeInset: 0.012,
+    retainer: { radius: 0.0285, length: 0.012, gap: 0.001 },
+    heatRings: { radius: 0.0262, length: 0.004, pitch: 0.009, count: 2, from: 0.02 },
+  },
+  /** Slip joint at each muffler inlet: band clamp with its bolt lug. */
+  joint: {
+    radius: 0.0262,
+    width: 0.016,
+    band: 0.0018,
+    lug: [0.012, 0.024, 0.014] satisfies Triple,
+    at: 0.012,
+    /** The lug faces out and a little down. */
+    facing: [0, -0.4, 1] satisfies Triple,
+  },
   /** Mufflers: start (inlet) and end in bike space. */
   lowerMuffler: { from: [-0.19, 0.224, 0.236], to: [-0.87, 0.268, 0.236] },
   upperMuffler: { from: [-0.235, 0.356, 0.236], to: [-0.905, 0.4, 0.236] },
   /**
-   * Muffler lathe profile [radius, metres from the inlet]; the end is measured back from
-   * the outlet: inlet cone, body, chamfered lip, recessed end cap, tailpipe.
+   * Muffler shell lathe profile [radius, metres from the inlet], filleted at each corner:
+   * inlet neck, long cone, body; the outlet end is measured back from the outlet. Rolled
+   * seams where the cone meets the body and before the end cap.
    */
   muffler: {
     inlet: [
       [0, 0],
-      [0.0235, 0],
-      [0.026, 0.02],
-      [0.043, 0.105],
-      [0.0465, 0.13],
+      [0.0236, 0],
+      [0.0236, 0.034],
+      [0.0465, 0.15],
     ] satisfies readonly Pair[],
+    /** Fillet radius at the rim, the neck and the cone end. */
+    inletFillets: [0, 0.03, 0.06],
     outlet: [
-      [0.0465, -0.018],
-      [0.0442, -0.006],
-      [0.0405, 0],
-      [0.0375, -0.004],
-      [0.0375, -0.011],
-      [0.0235, -0.011],
-      [0.0225, -0.04],
-      [0, -0.04],
+      [0.0465, -0.028],
+      [0, -0.028],
     ] satisfies readonly Pair[],
+    seams: { radius: 0.0478, width: 0.005, at: [0.152, -0.036] },
   },
+  /**
+   * End cap ("tip") on each muffler, lathe profile [radius, metres back from the outlet]
+   * from the shell to the face: sleeve over the shell with a rolled front lip, a chamfered
+   * rim, the recessed baffle face and the tailpipe that stands proud of it, open inside.
+   */
+  tip: [
+    [0.0465, -0.034],
+    [0.0492, -0.03],
+    [0.0492, -0.006],
+    [0.0476, 0],
+    [0.0442, 0],
+    [0.0432, -0.006],
+    [0.0262, -0.008],
+    [0.0262, 0.004],
+    [0.0244, 0.004],
+    [0.0244, -0.07],
+    [0, -0.07],
+  ] satisfies readonly Pair[],
   /** Bracket tying both mufflers to the frame near the rear axle. */
-  bracket: { at: -0.66, width: 0.03, thickness: 0.006 },
+  bracket: { at: -0.66, width: 0.03, thickness: 0.006, boltSize: 0.014 },
 } as const;
 
 /**
@@ -981,23 +1344,48 @@ export const FRAME_DIMENSIONS = {
   },
   /** Blocks tying the front fender sides to the sliders: distances up the leg, z, size. */
   frontFenderMounts: { along: [0.25, 0.32], z: 0.131, size: [0.03, 0.026, 0.012] },
+  /**
+   * Rear fender from the photo, wider than the tyre and raised over it: its own section
+   * across the wheel instead of the tyre offset — a wide crown arched gently across, crisp
+   * shoulders, near-vertical side skirts that lean in a little, and a rolled bead along
+   * the lower edge. Sizes in metres: `crownGap` from the tyre crown to the inner face,
+   * `drop` of the crown from the centre to the shoulder, `side` skirt depth below the
+   * crown (shallower towards the tail by `tailTaper`), bead width and height. The tail
+   * kicks up by `kick` over the last `kickDeg`, ending at the tail-light bracket.
+   */
   rearFender: {
-    gap: 0.016,
-    thickness: 0.0045,
-    drop: 0.08,
-    fromDeg: 34,
+    halfWidth: 0.146,
+    crownGap: 0.03,
+    thickness: 0.0035,
+    drop: 0.012,
+    crownSamples: 6,
+    shoulderRadius: 0.012,
+    side: 0.09,
+    lean: 0.005,
+    tailTaper: 0.3,
+    bead: { width: 0.0042, height: 0.009 },
+    fromDeg: 32,
     toDeg: 148,
-    steps: 64,
-    kick: 0.034,
+    steps: 72,
+    kick: 0.02,
     kickDeg: 30,
   },
-  /** Rear fender struts on both sides: side outline circles, z of the plate, thickness. */
+  /**
+   * Rear fender struts on both sides, angular plates as in the photo: side outline corners
+   * (counter-clockwise) with their radii, z of the plate, thickness and edge chamfer.
+   */
   fenderStrut: {
-    circles: [
-      [-0.585, 0.615, 0.028],
-      [-0.665, 0.545, 0.024],
-      [-0.75, 0.6, 0.02],
-    ] satisfies readonly Circle[],
+    outline: [
+      [-0.556, 0.652],
+      [-0.612, 0.585],
+      [-0.652, 0.514],
+      [-0.69, 0.53],
+      [-0.782, 0.592],
+      [-0.765, 0.63],
+      [-0.6, 0.648],
+    ] satisfies readonly Pair[],
+    corners: [0.012, 0.03, 0.012, 0.02, 0.01, 0.008, 0.02],
+    bevel: 0.0018,
     z: 0.15,
     thickness: 0.009,
     bolts: [
@@ -1242,13 +1630,12 @@ export const OIL_TANK_DIMENSIONS = {
       [-0.235, 0.42, 0.075],
       [-0.2, 0.405, 0.045],
     ] satisfies readonly Triple[],
-    fitting: [
-      [0, -0.012],
-      [0.009, -0.012],
-      [0.009, 0],
-      [0, 0],
-    ] satisfies readonly Pair[],
+    /** Clamps this far in from each hose end. */
+    clampAt: 0.014,
+    clamp: { width: 0.006, band: 0.0012, housing: [0.006, 0.005, 0.006] satisfies Triple },
   },
+  /** Gasket between each side panel and its lobe. */
+  gasket: { thickness: 0.0016 },
 } as const;
 
 /**
@@ -1299,8 +1686,32 @@ export const STARTER_DIMENSIONS = {
       [0.05, -0.01],
       [-0.05, 0.03],
     ] satisfies readonly Pair[],
-    boltSize: 0.012,
+    boltSize: 0.013,
   },
+  /**
+   * Battery cable from the first solenoid post: a rubber terminal boot on the post, then
+   * the cable back and inboard behind the starter. Points are offsets from the post.
+   */
+  cable: {
+    radius: 0.0052,
+    points: [
+      [0, 0, 0.026],
+      [-0.01, 0.01, 0.036],
+      [-0.03, 0.028, 0.03],
+      [-0.042, 0.038, 0.005],
+      [-0.04, 0.042, -0.05],
+      [-0.038, 0.045, -0.09],
+    ] satisfies readonly Triple[],
+    boot: [
+      [0, -0.004],
+      [0.0095, -0.004],
+      [0.0095, 0.012],
+      [0.0065, 0.022],
+      [0, 0.022],
+    ] satisfies readonly Pair[],
+  },
+  /** Grooves round the cover body: z positions and depth. */
+  grooves: { at: [0.074, 0.084] satisfies readonly number[], depth: 0.0012, width: 0.0022 },
 } as const;
 
 /**

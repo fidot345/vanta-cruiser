@@ -20,6 +20,11 @@ export const CAMERA_VIEW_IDS = [
   'front',
   'top',
   'exploded',
+  'closeExhaust',
+  'closeRear',
+  'closeTank',
+  'closeEngine',
+  'closeEngineLeft',
 ] as const;
 
 export type CameraViewId = (typeof CAMERA_VIEW_IDS)[number];
@@ -76,6 +81,36 @@ export const CAMERA_CONFIG = {
       target: { x: -0.05, y: 0.98, z: -0.05 },
       up: Y_UP,
       fov: 40,
+    },
+    /*
+     * Close-ups for the shape previews (stage 3c): exhaust run on the right, rear fender
+     * with the seat, tank from above, the engine and air cleaner on the right, the primary
+     * and belt side on the left.
+     */
+    closeExhaust: {
+      position: { x: 0.55, y: 0.62, z: 2.05 },
+      target: { x: -0.22, y: 0.36, z: 0.18 },
+      up: Y_UP,
+    },
+    closeRear: {
+      position: { x: -1.75, y: 1.22, z: 1.25 },
+      target: { x: -0.62, y: 0.62, z: 0 },
+      up: Y_UP,
+    },
+    closeTank: {
+      position: { x: 0.95, y: 1.5, z: 1.15 },
+      target: { x: 0.08, y: 0.83, z: 0 },
+      up: Y_UP,
+    },
+    closeEngine: {
+      position: { x: 0.85, y: 0.58, z: 1.5 },
+      target: { x: 0.0, y: 0.44, z: 0.1 },
+      up: Y_UP,
+    },
+    closeEngineLeft: {
+      position: { x: 0.45, y: 0.62, z: -1.65 },
+      target: { x: -0.15, y: 0.4, z: -0.1 },
+      up: Y_UP,
     },
   } satisfies Readonly<Record<CameraViewId, CameraView>>,
 } as const;
