@@ -837,21 +837,62 @@ export const ENGINE_DIMENSIONS = {
     size: 0.013,
     sink: 0.002,
   },
-  /** Oval air cleaner on the right side, centred over the V (superellipse outline). */
+  /**
+   * Oval air cleaner on the right side, centred over the V and tucked under the tank as in
+   * the photo: superellipse outline of the cover. From the engine out (z): the backplate,
+   * the pleated element standing a little proud of the cover with an end band at each
+   * side, then the domed cover. Profiles are [inset from the cover outline, z from
+   * `backZ`]; a negative inset grows the outline.
+   */
   airCleaner: {
     center: [0.0, 0.29],
     halfWidth: 0.112,
     halfHeight: 0.085,
-    exponent: 3.2,
-    /** z of the backplate, element and cover. */
+    exponent: 2.45,
+    segments: 96,
     backZ: 0.115,
-    backDepth: 0.012,
-    elementDepth: 0.06,
-    pleats: 84,
-    pleatDepth: 0.008,
-    coverDepth: 0.022,
-    coverBevel: 0.01,
-    trimWidth: 0.006,
+    backplate: [
+      [0.006, -0.002],
+      [-0.01, -0.002],
+      [-0.012, 0.002],
+      [-0.012, 0.009],
+      [-0.009, 0.012],
+      [0.01, 0.012],
+    ] satisfies readonly Pair[],
+    /** Pleated element: outline grown by `grow`, z range, pleat count and depth. */
+    element: { grow: 0.006, from: 0.012, to: 0.074, pleats: 128, depth: 0.0042 },
+    /** End bands of the element: width across the pleats and thickness along z. */
+    band: { width: 0.007, thickness: 0.0035, lip: 0.0015 },
+    /** Cover shell: the chamfered rim (black-chrome trim) up to the dark domed face. */
+    trim: [
+      [0.006, 0.072],
+      [-0.0015, 0.074],
+      [-0.0025, 0.077],
+      [-0.0025, 0.083],
+      [0.002, 0.09],
+      [0.008, 0.0945],
+      [0.015, 0.0965],
+      [0.017, 0.0965],
+    ] satisfies readonly Pair[],
+    face: [
+      [0.0165, 0.096],
+      [0.02, 0.0978],
+      [0.05, 0.0992],
+      [0.09, 0.0998],
+    ] satisfies readonly Pair[],
+    /** Raised plate in the middle of the face (no lettering): inset, z, chamfer. */
+    plate: [
+      [0.034, 0.0985],
+      [0.036, 0.1012],
+      [0.039, 0.1022],
+      [0.1, 0.1024],
+    ] satisfies readonly Pair[],
+    /** Two screws holding the plate, [x, y] from the centre. */
+    screws: [
+      [-0.06, 0],
+      [0.06, 0],
+    ] satisfies readonly Pair[],
+    screwSize: 0.0075,
   },
   /** Pushrod tubes on the right side: from the cam cover to each head base. */
   pushrods: {

@@ -1015,6 +1015,61 @@ export function buttonBoltGeometry(): BufferGeometry {
   );
 }
 
+/**
+ * Stack of superellipse rings along +z, skinned into a shell and closed by a fan at the
+ * last ring: a domed oval cover, a trim ring, a backplate. `profile` is [inset, z] per
+ * ring, the inset shrinking both half axes (negative grows them).
+ */
+export function ovalStack(
+  halfWidth: number,
+  halfHeight: number,
+  exponent: number,
+  profile: readonly Pair[],
+  segments: number,
+  capEnd = true,
+): BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  /* Rings close on themselves (no seam vertex), so the shading has no seam. */
+  const row = segments;
+  profile.forEach(([inset, z], i) => {
+    for (let j = 0; j < segments; j += 1) {
+      const angle = (j / segments) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      positions.push(
+        (halfWidth - inset) * Math.sign(cos) * Math.abs(cos) ** (2 / exponent),
+        (halfHeight - inset) * Math.sign(sin) * Math.abs(sin) ** (2 / exponent),
+        z,
+      );
+      uvs.push(j / segments, i / Math.max(profile.length - 1, 1));
+    }
+  });
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    for (let j = 0; j < segments; j += 1) {
+      const a = i * row + j;
+      const a1 = i * row + ((j + 1) % segments);
+      indices.push(a, a1, a + row, a1, a1 + row, a + row);
+    }
+  }
+  if (capEnd) {
+    const last = (profile.length - 1) * row;
+    const center = positions.length / 3;
+    positions.push(0, 0, at(profile, -1)[1]);
+    uvs.push(0.5, 1);
+    for (let j = 0; j < segments; j += 1) {
+      indices.push(center, last + j, last + ((j + 1) % segments));
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Superellipse outline centred on the origin (exponent 2 is an ellipse, larger is squarer). */
 export function superellipseShape(
   halfWidth: number,
