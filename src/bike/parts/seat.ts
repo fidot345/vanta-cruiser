@@ -18,9 +18,17 @@ import {
   type Loft,
   type StripSample,
 } from '../geometry.ts';
+import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
+import { rearFenderTop } from '../shared/fender.ts';
 
 const d = SEAT_DIMENSIONS;
+
+/** Fender top under a point of the seat frame (origin at the seat low point). */
+function fenderUnder(x: number, z: number): number | null {
+  const height = rearFenderTop(x + LAYOUT.seatLow.x, z);
+  return height === null ? null : height - LAYOUT.seatLow.y;
+}
 const TOP = Math.PI / 2;
 
 /**
@@ -117,13 +125,18 @@ function stitchLine(body: Loft, from: Vector2, to: Vector2): Matrix4[] {
 
 /**
  * Low solo seat from the photo: leather cushion (procedural grain) with a raised centre
- * panel, piping along both top edges and black stitching round the panel (instanced).
+ * panel, piping along both top edges and black stitching round the panel (instanced). Its
+ * pan is moulded to the rear fender, so the rear of the seat lies on the fender top.
  * Origin: the lowest point of the seat top (seat height).
  */
 export function createSeat(materials: BikeMaterials): Group {
   const group = new Group();
   group.name = 'seat';
-  const body = loft(d.stations, { topExponent: d.topExponent, bottomExponent: d.bottomExponent });
+  const body = loft(d.stations, {
+    topExponent: d.topExponent,
+    bottomExponent: d.bottomExponent,
+    rest: { height: fenderUnder, blend: d.restBlend },
+  });
   mesh('seat-cushion', body.geometry, materials.leather, group);
   mesh('seat-panel', panelGeometry(body), materials.leather, group);
   mesh('seat-welt-right', surfaceStrip(weltSamples(body, 1)), materials.leather, group);

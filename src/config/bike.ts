@@ -612,20 +612,26 @@ export const TANK_DIMENSIONS = {
 } as const;
 
 export const SEAT_DIMENSIONS = {
-  /** Solo seat from the photo. Origin is the lowest point of the seat top. */
+  /**
+   * Solo seat from the photo. Origin is the lowest point of the seat top. Over the rear
+   * fender the station bottoms sit below the fender: the pan is moulded to the fender
+   * top (src/bike/shared/fender.ts), so the seat lies on it without a gap.
+   */
   stations: [
     { x: 0.23, halfWidth: 0.025, top: 0.07, waist: 0.04, bottom: 0.03 },
     { x: 0.19, halfWidth: 0.065, top: 0.068, waist: 0.035, bottom: 0.0 },
     { x: 0.1, halfWidth: 0.105, top: 0.03, waist: -0.01, bottom: -0.06 },
     { x: 0.0, halfWidth: 0.15, top: 0.0, waist: -0.04, bottom: -0.09 },
-    { x: -0.08, halfWidth: 0.17, top: 0.006, waist: -0.04, bottom: -0.09 },
-    { x: -0.15, halfWidth: 0.172, top: 0.03, waist: -0.02, bottom: -0.075 },
-    { x: -0.2, halfWidth: 0.16, top: 0.06, waist: 0.01, bottom: -0.05 },
-    { x: -0.235, halfWidth: 0.12, top: 0.072, waist: 0.03, bottom: -0.025 },
-    { x: -0.25, halfWidth: 0.04, top: 0.06, waist: 0.035, bottom: 0.02 },
+    { x: -0.08, halfWidth: 0.168, top: 0.006, waist: -0.04, bottom: -0.092 },
+    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.125 },
+    { x: -0.2, halfWidth: 0.145, top: 0.058, waist: 0.012, bottom: -0.13 },
+    { x: -0.24, halfWidth: 0.122, top: 0.07, waist: 0.026, bottom: -0.13 },
+    { x: -0.268, halfWidth: 0.06, top: 0.06, waist: 0.03, bottom: -0.13 },
   ] satisfies readonly LoftStation[],
   topExponent: 4,
   bottomExponent: 6,
+  /** Rounds the crease where the pan leaves the fender (smooth maximum width), metres. */
+  restBlend: 0.012,
   /**
    * Raised centre panel: length fractions and half-angle from the top (degrees) of the
    * section it covers, its height and the soft edge (fraction of the panel).
@@ -1047,23 +1053,48 @@ export const FRAME_DIMENSIONS = {
   },
   /** Blocks tying the front fender sides to the sliders: distances up the leg, z, size. */
   frontFenderMounts: { along: [0.25, 0.32], z: 0.131, size: [0.03, 0.026, 0.012] },
+  /**
+   * Rear fender from the photo, wider than the tyre and raised over it: its own section
+   * across the wheel instead of the tyre offset — a wide crown arched gently across, crisp
+   * shoulders, near-vertical side skirts that lean in a little, and a rolled bead along
+   * the lower edge. Sizes in metres: `crownGap` from the tyre crown to the inner face,
+   * `drop` of the crown from the centre to the shoulder, `side` skirt depth below the
+   * crown (shallower towards the tail by `tailTaper`), bead width and height. The tail
+   * kicks up by `kick` over the last `kickDeg`, ending at the tail-light bracket.
+   */
   rearFender: {
-    gap: 0.016,
-    thickness: 0.0045,
-    drop: 0.08,
-    fromDeg: 34,
+    halfWidth: 0.146,
+    crownGap: 0.03,
+    thickness: 0.0035,
+    drop: 0.012,
+    crownSamples: 6,
+    shoulderRadius: 0.012,
+    side: 0.09,
+    lean: 0.005,
+    tailTaper: 0.3,
+    bead: { width: 0.0042, height: 0.009 },
+    fromDeg: 32,
     toDeg: 148,
-    steps: 64,
-    kick: 0.034,
+    steps: 72,
+    kick: 0.02,
     kickDeg: 30,
   },
-  /** Rear fender struts on both sides: side outline circles, z of the plate, thickness. */
+  /**
+   * Rear fender struts on both sides, angular plates as in the photo: side outline corners
+   * (counter-clockwise) with their radii, z of the plate, thickness and edge chamfer.
+   */
   fenderStrut: {
-    circles: [
-      [-0.585, 0.615, 0.028],
-      [-0.665, 0.545, 0.024],
-      [-0.75, 0.6, 0.02],
-    ] satisfies readonly Circle[],
+    outline: [
+      [-0.556, 0.652],
+      [-0.612, 0.585],
+      [-0.652, 0.514],
+      [-0.69, 0.53],
+      [-0.782, 0.592],
+      [-0.765, 0.63],
+      [-0.6, 0.648],
+    ] satisfies readonly Pair[],
+    corners: [0.012, 0.03, 0.012, 0.02, 0.01, 0.008, 0.02],
+    bevel: 0.0018,
     z: 0.15,
     thickness: 0.009,
     bolts: [

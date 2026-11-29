@@ -266,6 +266,13 @@ export interface LoftOptions {
   bottomExponent: number;
   /** Raises the underside along the centre line (frame tunnel). */
   tunnelDepth?: number;
+  /**
+   * Surface the underside rests on (a seat pan moulded to the fender): height under
+   * (x, z) in the loft frame, or null where there is none. The underside never dips below
+   * it and lies on it wherever the station bottom is lower; `blend` rounds the crease
+   * where the two meet.
+   */
+  rest?: { height: (x: number, z: number) => number | null; blend: number };
 }
 
 const signedPow = (value: number, exponent: number): number =>
@@ -291,6 +298,16 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
   );
   const tunnel = options.tunnelDepth ?? 0;
 
+  /* Smooth maximum of the station bottom and the rest surface under the point. */
+  const restingBottom = (x: number, z: number, bottom: number): number => {
+    const surface = options.rest?.height(x, z) ?? null;
+    if (surface === null || options.rest === undefined) {
+      return bottom;
+    }
+    const k = options.rest.blend;
+    return (bottom + surface + Math.sqrt((bottom - surface) ** 2 + k * k)) / 2;
+  };
+
   const pointAt = (u: number, angle: number): Vector3 => {
     const { x, y: halfWidth, z: top } = outline.getPoint(u);
     const { x: waist, y: bottom } = heights.getPoint(u);
@@ -305,9 +322,10 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
       );
     }
     const e = 2 / options.bottomExponent;
-    const depth = waist - bottom;
+    const z = halfWidth * signedPow(cos, e);
+    const depth = waist - restingBottom(x, z, bottom);
     const lift = Math.min(tunnel, depth * 0.7) * Math.abs(sin) ** 6;
-    return new Vector3(x, waist - depth * Math.abs(sin) ** e + lift, halfWidth * signedPow(cos, e));
+    return new Vector3(x, waist - depth * Math.abs(sin) ** e + lift, z);
   };
 
   const centerAt = (u: number): Vector3 => {
@@ -1018,6 +1036,14 @@ export function superellipseShape(
 
 /** Closed outline through `points` (counter-clockwise) with rounded corners. */
 export function roundedPolygon(points: readonly Pair[], radius: number | readonly number[]): Shape {
+  return new Shape(roundedOutline(points, radius));
+}
+
+/** Points of a closed polygon with every corner replaced by an arc of its radius. */
+export function roundedOutline(
+  points: readonly Pair[],
+  radius: number | readonly number[],
+): Vector2[] {
   const n = points.length;
   const radii = (i: number): number =>
     typeof radius === 'number' ? radius : (radius[((i % n) + n) % n] ?? 0);
@@ -1029,5 +1055,5 @@ export function roundedPolygon(points: readonly Pair[], radius: number | readonl
     const arc = filletProfile([prev, corner, next], radii(i));
     outline.push(...arc.slice(1, -1));
   }
-  return new Shape(outline);
+  return outline;
 }
