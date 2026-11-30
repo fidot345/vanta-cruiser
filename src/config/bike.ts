@@ -33,6 +33,11 @@ export interface LoftStation {
   /** Height of the widest line of the section. */
   waist: number;
   bottom: number;
+  /**
+   * Width of the underside as a share of the half width (1, the default, keeps the sides
+   * straight down): below the waist the sides step in to a narrower pan.
+   */
+  pan?: number;
 }
 
 export const MM = 0.001;
@@ -699,19 +704,23 @@ export const SEAT_DIMENSIONS = {
   /**
    * Solo seat from the photo. Origin is the lowest point of the seat top. Over the rear
    * fender the station bottoms sit below the fender: the pan is moulded to the fender
-   * top (src/bike/shared/fender.ts), so the seat lies on it without a gap.
+   * top (src/bike/shared/fender.ts), so the seat lies on it without a gap. Under the
+   * cushion the pan is narrower than the seat (`pan`, a share of the half width): the
+   * seat rails run beneath the overhanging cushion, outside the pan, as in the photo.
    */
   stations: [
-    { x: 0.23, halfWidth: 0.025, top: 0.07, waist: 0.04, bottom: 0.03 },
-    { x: 0.19, halfWidth: 0.065, top: 0.068, waist: 0.035, bottom: 0.0 },
-    { x: 0.1, halfWidth: 0.105, top: 0.03, waist: -0.01, bottom: -0.06 },
-    { x: 0.0, halfWidth: 0.15, top: 0.0, waist: -0.04, bottom: -0.09 },
-    { x: -0.08, halfWidth: 0.168, top: 0.006, waist: -0.04, bottom: -0.092 },
-    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.14 },
+    { x: 0.23, halfWidth: 0.025, top: 0.07, waist: 0.04, bottom: 0.03, pan: 0.7 },
+    { x: 0.19, halfWidth: 0.065, top: 0.068, waist: 0.035, bottom: 0.0, pan: 0.6 },
+    { x: 0.1, halfWidth: 0.105, top: 0.03, waist: -0.01, bottom: -0.06, pan: 0.42 },
+    { x: 0.0, halfWidth: 0.15, top: 0.0, waist: -0.04, bottom: -0.09, pan: 0.4 },
+    { x: -0.08, halfWidth: 0.168, top: 0.006, waist: -0.04, bottom: -0.092, pan: 0.42 },
+    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.14, pan: 0.86 },
     { x: -0.2, halfWidth: 0.145, top: 0.058, waist: 0.012, bottom: -0.13 },
     { x: -0.24, halfWidth: 0.122, top: 0.07, waist: 0.026, bottom: -0.13 },
     { x: -0.268, halfWidth: 0.06, top: 0.06, waist: 0.03, bottom: -0.13 },
   ] satisfies readonly LoftStation[],
+  /** Share of the lower half over which the cushion sides step in to the pan. */
+  panTuck: 0.35,
   topExponent: 4,
   bottomExponent: 6,
   /** Rounds the crease where the pan leaves the fender (smooth maximum width), metres. */
@@ -1392,19 +1401,25 @@ export const FRAME_DIMENSIONS = {
     [0.41, 0.95, 0],
     [0.22, 0.87, 0],
     [-0.02, 0.8, 0],
-    [-0.2, 0.755, 0],
+    [-0.165, 0.762, 0],
   ] satisfies readonly Triple[],
-  /** Right-hand paths; mirrored to the left by negating z. */
+  /**
+   * Right-hand paths; mirrored to the left by negating z. The seat rails leave the
+   * backbone ahead of the seat nose, dive under it, run beneath the cushion inboard of the
+   * oil tank and come out behind it to the fender struts, never touching the seat.
+   */
   seatRail: [
-    [-0.2, 0.755, 0.03],
-    [-0.3, 0.71, 0.1],
-    [-0.45, 0.655, 0.14],
-    [-0.65, 0.625, 0.172],
+    [-0.165, 0.758, 0.042],
+    [-0.235, 0.652, 0.08],
+    [-0.33, 0.605, 0.09],
+    [-0.45, 0.59, 0.09],
+    [-0.55, 0.585, 0.15],
+    [-0.65, 0.595, 0.172],
     [-0.86, 0.6, 0.172],
   ] satisfies readonly Triple[],
   seatPost: [
-    [-0.26, 0.73, 0.11],
-    [-0.34, 0.56, 0.13],
+    [-0.27, 0.636, 0.08],
+    [-0.34, 0.5, 0.115],
     [-0.39, 0.36, 0.14],
     [-0.4, 0.3, 0.14],
   ] satisfies readonly Triple[],
@@ -1555,20 +1570,20 @@ export const FRAME_DIMENSIONS = {
    */
   fenderStrut: {
     outline: [
-      [-0.556, 0.652],
-      [-0.612, 0.585],
+      [-0.556, 0.626],
+      [-0.612, 0.575],
       [-0.652, 0.514],
       [-0.69, 0.53],
       [-0.782, 0.592],
-      [-0.765, 0.63],
-      [-0.6, 0.648],
+      [-0.765, 0.628],
+      [-0.6, 0.624],
     ] satisfies readonly Pair[],
     corners: [0.012, 0.03, 0.012, 0.02, 0.01, 0.008, 0.02],
     bevel: 0.0018,
     z: 0.15,
     thickness: 0.009,
     bolts: [
-      [-0.585, 0.615],
+      [-0.59, 0.6],
       [-0.665, 0.545],
       [-0.75, 0.6],
     ] satisfies readonly Pair[],

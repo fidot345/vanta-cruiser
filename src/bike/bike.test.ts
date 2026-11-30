@@ -1,4 +1,4 @@
-import { InstancedMesh, Vector3, type BufferGeometry } from 'three';
+import { InstancedMesh, Matrix4, Vector2, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   BIKE_LAYOUT,
@@ -18,7 +18,7 @@ import { BAR_CORNERS } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
 import { countTriangles, meshes, TEST_COLORS, worldBox } from './test-utils.ts';
 
-describe('bike model (stage 3c shape)', () => {
+describe('bike model (stage 3d polish)', () => {
   const bike = createBike(TEST_COLORS);
 
   it('builds every object with real geometry under one of the ten group nodes', () => {
@@ -220,6 +220,87 @@ describe('bike model (stage 3c shape)', () => {
       expect(bottom.y - fender).toBeLessThan(0.002);
     }
     expect(checked).toBeGreaterThan(5);
+  });
+
+  it('keeps the frame, the oil tank and the fender struts out of the seat cushion', () => {
+    const surface = seatSurface();
+    const front = surface.pointAt(0, 0).x;
+    const rear = surface.pointAt(1, 0).x;
+    /* Seat section at x (seat frame, to the millimetre) as a (z, y) polygon of the surface. */
+    const sections = new Map<number, Vector2[]>();
+    const section = (x: number): Vector2[] => {
+      const key = Math.round(x * 1000);
+      const cached = sections.get(key);
+      if (cached !== undefined) {
+        return cached;
+      }
+      let lo = 0;
+      let hi = 1;
+      for (let k = 0; k < 30; k += 1) {
+        const mid = (lo + hi) / 2;
+        if (surface.pointAt(mid, 0).x > key / 1000) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      const polygon = Array.from({ length: 96 }, (_, k) => {
+        const p = surface.pointAt((lo + hi) / 2, (k / 96) * Math.PI * 2);
+        return new Vector2(p.z, p.y);
+      });
+      sections.set(key, polygon);
+      return polygon;
+    };
+    const inside = (p: Vector3): boolean => {
+      if (p.x > front || p.x < rear) {
+        return false;
+      }
+      const polygon = section(p.x);
+      let result = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+        const a = polygon[i];
+        const b = polygon[j];
+        if (
+          a !== undefined &&
+          b !== undefined &&
+          a.y > p.y !== b.y > p.y &&
+          p.z < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
+        ) {
+          result = !result;
+        }
+      }
+      return result;
+    };
+    bike.group.updateWorldMatrix(true, true);
+    const parts = [
+      ...meshes(bike.objects.frame),
+      ...meshes(bike.objects['oil-tank']),
+      ...meshes(bike.objects['fender-rear']).filter((m) => m.name === 'fender-rear-strut'),
+    ];
+    const offenders = new Set<string>();
+    const vertex = new Vector3();
+    const matrix = new Matrix4();
+    for (const part of parts) {
+      const position = part.geometry.getAttribute('position');
+      const instances = part instanceof InstancedMesh ? part.count : 1;
+      for (let k = 0; k < instances; k += 1) {
+        if (part instanceof InstancedMesh) {
+          part.getMatrixAt(k, matrix);
+          matrix.premultiply(part.matrixWorld);
+        } else {
+          matrix.copy(part.matrixWorld);
+        }
+        for (let i = 0; i < position.count; i += 1) {
+          vertex.fromBufferAttribute(position, i).applyMatrix4(matrix).sub(LAYOUT.seatLow);
+          if (inside(vertex)) {
+            offenders.add(part.name);
+          }
+        }
+      }
+    }
+    expect([...offenders]).toEqual([]);
+    /* The seat itself stays where it was: same height, same fit on the fender. */
+    expect(LAYOUT.seatLow.y).toBeCloseTo(0.675, 6);
   });
 
   it('gives the cylinders dense, thin cooling fins', () => {
