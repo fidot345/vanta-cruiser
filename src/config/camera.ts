@@ -25,6 +25,12 @@ export const CAMERA_VIEW_IDS = [
   'closeTank',
   'closeEngine',
   'closeEngineLeft',
+  'closeEngineBay',
+  'closeEngineBayLeft',
+  'closeSideCover',
+  'closeTankSide',
+  'closeSeatLeft',
+  'closeSeatRear',
 ] as const;
 
 export type CameraViewId = (typeof CAMERA_VIEW_IDS)[number];
@@ -110,6 +116,41 @@ export const CAMERA_CONFIG = {
     closeEngineLeft: {
       position: { x: 0.45, y: 0.62, z: -1.65 },
       target: { x: -0.15, y: 0.4, z: -0.1 },
+      up: Y_UP,
+    },
+    /*
+     * Close-ups for the stage 3d previews: the whole engine bay down to the frame rails on
+     * the right and on the left, the oil tank side cover, the tank from the side, and the
+     * seat over the frame from the left and from behind.
+     */
+    closeEngineBay: {
+      position: { x: 1.3, y: 0.52, z: 1.8 },
+      target: { x: 0.0, y: 0.36, z: 0.05 },
+      up: Y_UP,
+    },
+    closeEngineBayLeft: {
+      position: { x: 0.9, y: 0.52, z: -1.8 },
+      target: { x: -0.02, y: 0.36, z: -0.05 },
+      up: Y_UP,
+    },
+    closeSideCover: {
+      position: { x: 0.1, y: 0.66, z: 1.3 },
+      target: { x: -0.3, y: 0.54, z: 0.1 },
+      up: Y_UP,
+    },
+    closeTankSide: {
+      position: { x: 0.35, y: 1.0, z: 1.75 },
+      target: { x: 0.05, y: 0.84, z: 0 },
+      up: Y_UP,
+    },
+    closeSeatLeft: {
+      position: { x: -0.3, y: 0.9, z: -1.45 },
+      target: { x: -0.45, y: 0.62, z: 0 },
+      up: Y_UP,
+    },
+    closeSeatRear: {
+      position: { x: -1.9, y: 1.05, z: -0.7 },
+      target: { x: -0.45, y: 0.62, z: 0 },
       up: Y_UP,
     },
   } satisfies Readonly<Record<CameraViewId, CameraView>>,

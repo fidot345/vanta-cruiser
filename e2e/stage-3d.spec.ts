@@ -1,88 +1,75 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Stage 3c (shape) checks and previews. In the photo's own frame (?view=reference at
- * 1080×1350) the assembled bike still matches the end of stage 3b outside the reshaped
- * parts, and photo | before | after comparisons of each reshaped part go to docs/previews,
- * each with its close-up before | after underneath. "Before" is the stage 3b reference
- * preview and the close-ups saved before the edits (stage-3c-before-*.png).
- * Images reach the page through routed fixture URLs, so the canvas work stays same-origin.
+ * Stage 3d (polish) checks and previews. The engine bay no longer reads as a black hole in
+ * the photo's own frame (?view=reference at 1080×1350) and in the hero view, and
+ * photo | before | after comparisons of each reworked area go to docs/previews, each with
+ * its close-ups before | after underneath. "Before" is the end of stage 3c, saved before
+ * the edits (stage-3d-before-*.png). Images reach the page through routed fixture URLs, so
+ * the canvas work stays same-origin.
  */
 
 const READY_TIMEOUT = 45_000;
 const PHOTO_FRAME = { width: 1080, height: 1350 };
 const DESKTOP_FRAME = { width: 1440, height: 900 };
-const RENDER_FILE = 'test-results/stage-3c-reference-render.png';
-const CLOSE_VIEWS = [
-  'closeExhaust',
-  'closeRear',
-  'closeTank',
-  'closeEngine',
-  'closeEngineLeft',
-] as const;
-type CloseView = (typeof CLOSE_VIEWS)[number];
+const HERO_FRAME = { width: 1920, height: 1080 };
 
-/** [x, y, width, height] in the 1080×1350 frame (or the 1440×900 close-up frame). */
+type Frame = typeof PHOTO_FRAME;
+/** [x, y, width, height] in the frame of the image it crops. */
 type Rect = readonly [number, number, number, number];
 
-/**
- * Regions of the photo frame the reshaped parts cover: exhaust, rear fender and seat,
- * engine with the air cleaner and oil tank panels, tank, and the floor shadows under them.
- */
-const EDITED: readonly Rect[] = [
-  [0, 420, 670, 600],
-  [300, 400, 330, 60],
+/** Renders the previews compare: the photo frame, the close-ups and the hero view. */
+const SHOTS = {
+  reference: PHOTO_FRAME,
+  closeEngineBay: DESKTOP_FRAME,
+  closeEngineBayLeft: DESKTOP_FRAME,
+  closeSideCover: DESKTOP_FRAME,
+  closeTankSide: DESKTOP_FRAME,
+  closeTank: DESKTOP_FRAME,
+  closeSeatLeft: DESKTOP_FRAME,
+  closeSeatRear: DESKTOP_FRAME,
+  threeQuarter: HERO_FRAME,
+} as const satisfies Record<string, Frame>;
+type Shot = keyof typeof SHOTS;
+
+/** Per area: crop of the photo frame, then the close-ups shown before | after below it. */
+const PARTS: readonly { name: string; rect: Rect; closes: readonly Shot[] }[] = [
+  { name: 'engine-right', rect: [150, 560, 520, 420], closes: ['closeEngineBay'] },
+  { name: 'engine-left', rect: [150, 560, 520, 420], closes: ['closeEngineBayLeft'] },
+  { name: 'tank', rect: [290, 410, 340, 240], closes: ['closeTankSide', 'closeTank'] },
+  { name: 'side-cover', rect: [130, 590, 320, 230], closes: ['closeSideCover'] },
+  { name: 'seat-frame', rect: [0, 540, 420, 300], closes: ['closeSeatLeft', 'closeSeatRear'] },
+  { name: 'overall', rect: [0, 0, 1080, 1350], closes: ['threeQuarter'] },
 ];
 
-/** Per part: crop of the photo frame and, if any, the close-up view with its crop. */
-const PARTS: readonly { name: string; rect: Rect; close: CloseView | null; closeRect: Rect }[] = [
-  {
-    name: 'exhaust',
-    rect: [0, 600, 640, 360],
-    close: 'closeExhaust',
-    closeRect: [180, 120, 1140, 620],
-  },
-  { name: 'rear', rect: [0, 540, 360, 300], close: 'closeRear', closeRect: [220, 200, 820, 560] },
-  {
-    name: 'tank',
-    rect: [290, 410, 340, 240],
-    close: 'closeTank',
-    closeRect: [280, 200, 1000, 560],
-  },
-  {
-    name: 'air-cleaner',
-    rect: [270, 580, 260, 190],
-    close: 'closeEngine',
-    closeRect: [560, 150, 480, 300],
-  },
-  {
-    name: 'engine',
-    rect: [160, 560, 500, 400],
-    close: 'closeEngineLeft',
-    closeRect: [200, 80, 820, 620],
-  },
-  { name: 'overall', rect: [0, 0, 1080, 1350], close: null, closeRect: [0, 0, 0, 0] },
-];
+/**
+ * The lower engine in each frame: crankcase, cam cover, the lower ends of the cylinders
+ * and the headers (the area marked on the customer's screenshot).
+ */
+const ENGINE_BAY: Readonly<Record<'reference' | 'threeQuarter', Rect>> = {
+  reference: [200, 660, 340, 200],
+  threeQuarter: [760, 560, 300, 260],
+};
+
+const after = (shot: Shot): string => `test-results/stage-3d-${shot}.png`;
 
 const FIXTURES: Readonly<Record<string, string>> = {
   'photo.jpg': 'docs/reference.jpg',
-  'before.png': 'docs/previews/stage-3b-reference.png',
-  'after.png': RENDER_FILE,
   ...Object.fromEntries(
-    CLOSE_VIEWS.flatMap((view) => [
-      [`before-${view}.png`, `docs/previews/stage-3c-before-${view}.png`],
-      [`after-${view}.png`, `test-results/stage-3c-${view}.png`],
+    (Object.keys(SHOTS) as Shot[]).flatMap((shot) => [
+      [`before-${shot}.png`, `docs/previews/stage-3d-before-${shot}.png`],
+      [`after-${shot}.png`, after(shot)],
     ]),
   ),
 };
 
-async function render(page: Page, view: string, frame: typeof PHOTO_FRAME, path: string) {
-  await page.setViewportSize(frame);
-  await page.goto(`/?quality=high&view=${view}`);
+async function render(page: Page, shot: Shot): Promise<void> {
+  await page.setViewportSize(SHOTS[shot]);
+  await page.goto(`/?quality=high&view=${shot}`);
   await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
     timeout: READY_TIMEOUT,
   });
-  await page.screenshot({ path });
+  await page.screenshot({ path: after(shot) });
 }
 
 /** A blank page on the app origin that can load the fixture images into a canvas. */
@@ -102,106 +89,106 @@ async function openWorkbench(page: Page): Promise<void> {
   await page.goto('/__fixtures__/index.html');
 }
 
-test('assembled bike matches stage 3b outside the reshaped parts', async ({ page }) => {
+test('the engine bay is lit and detailed, not a black hole', async ({ page }) => {
   test.setTimeout(120_000);
-  await render(page, 'reference', PHOTO_FRAME, RENDER_FILE);
+  for (const shot of ['reference', 'threeQuarter'] as const) {
+    await render(page, shot);
+  }
   await openWorkbench(page);
-  const outside = await page.evaluate(async (masks) => {
-    const pixels = async (src: string): Promise<Uint8ClampedArray> => {
-      const image = new Image();
-      image.src = src;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (context === null) {
-        throw new Error('2d canvas unavailable');
-      }
-      context.drawImage(image, 0, 0);
-      return context.getImageData(0, 0, image.width, image.height).data;
-    };
-    const [a, b] = await Promise.all([pixels('before.png'), pixels('after.png')]);
-    const width = 1080;
-    let counted = 0;
-    let changed = 0;
-    for (let i = 0; i < a.length; i += 4) {
-      const x = (i / 4) % width;
-      const y = Math.floor(i / 4 / width);
-      if (masks.some(([mx, my, mw, mh]) => x >= mx && x < mx + mw && y >= my && y < my + mh)) {
-        continue;
-      }
-      counted += 1;
-      const delta = Math.max(
-        Math.abs((a[i] ?? 0) - (b[i] ?? 0)),
-        Math.abs((a[i + 1] ?? 0) - (b[i + 1] ?? 0)),
-        Math.abs((a[i + 2] ?? 0) - (b[i + 2] ?? 0)),
-      );
-      if (delta > 24) {
-        changed += 1;
-      }
-    }
-    return (100 * changed) / counted;
-  }, EDITED);
-  await test.info().attach('changed outside the reshaped parts, %', {
-    body: outside.toFixed(3),
-    contentType: 'text/plain',
-  });
-  /* Film grain differs per frame; the untouched parts must stay as they were. */
-  expect(outside).toBeLessThan(0.6);
+  for (const shot of ['reference', 'threeQuarter'] as const) {
+    const [before, now] = await page.evaluate(
+      async ({ shot, rect }) => {
+        /* Share of near-black pixels (luma below 14 of 255) inside the rect. */
+        const darkShare = async (src: string): Promise<number> => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d');
+          if (context === null) {
+            throw new Error('2d canvas unavailable');
+          }
+          context.drawImage(image, 0, 0);
+          const [x, y, w, h] = rect;
+          const data = context.getImageData(x, y, w, h).data;
+          let dark = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const luma =
+              0.2126 * (data[i] ?? 0) + 0.7152 * (data[i + 1] ?? 0) + 0.0722 * (data[i + 2] ?? 0);
+            if (luma < 14) {
+              dark += 1;
+            }
+          }
+          return dark / (data.length / 4);
+        };
+        return Promise.all([darkShare(`before-${shot}.png`), darkShare(`after-${shot}.png`)]);
+      },
+      { shot, rect: ENGINE_BAY[shot] },
+    );
+    await test.info().attach(`near-black share of the engine bay, ${shot}`, {
+      body: `before ${(before * 100).toFixed(1)} %, after ${(now * 100).toFixed(1)} %`,
+      contentType: 'text/plain',
+    });
+    expect(now).toBeLessThan(before - 0.12);
+  }
 });
 
-test('photo | before | after of the reshaped parts, with close-ups', async ({ page }) => {
-  test.setTimeout(240_000);
-  await render(page, 'reference', PHOTO_FRAME, RENDER_FILE);
-  for (const view of CLOSE_VIEWS) {
-    await render(page, view, DESKTOP_FRAME, `test-results/stage-3c-${view}.png`);
+test('photo | before | after of the reworked areas, with close-ups', async ({ page }) => {
+  test.setTimeout(300_000);
+  for (const shot of Object.keys(SHOTS) as Shot[]) {
+    await render(page, shot);
   }
   await openWorkbench(page);
   for (const part of PARTS) {
-    const size = await page.evaluate(async ({ rect: [x, y, w, h], close, closeRect }) => {
-      document.body.replaceChildren();
-      const gap = 8;
-      /* Top row: three crops of the photo frame scaled to a common width. */
-      const rowWidth = 1800;
-      const cell = (rowWidth - gap * 2) / 3;
-      const scale = cell / w;
-      const topHeight = Math.round(h * scale);
-      /* Bottom row: the close-up before | after, half the row each. */
-      const [cx, cy, cw, ch] = closeRect;
-      const half = (rowWidth - gap) / 2;
-      const closeScale = cw > 0 ? half / cw : 0;
-      const bottomHeight = close === null ? 0 : Math.round(ch * closeScale) + gap;
-      const canvas = document.createElement('canvas');
-      canvas.width = rowWidth;
-      canvas.height = topHeight + bottomHeight;
-      const context = canvas.getContext('2d');
-      if (context === null) {
-        throw new Error('2d canvas unavailable');
-      }
-      context.fillStyle = '#000';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.imageSmoothingQuality = 'high';
-      const draw = async (src: string, sx: number[], dx: number, dy: number, dw: number) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const [x0, y0, w0, h0] = sx as [number, number, number, number];
-        context.drawImage(image, x0, y0, w0, h0, dx, dy, dw, (h0 * dw) / w0);
-      };
-      let left = 0;
-      for (const source of ['photo.jpg', 'before.png', 'after.png']) {
-        await draw(source, [x, y, w, h], left, 0, cell);
-        left += cell + gap;
-      }
-      if (close !== null) {
-        await draw(`before-${close}.png`, [cx, cy, cw, ch], 0, topHeight + gap, half);
-        await draw(`after-${close}.png`, [cx, cy, cw, ch], half + gap, topHeight + gap, half);
-      }
-      document.body.appendChild(canvas);
-      return { width: canvas.width, height: canvas.height };
-    }, part);
+    const closes = part.closes.map((shot) => ({ shot, frame: SHOTS[shot] }));
+    const size = await page.evaluate(
+      async ({ rect: [x, y, w, h], closes }) => {
+        document.body.replaceChildren();
+        const gap = 8;
+        /* Top row: three crops of the photo frame scaled to a common width. */
+        const rowWidth = 1800;
+        const cell = (rowWidth - gap * 2) / 3;
+        const topHeight = Math.round(h * (cell / w));
+        /* Below: each close-up before | after, half the row each. */
+        const half = (rowWidth - gap) / 2;
+        const rows = closes.map(({ frame }) => Math.round(frame.height * (half / frame.width)));
+        const canvas = document.createElement('canvas');
+        canvas.width = rowWidth;
+        canvas.height = topHeight + rows.reduce((sum, height) => sum + height + gap, 0);
+        const context = canvas.getContext('2d');
+        if (context === null) {
+          throw new Error('2d canvas unavailable');
+        }
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.imageSmoothingQuality = 'high';
+        const draw = async (src: string, sx: number[], dx: number, dy: number, dw: number) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const [x0, y0, w0, h0] = sx as [number, number, number, number];
+          context.drawImage(image, x0, y0, w0, h0, dx, dy, dw, (h0 * dw) / w0);
+        };
+        let left = 0;
+        for (const source of ['photo.jpg', 'before-reference.png', 'after-reference.png']) {
+          await draw(source, [x, y, w, h], left, 0, cell);
+          left += cell + gap;
+        }
+        let top = topHeight + gap;
+        for (const [index, { shot, frame }] of closes.entries()) {
+          const full = [0, 0, frame.width, frame.height];
+          await draw(`before-${shot}.png`, full, 0, top, half);
+          await draw(`after-${shot}.png`, full, half + gap, top, half);
+          top += (rows[index] ?? 0) + gap;
+        }
+        document.body.appendChild(canvas);
+        return { width: canvas.width, height: canvas.height };
+      },
+      { rect: part.rect, closes },
+    );
     await page.setViewportSize(size);
-    await page.locator('canvas').screenshot({ path: `docs/previews/stage-3c-${part.name}.png` });
+    await page.locator('canvas').screenshot({ path: `docs/previews/stage-3d-${part.name}.png` });
   }
 });
