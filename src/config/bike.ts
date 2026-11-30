@@ -73,7 +73,7 @@ export const TYRES: Readonly<Record<'front' | 'rear', TyreSpec>> = {
   rear: { widthMm: 240, aspectPct: 40, rimIn: 18 },
 };
 
-/** Tessellation. Budget: 500–600k triangles for the whole bike (BRIEF 7.1; bike.test.ts). */
+/** Tessellation. Budget: up to 700k triangles for the whole bike (BRIEF 7.1; bike.test.ts). */
 export const BIKE_DETAIL = {
   /** Around the tyre; the body, rings and fenders use their own counts below. */
   wheelSegments: 96,
