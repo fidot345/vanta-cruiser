@@ -51,7 +51,7 @@ function muffler(
   mesh(
     `${name}-shell`,
     revolve(filletProfile(corners, fillets), 'y', { segments: 48 }),
-    materials.matte,
+    materials.ceramic,
     group,
   );
 
@@ -69,7 +69,7 @@ function muffler(
         'y',
         { segments: 48 },
       ),
-      materials.matte,
+      materials.ceramic,
       group,
     );
   }
@@ -81,9 +81,9 @@ function muffler(
 
 /**
  * Twin stacked shotgun mufflers on the right, ending at the rear axle as in the photo:
- * matte black shells with long inlet cones and rolled seams, satin end caps with recessed
- * faces and open tailpipes, band clamps on the slip joints at the inlets and a bolted
- * bracket strap across both. Modelled in bike space.
+ * semi-gloss black ceramic shells with long inlet cones and rolled seams, satin end caps
+ * with recessed faces and open tailpipes, band clamps on the slip joints at the inlets and
+ * a bolted bracket strap across both. Modelled in bike space.
  */
 export function createMufflers(materials: BikeMaterials): Group {
   const group = new Group();

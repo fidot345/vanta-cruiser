@@ -1,22 +1,20 @@
 import { Group, SpotLight } from 'three';
-import { LIGHTING_CONFIG } from '../config/lighting.ts';
+import { LIGHTING_CONFIG, type SpotConfig } from '../config/lighting.ts';
 import type { SceneColors } from '../core/tokens.ts';
 
 export interface StudioLights {
   group: Group;
   key: SpotLight;
+  fillRight: SpotLight;
+  fillLeft: SpotLight;
+  kicker: SpotLight;
   rimLeft: SpotLight;
   rimRight: SpotLight;
   setShadowMapSize: (size: number) => void;
   dispose: () => void;
 }
 
-function createSpot(
-  name: string,
-  colorHex: number,
-  config:
-    typeof LIGHTING_CONFIG.key | typeof LIGHTING_CONFIG.rimLeft | typeof LIGHTING_CONFIG.rimRight,
-): SpotLight {
+function createSpot(name: string, colorHex: number, config: SpotConfig): SpotLight {
   const light = new SpotLight(
     colorHex,
     config.intensity,
@@ -31,7 +29,10 @@ function createSpot(
   return light;
 }
 
-/** Soft neutral overhead key with shadows plus two copper back lights for the silhouette. */
+/**
+ * Soft neutral overhead key with shadows, neutral fills low on both sides and a kicker
+ * behind (no shadows), plus two copper back lights for the silhouette.
+ */
 export function createLights(colors: SceneColors): StudioLights {
   const group = new Group();
   group.name = 'studio-lights';
@@ -45,10 +46,17 @@ export function createLights(colors: SceneColors): StudioLights {
   key.shadow.normalBias = keyConfig.shadow.normalBias;
   key.shadow.radius = keyConfig.shadow.radius;
 
+  const white = colors.text.getHex();
+  const fillRight = createSpot('fill-right', white, LIGHTING_CONFIG.fillRight);
+  const fillLeft = createSpot('fill-left', white, LIGHTING_CONFIG.fillLeft);
+  const kicker = createSpot('kicker', white, LIGHTING_CONFIG.kicker);
   const rimLeft = createSpot('rim-left', colors.copper.getHex(), LIGHTING_CONFIG.rimLeft);
   const rimRight = createSpot('rim-right', colors.copperLight.getHex(), LIGHTING_CONFIG.rimRight);
 
-  group.add(key, key.target, rimLeft, rimLeft.target, rimRight, rimRight.target);
+  const spots = [key, fillRight, fillLeft, kicker, rimLeft, rimRight];
+  for (const spot of spots) {
+    group.add(spot, spot.target);
+  }
 
   const setShadowMapSize = (size: number): void => {
     if (key.shadow.mapSize.x === size) {
@@ -62,13 +70,16 @@ export function createLights(colors: SceneColors): StudioLights {
   return {
     group,
     key,
+    fillRight,
+    fillLeft,
+    kicker,
     rimLeft,
     rimRight,
     setShadowMapSize,
     dispose: () => {
-      key.dispose();
-      rimLeft.dispose();
-      rimRight.dispose();
+      for (const spot of spots) {
+        spot.dispose();
+      }
       group.removeFromParent();
     },
   };

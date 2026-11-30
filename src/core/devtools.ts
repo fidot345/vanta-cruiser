@@ -47,7 +47,10 @@ export function mountDevtools(app: App): () => void {
     });
 
   const lightFolder = gui.addFolder('Lights');
-  lightFolder.add(lights.key, 'intensity', 0, 6, 0.01).name('key');
+  lightFolder.add(lights.key, 'intensity', 0, 400, 1).name('key');
+  lightFolder.add(lights.fillRight, 'intensity', 0, 80, 0.1).name('fill right');
+  lightFolder.add(lights.fillLeft, 'intensity', 0, 80, 0.1).name('fill left');
+  lightFolder.add(lights.kicker, 'intensity', 0, 120, 0.1).name('kicker');
   lightFolder.add(lights.rimLeft, 'intensity', 0, 80, 0.1).name('rim left (copper)');
   lightFolder.add(lights.rimRight, 'intensity', 0, 80, 0.1).name('rim right (copper)');
 

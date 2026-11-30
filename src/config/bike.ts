@@ -126,14 +126,27 @@ export const TREAD = {
   roughness: { surface: 0.64, recess: 0.92 },
 } as const;
 
-/** Pebbled leather grain for the seat: texture size, noise cells per tile, relief. */
+/** Fine pebbled leather grain for the seat: texture size, noise cells per tile, relief. */
 export const LEATHER_GRAIN = {
   size: 256,
-  cells: 24,
-  depth: 0.0012,
-  /** World size of one tile on the seat, metres. */
-  tile: 0.09,
-  roughness: { surface: 0.5, recess: 0.72 },
+  cells: 40,
+  depth: 0.0005,
+  /** World size of one tile on the seat, metres (about 1.5 mm per pebble). */
+  tile: 0.06,
+  roughness: { surface: 0.58, recess: 0.74 },
+} as const;
+
+/**
+ * Sand-cast grain on the engine metal (satin): fine relief and a little roughness
+ * variation, tileable. `repeat` is tiles per UV unit (metres on extruded cases; lathe and
+ * fin UVs run 0..1, where it gives a grain of a few millimetres too).
+ */
+export const CAST_GRAIN = {
+  size: 128,
+  cells: 32,
+  depth: 0.00025,
+  repeat: 40,
+  roughness: { surface: 0.14, recess: 0.26 },
 } as const;
 
 /**
@@ -1747,40 +1760,91 @@ export const TAIL_LIGHT_DIMENSIONS = {
 /**
  * Surface library (MeshPhysicalMaterial), BRIEF section 2. Colours come from tokens.css;
  * src/bike/materials.ts maps each surface to its token.
+ *
+ * Painted parts are black lacquer under a clear coat, as in the photo: a near-black base
+ * with a weak, fairly smooth specular of its own (so it never greys over) under a hard,
+ * almost mirror-smooth clear coat that carries the long, crisp reflections of the studio
+ * strips.
  */
 export const BIKE_MATERIAL_CONFIG = {
-  /** Gloss black lacquer under a clear coat: tank, fenders, nacelle, covers, wheel faces. */
-  paint: { roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 },
+  /** Gloss black lacquer: tank, fenders, nacelle, fork sliders, side panels, wheel faces. */
+  paint: {
+    roughness: 0.16,
+    metalness: 0,
+    specularIntensity: 0.35,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+  },
   /**
    * Gloss black lacquer on thin tubes (the bar): the same coat as the paint, but it mirrors
    * the studio more softly (BIKE_REFLECTIONS) so a 1 in tube reads black, not chrome.
    */
-  lacquer: { roughness: 0.3, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 },
+  lacquer: {
+    roughness: 0.18,
+    metalness: 0,
+    specularIntensity: 0.35,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+  },
   /** Gloss black powder coat: frame, swingarm, clamps, engine covers. */
-  gloss: { roughness: 0.2, metalness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.1 },
-  /** Satin black cast metal: cylinders, fins, crankcase. */
-  satin: { roughness: 0.4, metalness: 0.6 },
-  /** Matte black ceramic coat: exhaust, heat shields, brackets. */
+  gloss: {
+    roughness: 0.2,
+    metalness: 0.1,
+    specularIntensity: 0.45,
+    clearcoat: 1,
+    clearcoatRoughness: 0.06,
+  },
+  /**
+   * Black powder coat over cast metal: cylinders, fins, heads, crankcase. A dielectric coat
+   * (a black metallic would mirror even less), with the sand-cast grain from a procedural
+   * map (CAST_GRAIN) and a thin gloss top coat that keeps the fin edges sharp.
+   */
+  satin: {
+    /** Scales the roughness map of the cast grain (CAST_GRAIN.roughness). */
+    roughness: 1,
+    metalness: 0,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.07,
+    normalScale: 0.09,
+  },
+  /** Matte black: gaskets, seams, rubber-coated brackets. */
   matte: { roughness: 0.62, metalness: 0, specularIntensity: 0.6 },
+  /**
+   * Semi-gloss black ceramic coat on the exhaust, as in the photo: soft, long highlights
+   * along the pipes and mufflers, darker than the lacquer.
+   */
+  ceramic: {
+    roughness: 0.42,
+    metalness: 0,
+    specularIntensity: 0.5,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.14,
+  },
   /** Black chrome: fork tubes, axle nuts, bolts, levers, mirror backs. */
   darkChrome: { roughness: 0.09, metalness: 1 },
   /** Polished copper: wheel inserts, pin stripes, pushrod tubes, accents. */
-  copper: { roughness: 0.3, metalness: 1 },
+  copper: { roughness: 0.26, metalness: 1 },
   /** Brake disc steel, lightly brushed. */
   steel: { roughness: 0.3, metalness: 1 },
   /** Tyre rubber; roughness comes from the tread map (G channel). */
-  rubber: { roughness: 1, metalness: 0, normalScale: 1, aoMapIntensity: 1 },
+  rubber: {
+    roughness: 1,
+    metalness: 0,
+    specularIntensity: 0.55,
+    normalScale: 1,
+    aoMapIntensity: 1,
+  },
   /** Grips, peg pads, hoses. */
-  grip: { roughness: 0.78, metalness: 0 },
-  /** Seat leather with a soft sheen and grain. */
+  grip: { roughness: 0.74, metalness: 0 },
+  /** Seat leather: fine pebbled grain, a soft sheen and a light semi-gloss finish. */
   leather: {
     roughness: 1,
     metalness: 0,
-    sheen: 0.7,
+    sheen: 0.3,
     sheenRoughness: 0.5,
-    clearcoat: 0.15,
-    clearcoatRoughness: 0.45,
-    normalScale: 0.6,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.42,
+    normalScale: 0.75,
   },
   /** Black seat stitching: matte thread with a soft sheen so the seams still read. */
   thread: { roughness: 0.62, metalness: 0, sheen: 1, sheenRoughness: 0.35 },
@@ -1807,16 +1871,17 @@ export const BIKE_MATERIAL_CONFIG = {
  */
 export const BIKE_REFLECTIONS = {
   paint: 1,
-  lacquer: 0.38,
+  lacquer: 0.5,
   gloss: 1,
-  satin: 0.75,
+  satin: 0.9,
   matte: 0.3,
+  ceramic: 0.8,
   darkChrome: 1,
   copper: 1.1,
   steel: 0.9,
-  rubber: 0.55,
+  rubber: 0.35,
   grip: 0.4,
-  leather: 0.55,
+  leather: 0.4,
   thread: 0.45,
   glass: 1,
   reflector: 1,

@@ -1,14 +1,18 @@
 /** Post-processing look. Quality-dependent switches live in quality.ts. */
 export const POSTFX_CONFIG = {
+  /**
+   * Contact shadows only: a short radius, so the AO darkens creases and the ground contact
+   * but never fills the engine bay (a long radius turned the whole bay black).
+   */
   ao: {
-    radius: 0.35,
+    radius: 0.12,
     distanceFalloff: 1,
-    intensity: 2.6,
+    intensity: 1.8,
   },
   bloom: {
     luminanceThreshold: 0.85,
     luminanceSmoothing: 0.18,
-    intensity: 0.9,
+    intensity: 0.7,
     radius: 0.72,
     levels: 7,
   },
