@@ -31,6 +31,8 @@ export const CAMERA_VIEW_IDS = [
   'closeTankSide',
   'closeSeatLeft',
   'closeSeatRear',
+  'closeLowerEngine',
+  'closeLowerEngineLeft',
 ] as const;
 
 export type CameraViewId = (typeof CAMERA_VIEW_IDS)[number];
@@ -151,6 +153,21 @@ export const CAMERA_CONFIG = {
     closeSeatRear: {
       position: { x: -1.9, y: 1.05, z: -0.7 },
       target: { x: -0.45, y: 0.62, z: 0 },
+      up: Y_UP,
+    },
+    /*
+     * Close-ups for the stage 3e previews: the lower engine at knee height — crankcase,
+     * gearbox, oil pan, the exhaust hanger and joints, the foot controls — on the right and
+     * on the left (primary cover).
+     */
+    closeLowerEngine: {
+      position: { x: 0.62, y: 0.38, z: 1.2 },
+      target: { x: -0.06, y: 0.29, z: 0.1 },
+      up: Y_UP,
+    },
+    closeLowerEngineLeft: {
+      position: { x: 0.5, y: 0.38, z: -1.2 },
+      target: { x: -0.06, y: 0.29, z: -0.1 },
       up: Y_UP,
     },
   } satisfies Readonly<Record<CameraViewId, CameraView>>,
