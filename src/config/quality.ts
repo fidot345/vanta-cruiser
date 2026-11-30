@@ -12,6 +12,13 @@ export interface QualityPreset {
   bloom: boolean;
   dof: boolean;
   shadowMapSize: number;
+  /**
+   * Shadow of the top light. The key light always casts. The second shadow pass costs a
+   * draw call per mesh (CPU bound, the same on every tier), so only the last tier for weak
+   * hardware leaves it out; one shadow alone reads pale under two lights, so medium keeps
+   * both.
+   */
+  topLightShadow: boolean;
 }
 
 /** Ordered from best to cheapest. */
@@ -26,6 +33,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     bloom: true,
     dof: true,
     shadowMapSize: 2048,
+    topLightShadow: true,
   },
   medium: {
     maxDpr: 1.5,
@@ -35,6 +43,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     bloom: true,
     dof: false,
     shadowMapSize: 1024,
+    topLightShadow: true,
   },
   low: {
     maxDpr: 1,
@@ -44,6 +53,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
     bloom: true,
     dof: false,
     shadowMapSize: 512,
+    topLightShadow: false,
   },
 };
 

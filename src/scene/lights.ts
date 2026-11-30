@@ -1,16 +1,19 @@
 import { Group, SpotLight } from 'three';
-import { LIGHTING_CONFIG, type SpotConfig } from '../config/lighting.ts';
+import { LIGHTING_CONFIG, type ShadowConfig, type SpotConfig } from '../config/lighting.ts';
+import type { QualityPreset } from '../config/quality.ts';
 import type { SceneColors } from '../core/tokens.ts';
 
 export interface StudioLights {
   group: Group;
   key: SpotLight;
+  top: SpotLight;
   fillRight: SpotLight;
   fillLeft: SpotLight;
   kicker: SpotLight;
   rimLeft: SpotLight;
   rimRight: SpotLight;
-  setShadowMapSize: (size: number) => void;
+  /** Shadow map size and the top light's shadow for the quality tier. */
+  applyQuality: (preset: QualityPreset) => void;
   dispose: () => void;
 }
 
@@ -29,53 +32,71 @@ function createSpot(name: string, colorHex: number, config: SpotConfig): SpotLig
   return light;
 }
 
+function castShadow(light: SpotLight, config: ShadowConfig): void {
+  light.castShadow = true;
+  light.shadow.camera.near = config.near;
+  light.shadow.camera.far = config.far;
+  light.shadow.bias = config.bias;
+  light.shadow.normalBias = config.normalBias;
+  light.shadow.radius = config.radius;
+}
+
 /**
- * Soft neutral overhead key with shadows, neutral fills low on both sides and a kicker
- * behind (no shadows), plus two copper back lights for the silhouette.
+ * Soft neutral overhead key with shadows and a big soft top light straight over the bike
+ * (with shadows on the tiers that afford them); neutral fills low on both sides and a
+ * kicker behind (no shadows), plus two copper back lights for the silhouette.
  */
 export function createLights(colors: SceneColors): StudioLights {
   const group = new Group();
   group.name = 'studio-lights';
 
-  const { key: keyConfig } = LIGHTING_CONFIG;
-  const key = createSpot('key', colors.text.getHex(), keyConfig);
-  key.castShadow = true;
-  key.shadow.camera.near = keyConfig.shadow.near;
-  key.shadow.camera.far = keyConfig.shadow.far;
-  key.shadow.bias = keyConfig.shadow.bias;
-  key.shadow.normalBias = keyConfig.shadow.normalBias;
-  key.shadow.radius = keyConfig.shadow.radius;
-
   const white = colors.text.getHex();
+  const key = createSpot('key', white, LIGHTING_CONFIG.key);
+  castShadow(key, LIGHTING_CONFIG.key.shadow);
+  const top = createSpot('top', white, LIGHTING_CONFIG.top);
+  castShadow(top, LIGHTING_CONFIG.top.shadow);
   const fillRight = createSpot('fill-right', white, LIGHTING_CONFIG.fillRight);
   const fillLeft = createSpot('fill-left', white, LIGHTING_CONFIG.fillLeft);
   const kicker = createSpot('kicker', white, LIGHTING_CONFIG.kicker);
   const rimLeft = createSpot('rim-left', colors.copper.getHex(), LIGHTING_CONFIG.rimLeft);
   const rimRight = createSpot('rim-right', colors.copperLight.getHex(), LIGHTING_CONFIG.rimRight);
 
-  const spots = [key, fillRight, fillLeft, kicker, rimLeft, rimRight];
+  const spots = [key, top, fillRight, fillLeft, kicker, rimLeft, rimRight];
   for (const spot of spots) {
     group.add(spot, spot.target);
   }
+  const shadowCasters = [key, top];
 
-  const setShadowMapSize = (size: number): void => {
-    if (key.shadow.mapSize.x === size) {
-      return;
+  /* Drops the shadow map; three.js allocates a new one at the next shadow pass. */
+  const releaseShadowMap = (spot: SpotLight): void => {
+    spot.shadow.map?.dispose();
+    spot.shadow.map = null;
+  };
+
+  const applyQuality = (preset: QualityPreset): void => {
+    if (top.castShadow !== preset.topLightShadow) {
+      top.castShadow = preset.topLightShadow;
+      releaseShadowMap(top);
     }
-    key.shadow.mapSize.set(size, size);
-    key.shadow.map?.dispose();
-    key.shadow.map = null;
+    const size = preset.shadowMapSize;
+    for (const spot of shadowCasters) {
+      if (spot.shadow.mapSize.x !== size) {
+        spot.shadow.mapSize.set(size, size);
+        releaseShadowMap(spot);
+      }
+    }
   };
 
   return {
     group,
     key,
+    top,
     fillRight,
     fillLeft,
     kicker,
     rimLeft,
     rimRight,
-    setShadowMapSize,
+    applyQuality,
     dispose: () => {
       for (const spot of spots) {
         spot.dispose();

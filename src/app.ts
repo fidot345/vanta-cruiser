@@ -107,7 +107,7 @@ export async function createApp({
   const applyQualityState = (state: QualityState): void => {
     const preset = quality.preset;
     renderer.setPixelRatio(state.dpr);
-    lights.setShadowMapSize(preset.shadowMapSize);
+    lights.applyQuality(preset);
     postFx.applyQuality(preset);
     const current = measure(container);
     renderer.setSize(current.width, current.height, false);

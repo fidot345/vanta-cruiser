@@ -22,6 +22,13 @@ export const POSTFX_CONFIG = {
     bokehScale: 2.2,
     resolutionScale: 0.5,
   },
+  /**
+   * AgX tone mapping exposure. Black lacquer barely reflects, so its black stays black;
+   * the exposure lifts its highlights, the lit parts and the floor pool.
+   */
+  toneMapping: {
+    exposure: 1.25,
+  },
   noise: {
     opacity: 0.045,
   },
