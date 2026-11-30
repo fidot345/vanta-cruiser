@@ -65,6 +65,60 @@ export interface RevolveOptions {
   /** Partial sweep around a z axis, degrees measured from +x towards +y. */
   fromDeg?: number;
   toDeg?: number;
+  /**
+   * Corners of the profile that turn by more than this many degrees stay sharp: the
+   * profile is lathed in runs split there, so the faces either side keep their own
+   * normals (crisp chamfers, steps and lips) instead of one soft blend over the corner.
+   */
+  crease?: number;
+}
+
+/** Angle in degrees between two directions in a plane. */
+function turnDeg(a: Vector2, b: Vector2): number {
+  const la = a.length();
+  const lb = b.length();
+  if (la < 1e-9 || lb < 1e-9) {
+    return 0;
+  }
+  return (Math.acos(Math.min(Math.max(a.dot(b) / (la * lb), -1), 1)) * 180) / Math.PI;
+}
+
+/**
+ * Indices of the profile points where the profile turns by more than `degrees`. With
+ * `exit`, the last point is tested too, against that direction (the cap of a stack).
+ */
+export function creaseIndices(
+  profile: readonly Vector2[],
+  degrees: number,
+  exit?: Vector2,
+): number[] {
+  const found: number[] = [];
+  const last = profile.length - 1;
+  for (let i = 1; i <= last; i += 1) {
+    const before = at(profile, i)
+      .clone()
+      .sub(at(profile, i - 1));
+    const after =
+      i < last
+        ? at(profile, i + 1)
+            .clone()
+            .sub(at(profile, i))
+        : exit;
+    if (after !== undefined && turnDeg(before, after) > degrees) {
+      found.push(i);
+    }
+  }
+  return found;
+}
+
+/** Splits 0..count-1 into runs that share their end points at the given indices. */
+function runsBetween(count: number, splits: readonly number[]): [number, number][] {
+  const cuts = [0, ...splits.filter((i) => i > 0 && i < count - 1), count - 1];
+  const runs: [number, number][] = [];
+  for (let k = 0; k < cuts.length - 1; k += 1) {
+    runs.push([at(cuts, k), at(cuts, k + 1)]);
+  }
+  return runs;
 }
 
 /**
@@ -87,7 +141,15 @@ export function revolve(
     phiStart = degToRad(options.fromDeg) + Math.PI / 2;
     phiLength = degToRad(options.toDeg - options.fromDeg);
   }
-  const geometry = new LatheGeometry(points, segments, phiStart, phiLength);
+  const geometry =
+    options.crease === undefined
+      ? new LatheGeometry(points, segments, phiStart, phiLength)
+      : merge(
+          runsBetween(points.length, creaseIndices(points, options.crease)).map(
+            ([from, to]) =>
+              new LatheGeometry(points.slice(from, to + 1), segments, phiStart, phiLength),
+          ),
+        );
   if (axis === 'z') {
     geometry.rotateX(Math.PI / 2);
   } else if (axis === 'x') {
@@ -741,6 +803,79 @@ function transportFrames(
   return { tangents, normals };
 }
 
+export interface SectionSweepOptions {
+  /** Initial direction of the section's first axis; projected off the first tangent. */
+  normalHint?: Vector3;
+  /** Section scale by length fraction 0..1 (a tapering lever). */
+  scale?: (t: number) => number;
+}
+
+/**
+ * Sweeps a polygon section ([along the frame normal, along the binormal], convex) along a
+ * polyline with rotation-minimising frames, flat shaded and capped at both ends: forged
+ * levers and arms with crisp chamfers, whose every facet carries its own highlight.
+ */
+export function sectionSweep(
+  path: readonly Vector3[],
+  section: readonly Pair[],
+  options: SectionSweepOptions = {},
+): BufferGeometry {
+  const fractions = lengthFractions(path);
+  const { tangents, normals } = transportFrames(path, false, options.normalHint);
+  const rings = path.map((point, i) => {
+    const normal = at(normals, i);
+    const binormal = at(tangents, i).clone().cross(normal);
+    const s = options.scale?.(at(fractions, i)) ?? 1;
+    return section.map(([a, b]) =>
+      point
+        .clone()
+        .addScaledVector(normal, a * s)
+        .addScaledVector(binormal, b * s),
+    );
+  });
+  /* Wind the rings so the skin faces outwards. */
+  const first = at(rings, 0);
+  const probe = at(first, 1).clone().sub(at(first, 0)).cross(at(tangents, 0));
+  const outward = at(first, 0).clone().add(at(first, 1)).multiplyScalar(0.5).sub(at(path, 0));
+  const ordered = probe.dot(outward) < 0 ? rings : rings.map((ring) => [...ring].reverse());
+  const body = skin(ordered).toNonIndexed();
+  body.deleteAttribute('normal');
+  const parts = [body];
+  for (const [ring, direction] of [
+    [at(ordered, 0), at(tangents, 0).clone().negate()],
+    [at(ordered, -1), at(tangents, -1)],
+  ] as const) {
+    const centre = ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(ring.length);
+    const positions: number[] = [];
+    ring.forEach((p, j) => {
+      const q = at(ring, (j + 1) % ring.length);
+      const facing = p.clone().sub(centre).cross(q.clone().sub(centre)).dot(direction) > 0;
+      const [u, v] = facing ? [p, q] : [q, p];
+      positions.push(centre.x, centre.y, centre.z, u.x, u.y, u.z, v.x, v.y, v.z);
+    });
+    const cap = new BufferGeometry();
+    cap.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    parts.push(cap);
+  }
+  const geometry = merge(parts);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Convex section of a forged bar: half sizes across its two axes, every corner chamfered. */
+export function chamferedSection(half: number, halfDepth: number, chamfer: number): Pair[] {
+  return [
+    [half, halfDepth - chamfer],
+    [half - chamfer, halfDepth],
+    [-half + chamfer, halfDepth],
+    [-half, halfDepth - chamfer],
+    [-half, -halfDepth + chamfer],
+    [-half + chamfer, -halfDepth],
+    [half - chamfer, -halfDepth],
+    [half, -halfDepth + chamfer],
+  ];
+}
+
 /**
  * Sweeps an elliptic section along a polyline with rotation-minimising frames. Unlike
  * TubeGeometry it keeps sharp fillets exact (no spline smoothing) and supports tapering,
@@ -1036,7 +1171,14 @@ export function ovalStack(
   profile: readonly Pair[],
   segments: number,
   capEnd = true,
+  crease?: number,
 ): BufferGeometry {
+  if (crease !== undefined) {
+    const rings = profile.map(([inset]) =>
+      superellipsePoints(halfWidth - inset, halfHeight - inset, exponent, segments),
+    );
+    return creasedStack(rings, profile, 1, crease, capEnd);
+  }
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -1130,6 +1272,63 @@ export function outlineStack(
   return geometry;
 }
 
+/** Where a ray from `origin` (inside the convex polygon) along `direction` leaves it. */
+function rayExit(polygon: readonly Vector2[], origin: Vector2, direction: Vector2): Vector2 {
+  let nearest = Infinity;
+  polygon.forEach((a, i) => {
+    const edge = at(polygon, (i + 1) % polygon.length)
+      .clone()
+      .sub(a);
+    const denominator = direction.cross(edge);
+    if (Math.abs(denominator) < 1e-14) {
+      return;
+    }
+    const offset = a.clone().sub(origin);
+    const t = offset.cross(edge) / denominator;
+    const u = offset.cross(direction) / denominator;
+    if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9) {
+      nearest = Math.min(nearest, t);
+    }
+  });
+  return origin.clone().addScaledVector(direction, Number.isFinite(nearest) ? nearest : 0);
+}
+
+/**
+ * Stack of outlines as in outlineStack, split into bands at the rings where the profile
+ * ([inset, z] per ring) turns by more than `crease` degrees: chamfers, steps, lips and a
+ * flat face meet in sharp edges, while fillets inside a band stay smooth. The cap runs
+ * inwards flat from the last ring, so it is split off too when the face meets it at an
+ * edge.
+ */
+function creasedStack(
+  rings: readonly (readonly Vector2[])[],
+  profile: readonly Pair[],
+  facing: 1 | -1,
+  crease: number,
+  capEnd = true,
+): BufferGeometry {
+  const zs = profile.map(([, z]) => z);
+  const splits = creaseIndices(
+    profile.map(([inset, z]) => new Vector2(inset, z)),
+    crease,
+    capEnd ? new Vector2(1, 0) : undefined,
+  );
+  const last = rings.length - 1;
+  const sharpCap = splits.includes(last);
+  const parts = runsBetween(rings.length, splits).map(([from, to]) =>
+    outlineStack(
+      rings.slice(from, to + 1),
+      zs.slice(from, to + 1),
+      capEnd && to === last && !sharpCap,
+      facing,
+    ),
+  );
+  if (capEnd && sharpCap) {
+    parts.push(outlineStack([at(rings, last)], [at(zs, last)], true, facing));
+  }
+  return merge(parts);
+}
+
 /**
  * Cast cover or case shell from a hull of circles: `profile` is [inset, z] per ring, the
  * inset taken off every circle (so each ring is the exact offset outline). A chamfered
@@ -1140,12 +1339,27 @@ export function hullStack(
   profile: readonly Pair[],
   count: number,
   facing: 1 | -1 = 1,
+  crease?: number,
 ): BufferGeometry {
-  const rings = profile.map(([inset]) =>
-    hullOfCircles(circles.map(([x, y, r]): Circle => [x, y, Math.max(r - inset, 0.002)]))
+  const outline = (inset: number): Shape =>
+    hullOfCircles(circles.map(([x, y, r]): Circle => [x, y, Math.max(r - inset, 0.002)]));
+  if (crease !== undefined) {
+    /* Every ring takes its points on the same rays from the centre of the lobes, so the
+       rings line up point for point and the skin between them never twists. */
+    const centre = circles
+      .reduce((sum, [x, y]) => sum.add(new Vector2(x, y)), new Vector2())
+      .divideScalar(circles.length);
+    const rays = outline(at(profile, 0)[0])
       .getSpacedPoints(count)
-      .slice(0, count),
-  );
+      .slice(0, count)
+      .map((p) => p.clone().sub(centre));
+    const rayRings = profile.map(([inset]) => {
+      const polygon = outline(inset).getPoints();
+      return rays.map((ray) => rayExit(polygon, centre, ray));
+    });
+    return creasedStack(rayRings, profile, facing, crease);
+  }
+  const rings = profile.map(([inset]) => outline(inset).getSpacedPoints(count).slice(0, count));
   return outlineStack(
     rings,
     profile.map(([, z]) => z),
@@ -1177,6 +1391,80 @@ export function washerBoltGeometry(): BufferGeometry {
   return merge([washer, head]);
 }
 
+/**
+ * Cast boss under a screw or a plug, standing on the origin along +y: unit size 1 across
+ * and 1 high, scaled per instance, with a sharp chamfer round its top face.
+ */
+export function bossGeometry(): BufferGeometry {
+  return revolve(
+    [
+      [0.5, 0],
+      [0.5, 0.6],
+      [0.38, 1],
+      [0, 1],
+    ],
+    'y',
+    { segments: 16, crease: 30 },
+  );
+}
+
+export interface RibSize {
+  /** Out of the face. */
+  height: number;
+  /** Across the rib at its foot. */
+  width: number;
+  /** Across the flat top. */
+  top: number;
+  /** Chamfer between the sloped sides and the top; the foot sinks this deep. */
+  bevel: number;
+  /** Length over which the top slopes down to the face at each end. */
+  runout: number;
+  /** Height at the `to` end as a fraction of `height` (a rib tapering off), 1 by default. */
+  tip?: number;
+}
+
+/**
+ * Cast stiffening rib standing on a face, from `from` to `to` (both on the face), out
+ * along `normal`: a trapezoid section — drafted sides, chamfers, a flat top — whose
+ * height tapers from `height` to its `tip` and runs out into the face at both ends. Flat
+ * shaded, so every facet catches its own crisp highlight; the foot sinks into the face.
+ */
+export function castRib(
+  from: Vector3,
+  to: Vector3,
+  normal: Vector3,
+  size: RibSize,
+): BufferGeometry {
+  const run = to.clone().sub(from);
+  const length = run.length();
+  const runout = Math.min(size.runout, length / 2.5);
+  const x = run.normalize();
+  const y = normal.clone().addScaledVector(x, -normal.dot(x)).normalize();
+  const z = x.clone().cross(y);
+  const foot = size.width / 2;
+  const top = size.top / 2;
+  const k = size.bevel;
+  const point = (u: number, v: number, w: number): Vector3 =>
+    from.clone().addScaledVector(x, u).addScaledVector(y, v).addScaledVector(z, w);
+  const section = (u: number, h: number): Vector3[] => [
+    point(u, -k, -foot),
+    point(u, -k, foot),
+    point(u, h - k, top + k),
+    point(u, h, top),
+    point(u, h, -top),
+    point(u, h - k, -top - k),
+  ];
+  const tip = size.height * (size.tip ?? 1);
+  const geometry = skin([
+    section(0, 0),
+    section(runout, size.height),
+    section(length - runout, tip),
+    section(length, 0),
+  ]).toNonIndexed();
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** Superellipse outline centred on the origin (exponent 2 is an ellipse, larger is squarer). */
 export function superellipseShape(
   halfWidth: number,
@@ -1184,6 +1472,16 @@ export function superellipseShape(
   exponent: number,
   segments: number = BIKE_DETAIL.circleSamples * 2,
 ): Shape {
+  return new Shape(superellipsePoints(halfWidth, halfHeight, exponent, segments));
+}
+
+/** Points of a superellipse outline, counter-clockwise from +x, no closing duplicate. */
+export function superellipsePoints(
+  halfWidth: number,
+  halfHeight: number,
+  exponent: number,
+  segments: number,
+): Vector2[] {
   const points: Vector2[] = [];
   for (let i = 0; i < segments; i += 1) {
     const angle = (i / segments) * Math.PI * 2;
@@ -1196,7 +1494,7 @@ export function superellipseShape(
       ),
     );
   }
-  return new Shape(points);
+  return points;
 }
 
 /** Closed outline through `points` (counter-clockwise) with rounded corners. */
