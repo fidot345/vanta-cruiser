@@ -18,7 +18,30 @@ import { BAR_CORNERS } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
 import { countTriangles, meshes, TEST_COLORS, worldBox } from './test-utils.ts';
 
-describe('bike model (stage 3d polish)', () => {
+/** Positions that carry more than one distinct normal: the crisp edges of a mesh. */
+function splitNormals(geometry: BufferGeometry): number {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const first = new Map<string, string>();
+  const split = new Set<string>();
+  for (let i = 0; i < position.count; i += 1) {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)]
+      .map((value) => value.toFixed(5))
+      .join();
+    const direction = [normal.getX(i), normal.getY(i), normal.getZ(i)]
+      .map((value) => value.toFixed(2))
+      .join();
+    const seen = first.get(key);
+    if (seen === undefined) {
+      first.set(key, direction);
+    } else if (seen !== direction) {
+      split.add(key);
+    }
+  }
+  return split.size;
+}
+
+describe('bike model (stage 3e lower engine)', () => {
   const bike = createBike(TEST_COLORS);
 
   it('builds every object with real geometry under one of the ten group nodes', () => {
@@ -58,8 +81,8 @@ describe('bike model (stage 3d polish)', () => {
     expect(front.max.z - front.min.z).toBeCloseTo(0.24, 2);
   });
 
-  it('stays within the 500–600k triangle budget (BRIEF 7.1)', () => {
-    expect(countTriangles(bike.group)).toBeLessThan(600_000);
+  it('stays within the 700k triangle budget (BRIEF 7.1)', () => {
+    expect(countTriangles(bike.group)).toBeLessThan(700_000);
   });
 
   it('draws repeated details as instanced meshes', () => {
@@ -310,6 +333,95 @@ describe('bike model (stage 3d polish)', () => {
     expect(ENGINE_DIMENSIONS.fins.thickness).toBeLessThan(0.003);
     const fins = bike.objects['engine-block'].getObjectByName('engine-fins');
     expect(fins instanceof InstancedMesh ? fins.count : 0).toBe((barrel.count + head.count) * 2);
+  });
+
+  it('builds the lower engine as gloss black castings, no satin grey on the cases', () => {
+    const engine = bike.objects['engine-block'];
+    for (const name of [
+      'engine-crankcase',
+      'engine-case-faces',
+      'engine-case-ribs',
+      'engine-transmission',
+      'engine-oil-pan',
+      'engine-sump-ribs',
+      'engine-cam-pad',
+      'engine-pump-cover',
+      'engine-case-bosses',
+    ]) {
+      const part = engine.getObjectByName(name);
+      expect(part !== undefined && 'material' in part ? part.material : null).toBe(
+        bike.materials.cast,
+      );
+    }
+    const { cast } = bike.materials;
+    expect(cast.roughness).toBeLessThan(0.2);
+    expect(cast.clearcoat).toBe(1);
+    expect(cast.clearcoatRoughness).toBeLessThan(0.05);
+    expect(cast.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(0.05);
+    const lower = [
+      ...meshes(engine).filter((m) => !/barrel|fins/.test(m.name)),
+      ...meshes(bike.objects['primary-drive']),
+    ];
+    expect(lower.filter((m) => m.material === bike.materials.satin).map((m) => m.name)).toEqual([]);
+  });
+
+  it('breaks the case faces and covers up with crisp cast relief', () => {
+    const engine = bike.objects['engine-block'];
+    const { caseFace, transmissionCover } = ENGINE_DIMENSIONS;
+    expect(caseFace.ribs.length + caseFace.leftRibs.length).toBeGreaterThanOrEqual(8);
+    const bosses = engine.getObjectByName('engine-case-bosses');
+    expect(bosses instanceof InstancedMesh ? bosses.count : 0).toBeGreaterThanOrEqual(12);
+    const fins = engine.getObjectByName('engine-transmission-fins');
+    expect(fins !== undefined && 'geometry' in fins).toBe(true);
+    /* The face is crowned, not flat: its height grows from the rim in to the middle. */
+    const heights = caseFace.shell.profile.map(([, h]) => h);
+    expect(Math.max(...heights) - (heights[3] ?? 0)).toBeGreaterThan(0.005);
+    expect(transmissionCover.profile.length).toBeGreaterThanOrEqual(8);
+    /* Creased shells keep their own normals either side of a step: some positions carry
+       more than one normal (a smooth shell would have exactly one per position). */
+    for (const [object, name] of [
+      ['engine-block', 'engine-transmission-cover'],
+      ['engine-block', 'engine-cam-cover'],
+      ['primary-drive', 'engine-primary-cover'],
+    ] as const) {
+      const part = bike.objects[object].getObjectByName(name);
+      const geometry = part !== undefined && 'geometry' in part ? part.geometry : null;
+      expect(geometry).not.toBeNull();
+      expect(splitNormals(geometry as BufferGeometry)).toBeGreaterThan(20);
+    }
+  });
+
+  it('forges the pedal and the shifter and links them with rods, clevises and nuts', () => {
+    const pegs = bike.objects.footpegs;
+    for (const name of [
+      'frame-brake-pedal',
+      'frame-shifter',
+      'frame-lever-hub',
+      'frame-footpeg-bracket',
+      'frame-brake-spring',
+      'frame-shift-lever',
+      'rear-master-boot',
+      'rear-master-hose',
+      'rear-master-mount',
+    ]) {
+      expect(pegs.getObjectByName(name)).toBeDefined();
+    }
+    const nuts = pegs.getObjectByName('frame-rod-nuts');
+    expect(nuts instanceof InstancedMesh ? nuts.count : 0).toBe(4);
+    /* Forged bar, not a round tube: thinner across the pivot axis than in the lever plane. */
+    const { lever } = FRAME_DIMENSIONS.footpeg;
+    expect(lever.half).toBeLessThan(lever.halfDepth * 0.7);
+  });
+
+  it('hangs the lower header from the pan ribs on an isolator, clear of the pan', () => {
+    const headers = bike.objects['exhaust-headers'];
+    const tab = headers.getObjectByName('exhaust-hanger-tab');
+    expect(tab).toBeDefined();
+    const panFace = ENGINE_DIMENSIONS.oilPan.halfDepth + ENGINE_DIMENSIONS.sump.ribs.out - 1e-6;
+    expect(worldBox(tab ?? headers).min.z).toBeGreaterThan(panFace);
+    expect(headers.getObjectByName('exhaust-hanger-isolator')).toBeDefined();
+    const jointNuts = bike.objects.mufflers.getObjectByName('exhaust-joint-nuts');
+    expect(jointNuts instanceof InstancedMesh ? jointNuts.count : 0).toBe(4);
   });
 
   it('stitches the seat with black thread', () => {

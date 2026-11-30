@@ -2,6 +2,8 @@ import { Group, Vector2, Vector3, type Matrix4 } from 'three';
 import { ENGINE_DIMENSIONS, type Circle, type Pair } from '../../config/bike.ts';
 import {
   at,
+  bossGeometry,
+  hexBoltGeometry,
   hullOfCircles,
   hullStack,
   instanced,
@@ -35,17 +37,32 @@ function flangeScrews(circles: readonly Circle[], count: number, inset: number):
     });
 }
 
+/** Height of the cover profile ([inset, depth]) at the given inset from its outline. */
+function depthAtInset(profile: readonly Pair[], inset: number): number {
+  for (let i = 1; i < profile.length; i += 1) {
+    const [a, za] = at(profile, i - 1);
+    const [b, zb] = at(profile, i);
+    if (b > a && inset >= a && inset <= b) {
+      return za + ((zb - za) * (inset - a)) / (b - a);
+    }
+  }
+  return at(profile, -1)[1];
+}
+
 /**
  * Primary drive on the left, from the engine sprocket back to the clutch: the cast gloss
- * cover on its gasket, with a flange standing proud, screws with washers round the face, a
- * rounded shoulder and a domed face; the oval inspection cover on four screws, and the
- * round derby cover over the clutch with its own ring of screws. Origin: crankshaft
- * centre.
+ * cover on its gasket, creased at every step — the flange standing proud, the drafted wall,
+ * a crisp chamfer rolling into the ledge with its ring of screws on cast bosses, and the
+ * stepped plateau with a low crown; the oval inspection cover with chamfered steps on four
+ * screws; the round derby cover over the clutch (centre plate, groove, stepped dome) with
+ * its own ring of screws; and the hex drain plug on its boss under the cover. Origin:
+ * crankshaft centre.
  */
 export function createPrimaryDrive(materials: BikeMaterials): Group {
   const group = new Group();
   group.name = 'primary-drive';
   const { primary, derby, gasket } = d;
+  const crease = d.creaseDeg;
 
   mesh(
     'engine-primary-gasket',
@@ -58,42 +75,52 @@ export function createPrimaryDrive(materials: BikeMaterials): Group {
     materials.matte,
     group,
   );
+  const base = primary.caseZ - gasket.thickness;
   const shell = mesh(
     'engine-primary-cover',
-    hullStack(primary.circles, primary.profile, primary.outlinePoints, -1),
+    hullStack(primary.circles, primary.profile, primary.outlinePoints, -1, crease),
     materials.gloss,
     group,
   );
-  shell.position.z = primary.caseZ - gasket.thickness;
+  shell.position.z = base;
+  const plateau = base - at(primary.profile, -1)[1];
 
+  const derbyBase = plateau + derby.sink;
   const derbyCover = mesh(
     'engine-derby-cover',
     revolve(
       derby.profile.map(([r, z]): Pair => [r, -z]),
       'z',
+      { segments: derby.segments, crease },
     ),
     materials.gloss,
     group,
   );
-  derbyCover.position.set(derby.center[0], derby.center[1], derby.z);
+  derbyCover.position.set(derby.center[0], derby.center[1], derbyBase);
 
   /* Inspection cover: an oval stack built along +z, turned to face out (-z). */
   const ins = primary.inspection;
-  const face = primary.caseZ - gasket.thickness - (at(primary.profile, -1)[1] - 0.0004);
+  const face = plateau + 0.0004;
   const inspection = mesh(
     'engine-primary-inspection',
-    ovalStack(ins.halfWidth, ins.halfHeight, ins.exponent, ins.profile, 64),
+    ovalStack(ins.halfWidth, ins.halfHeight, ins.exponent, ins.profile, 64, true, crease),
     materials.gloss,
     group,
   );
   inspection.position.set(ins.center[0], ins.center[1], face);
   inspection.rotation.y = Math.PI;
 
+  /* Screws: on bosses round the ledge, on the inspection cover and round the derby. */
   const b = primary.bolts;
-  const flangeFace = primary.caseZ - gasket.thickness - b.depth;
-  const bolts: Matrix4[] = flangeScrews(primary.circles, b.count, b.inset).map((p) =>
-    placement(new Vector3(p.x, p.y, flangeFace), OUT, b.size),
-  );
+  const ledge = base - depthAtInset(primary.profile, b.inset);
+  const boss = primary.boss;
+  const bossSize = new Vector3(boss.diameter, boss.height + boss.sink, boss.diameter);
+  const bosses: Matrix4[] = [];
+  const bolts: Matrix4[] = [];
+  for (const p of flangeScrews(primary.circles, b.count, b.inset)) {
+    bosses.push(placement(new Vector3(p.x, p.y, ledge + boss.sink), OUT, bossSize));
+    bolts.push(placement(new Vector3(p.x, p.y, ledge - boss.height), OUT, b.size));
+  }
   const inspectionTop = face - at(ins.profile, -1)[1];
   for (const [x, y] of ins.screws) {
     bolts.push(
@@ -104,6 +131,7 @@ export function createPrimaryDrive(materials: BikeMaterials): Group {
       ),
     );
   }
+  const derbyLedge = derbyBase - depthAtLathe(derby.profile, derby.bolts.radius);
   for (let k = 0; k < derby.bolts.count; k += 1) {
     const angle = (k / derby.bolts.count) * Math.PI * 2 + Math.PI / 2;
     bolts.push(
@@ -111,13 +139,39 @@ export function createPrimaryDrive(materials: BikeMaterials): Group {
         new Vector3(
           derby.center[0] + Math.cos(angle) * derby.bolts.radius,
           derby.center[1] + Math.sin(angle) * derby.bolts.radius,
-          derby.z - derby.bolts.lift,
+          derbyLedge,
         ),
         OUT,
         derby.bolts.size,
       ),
     );
   }
+
+  /* Drain plug under the cover on its boss, pointing down. */
+  const drain = primary.drain;
+  const down = new Vector3(0, -1, 0);
+  const drainAt = new Vector3(drain.at[0], drain.at[1], base - drain.depth);
+  bosses.push(placement(drainAt, down, new Vector3(drain.boss, drain.bossHeight, drain.boss)));
+  instanced('engine-primary-bosses', bossGeometry(), materials.gloss, bosses, group);
   instanced('engine-primary-bolts', washerBoltGeometry(), materials.darkChrome, bolts, group);
+  instanced(
+    'engine-primary-drain',
+    hexBoltGeometry(),
+    materials.darkChrome,
+    [placement(drainAt.clone().setY(drain.at[1] - drain.bossHeight), down, drain.size)],
+    group,
+  );
   return group;
+}
+
+/** Height of a lathe profile ([radius, height], centre outwards) at the given radius. */
+function depthAtLathe(profile: readonly Pair[], radius: number): number {
+  for (let i = 1; i < profile.length; i += 1) {
+    const [a, za] = at(profile, i - 1);
+    const [b, zb] = at(profile, i);
+    if (b > a && radius >= a && radius <= b) {
+      return za + ((zb - za) * (radius - a)) / (b - a);
+    }
+  }
+  return at(profile, -1)[1];
 }
