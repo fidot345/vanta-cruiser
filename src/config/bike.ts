@@ -1765,47 +1765,80 @@ export const LOWER_FAIRING_DIMENSIONS = {
 } as const;
 
 /**
- * Horseshoe oil tank under the seat: the visible gloss side panels (outline [x, y] in bike
- * space, copper stripe, screws), the lobes behind them, the bridge round the back of the
- * shock, filler neck and the feed and return hoses to the engine.
+ * Horseshoe oil tank under the seat. Its side covers are the gloss panels seen in the photo
+ * behind the engine: a domed wedge with a crisp chamfered edge on a gasket, a raised crease
+ * along the top, a framed grille window with vertical slats, a tapered copper bar along the
+ * bottom and screws with washers. Behind each cover a lobe of the tank; the bridge round
+ * the back of the shock, filler neck and the feed and return hoses to the engine.
  */
 export const OIL_TANK_DIMENSIONS = {
   panel: {
+    /** Cover outline [x, y] in bike space (convex, counter-clockwise) and corner radii. */
     outline: [
-      [-0.48, 0.44],
-      [-0.2, 0.455],
-      [-0.175, 0.6],
-      [-0.4, 0.635],
-      [-0.5, 0.56],
+      [-0.49, 0.44],
+      [-0.2, 0.452],
+      [-0.168, 0.522],
+      [-0.24, 0.588],
+      [-0.42, 0.616],
+      [-0.505, 0.562],
     ] satisfies readonly Pair[],
-    corner: 0.035,
+    corners: [0.02, 0.02, 0.03, 0.06, 0.05, 0.04],
+    /** z of the cover base (on its gasket), each side. */
     z: 0.142,
-    thickness: 0.016,
-    bevel: 0.006,
-    stripe: { from: [-0.46, 0.462], to: [-0.205, 0.474], radius: 0.0032 },
+    /**
+     * Shell section, [inset from the outline, height above the base]: a short upright edge,
+     * a crisp chamfer, a tight shoulder and the gently domed face.
+     */
+    shell: [
+      [0, 0],
+      [0, 0.0035],
+      [0.0019, 0.0068],
+      [0.0052, 0.0104],
+      [0.012, 0.0138],
+      [0.026, 0.0158],
+      [0.06, 0.0168],
+    ] satisfies readonly Pair[],
+    /** Points round each shell ring. */
+    ringPoints: 128,
+    /** Raised crease parallel to the top edge: inset, length trimmed off each end, size. */
+    crease: { inset: 0.022, trim: 0.03, halfWidth: 0.0026, height: 0.0015 },
+    /** Copper bar along the bottom edge, tapering to a point at the front. */
+    stripe: { from: -0.478, to: -0.205, rise: 0.0145, halfHeight: 0.0058, thickness: 0.0021 },
+    /** Screws with washers on the face: [x, y]. */
     bolts: [
-      [-0.45, 0.6],
-      [-0.215, 0.585],
+      [-0.458, 0.583],
+      [-0.472, 0.474],
+      [-0.198, 0.484],
     ] satisfies readonly Pair[],
+    boltSize: 0.0135,
+    /**
+     * Grille window in the face, as in the photo: outline [x, y] with corner radii, a dark
+     * back plate, vertical slats (pitch, width, height above the plate) and a raised bezel
+     * frame round it (width, height, chamfer).
+     */
+    window: {
+      outline: [
+        [-0.455, 0.487],
+        [-0.285, 0.494],
+        [-0.222, 0.515],
+        [-0.3, 0.562],
+        [-0.43, 0.576],
+        [-0.468, 0.538],
+      ] satisfies readonly Pair[],
+      corners: [0.012, 0.02, 0.008, 0.04, 0.022, 0.02],
+      plate: 0.0012,
+      slats: { pitch: 0.0058, width: 0.0021, height: 0.0026, margin: 0.0018 },
+      bezel: { width: 0.0036, height: 0.0034, bevel: 0.0011 },
+    },
   },
-  lobe: {
-    outline: [
-      [-0.47, 0.452],
-      [-0.21, 0.465],
-      [-0.19, 0.59],
-      [-0.4, 0.622],
-      [-0.488, 0.56],
-    ] satisfies readonly Pair[],
-    corner: 0.03,
-    halfDepth: 0.03,
-    bevel: 0.008,
-  },
+  /** Tank lobe behind each cover: the cover outline taken in by `inset`, depth, chamfer. */
+  lobe: { inset: 0.006, halfDepth: 0.03, bevel: 0.008 },
   bridge: {
     outline: [
       [-0.475, 0.47],
       [-0.43, 0.465],
-      [-0.425, 0.6],
-      [-0.47, 0.59],
+      [-0.425, 0.578],
+      [-0.47, 0.57],
     ] satisfies readonly Pair[],
     corner: 0.015,
     halfDepth: 0.085,
@@ -1840,8 +1873,8 @@ export const OIL_TANK_DIMENSIONS = {
     clampAt: 0.014,
     clamp: { width: 0.006, band: 0.0012, housing: [0.006, 0.005, 0.006] satisfies Triple },
   },
-  /** Gasket between each side panel and its lobe. */
-  gasket: { thickness: 0.0016 },
+  /** Gasket between each cover and its lobe: thickness and how far it stands out. */
+  gasket: { thickness: 0.0016, proud: 0.0012 },
 } as const;
 
 /**
