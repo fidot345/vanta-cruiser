@@ -1,13 +1,14 @@
 import { BoxGeometry, Group, Matrix4, Quaternion, Vector3 } from 'three';
-import { FRAME_DIMENSIONS, TYRES } from '../../config/bike.ts';
-import { instanced, mesh } from '../geometry.ts';
+import { FORK_DIMENSIONS, FRAME_DIMENSIONS, TYRES } from '../../config/bike.ts';
+import { hexBoltGeometry, instanced, mesh, placement } from '../geometry.ts';
 import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 import { fenderGeometry } from '../shared/fender.ts';
 
 /**
  * Short front fender from the photo, hugging the 240 mm tyre in gloss black clear coat,
- * with the mounting blocks that tie its sides to the inner faces of both fork sliders.
+ * with the mounting blocks that tie its sides to the inner faces of both fork sliders and
+ * the bolts through the sliders into them.
  * Origin: front axle centre.
  */
 export function createFenderFront(materials: BikeMaterials): Group {
@@ -36,5 +37,21 @@ export function createFenderFront(materials: BikeMaterials): Group {
     ),
   );
   instanced('fender-front-mounts', new BoxGeometry(1, 1, 1), materials.gloss, mounts, group);
+  /* A bolt through each slider into its mount, the hex head on the outer face of the leg. */
+  const sliderRadius = Math.max(...FORK_DIMENSIONS.sliderProfile.map(([radius]) => radius));
+  const legOuter = FORK_DIMENSIONS.legHalfSpacing + sliderRadius;
+  const bolts = b.along.flatMap((distance) =>
+    [1, -1].map((side) =>
+      placement(
+        along
+          .clone()
+          .multiplyScalar(distance)
+          .setZ(side * legOuter),
+        new Vector3(0, 0, side),
+        FRAME_DIMENSIONS.frontFenderBolts.size,
+      ),
+    ),
+  );
+  instanced('fender-front-bolts', hexBoltGeometry(), materials.darkChrome, bolts, group);
   return group;
 }

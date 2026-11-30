@@ -1519,7 +1519,16 @@ export const FRAME_DIMENSIONS = {
     /** Cross brace in front of the tyre: x and radius. */
     braceX: -0.46,
     braceRadius: 0.024,
+    /** Hex nut with its washer on each end of the pivot shaft, at the ends of the cross tube. */
+    pivotNut: 0.06,
+    /**
+     * Stop pin on the outer face of each arm end that the snail-cam axle adjuster bears on:
+     * offset from the axle centre [x, y], radius and length out of the arm.
+     */
+    camStop: { at: [-0.012, -0.036] satisfies Pair, radius: 0.0055, length: 0.009 },
   },
+  /** Bolts through the front fender mounts into the sliders, heads facing out. */
+  frontFenderBolts: { size: 0.014 },
   /**
    * Fenders from the photo. The section is the tyre section offset outwards by `gap`, cut
    * `drop` below the crown, so the fender hugs the tyre. Angles around the axle in degrees
