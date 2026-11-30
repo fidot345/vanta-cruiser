@@ -3,6 +3,8 @@ import { FRAME_DIMENSIONS } from '../../config/bike.ts';
 import {
   alignY,
   at,
+  barProfile,
+  hexBoltGeometry,
   instanced,
   mesh,
   mirrorZ,
@@ -16,9 +18,10 @@ import {
 import type { BikeMaterials } from '../materials.ts';
 
 /**
- * Forward foot controls: gloss pegs with rubber rings on their mounts, the rear brake pedal
- * (right) driving the rear master cylinder with its reservoir, and the gear shifter (left).
- * Modelled in bike space.
+ * Forward foot controls: gloss pegs with rubber rings on their mounts, bolted to bosses on
+ * the down tubes; the rear brake pedal (right) driving the rear master cylinder through a
+ * lever arm and a rod with clevises, the reservoir, and the gear shifter (left); hex pivot
+ * bolts. Modelled in bike space.
  */
 export function createFootpegs(materials: BikeMaterials): Group {
   const group = new Group();
@@ -57,6 +60,56 @@ export function createFootpegs(materials: BikeMaterials): Group {
     );
   }
   instanced('frame-footpeg-pads', pad, materials.grip, pads, group);
+
+  /* Mount bosses on the down tubes, with the hex heads of the mount and pivot bolts. */
+  const boss = revolve(barProfile(f.mountBoss.radius, f.mountBoss.halfLength), 'z', {
+    segments: 24,
+  });
+  const pivotBolts: Matrix4[] = [];
+  for (const side of [1, -1]) {
+    const mount = vec(f.mount);
+    const mountBoss = mesh('frame-footpeg-boss', boss, materials.gloss, group);
+    mountBoss.position.set(mount.x, mount.y, side * mount.z);
+    const pivot = vec(side > 0 ? at(f.pedal, 0) : at(f.shifter, 0));
+    pivotBolts.push(
+      placement(
+        new Vector3(mount.x, mount.y, side * (mount.z + f.mountBoss.halfLength)),
+        new Vector3(0, 0, side),
+        f.mountBoss.boltSize,
+      ),
+      placement(
+        pivot.clone().add(new Vector3(0, 0, side * f.leverRadius)),
+        new Vector3(0, 0, side),
+        f.mountBoss.boltSize * 0.8,
+      ),
+    );
+  }
+  instanced('frame-footpeg-bolts', hexBoltGeometry(), materials.darkChrome, pivotBolts, group);
+
+  /* Rear brake linkage: lever arm down from the pedal pivot, rod with clevises at the ends. */
+  const l = f.linkage;
+  mesh(
+    'frame-brake-arm',
+    sweep(l.arm.map(vec), { radius: l.armRadius, radial: 10, caps: true }),
+    materials.gloss,
+    group,
+  );
+  const rod = smoothPath(l.rod.map(vec), 300);
+  mesh(
+    'frame-brake-rod',
+    sweep(rod, { radius: l.rodRadius, radial: 10, caps: true }),
+    materials.darkChrome,
+    group,
+  );
+  const clevis = revolve(l.clevis, 'y', { segments: 6 });
+  for (const [end, next] of [
+    [at(rod, 0), at(rod, 1)],
+    [at(rod, -1), at(rod, -2)],
+  ] as const) {
+    const fork = mesh('frame-brake-clevis', clevis, materials.darkChrome, group);
+    fork.position.copy(end);
+    alignY(fork, next.clone().sub(end));
+  }
 
   for (const [name, path] of [
     ['frame-brake-pedal', f.pedal],

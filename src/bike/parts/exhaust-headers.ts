@@ -7,6 +7,7 @@ import {
 } from '../../config/bike.ts';
 import {
   at,
+  buttonBoltGeometry,
   densify,
   filletPath,
   framePlacement,
@@ -15,8 +16,11 @@ import {
   instanced,
   mesh,
   pathLength,
+  placement,
   plate,
   revolve,
+  roundedRect,
+  sideSlab,
   sweep,
   vec,
 } from '../geometry.ts';
@@ -172,7 +176,7 @@ function header(
   parts: HeaderParts,
 ): void {
   const { flange, points } = headerPath(port, direction, spec, inlet);
-  mesh(name, sweep(points, { radius: d.headerRadius, radial: 24 }), materials.matte, parent);
+  mesh(name, sweep(points, { radius: d.headerRadius, radial: 24 }), materials.ceramic, parent);
 
   /* Heat shield over the visible run, cut by distance from the flange and the inlet. */
   const total = pathLength(points);
@@ -185,7 +189,7 @@ function header(
       radial: 28,
       caps: true,
     }),
-    materials.matte,
+    materials.ceramic,
     parent,
   );
   for (const f of shield.clamps) {
@@ -207,9 +211,10 @@ function header(
 
 /**
  * Front and rear headers of the 2-into-2 exhaust on the right, as in the photo: 45 mm
- * matte black pipes leave the port bosses on the heads through two-stud flanges with a
- * retaining ring and heat rings, bend down past the engine and run back into the muffler
- * inlets under heat shields with rolled lips and band clamps. Bike space.
+ * semi-gloss black ceramic-coated pipes leave the port bosses on the heads through
+ * two-stud flanges with a retaining ring and heat rings, bend down past the engine and run
+ * back into the muffler inlets under heat shields with rolled lips and band clamps.
+ * Bike space.
  */
 export function createExhaustHeaders(materials: BikeMaterials): Group {
   const group = new Group();
@@ -236,6 +241,63 @@ export function createExhaustHeaders(materials: BikeMaterials): Group {
     materials,
     group,
     parts,
+  );
+
+  /* Lower header hanger: band clamp on the bare front header, strap in to the sump side. */
+  const h = d.hanger;
+  const front = headerPath(
+    LAYOUT.frontExhaustPort,
+    LAYOUT.frontExhaustDirection,
+    d.frontHeader,
+    vec(d.lowerMuffler.from),
+  ).points;
+  const near = front.reduce((best, point) =>
+    Math.abs(point.x - h.x) < Math.abs(best.x - h.x) ? point : best,
+  );
+  const index = front.indexOf(near);
+  const along = at(front, Math.min(index + 1, front.length - 1))
+    .clone()
+    .sub(at(front, Math.max(index - 1, 0)))
+    .normalize();
+  const inward = new Vector3(0, 0, -1);
+  instanced(
+    'exhaust-hanger-clamp',
+    bandClampGeometry(d.headerRadius, h.clamp.width, h.clamp.band, h.clamp.lug),
+    materials.darkChrome,
+    [framePlacement(near, along, inward)],
+    group,
+  );
+  const strapFrom = near.z - d.headerRadius - h.clamp.band - h.clamp.lug[0];
+  const strapLength = strapFrom - h.strap.toZ;
+  const strap = mesh(
+    'exhaust-hanger-strap',
+    sideSlab(
+      roundedRect(h.strap.width, strapLength, h.strap.width * 0.3),
+      h.strap.thickness / 2,
+      h.strap.bevel,
+    ),
+    materials.gloss,
+    group,
+  );
+  strap.rotation.x = -Math.PI / 2;
+  strap.position.set(near.x, near.y, h.strap.toZ + strapLength / 2);
+  instanced(
+    'exhaust-hanger-bolts',
+    buttonBoltGeometry(),
+    materials.darkChrome,
+    [
+      placement(
+        new Vector3(near.x, near.y + h.strap.thickness / 2, h.strap.toZ + 0.012),
+        UP,
+        h.boltSize,
+      ),
+      placement(
+        new Vector3(near.x, near.y + h.strap.thickness / 2, strapFrom - 0.01),
+        UP,
+        h.boltSize,
+      ),
+    ],
+    group,
   );
 
   const { clamp } = d.shield;

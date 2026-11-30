@@ -2,23 +2,32 @@ import {
   ExtrudeGeometry,
   Group,
   Matrix4,
+  Path,
   Quaternion,
   Vector2,
   Vector3,
   type BufferGeometry,
 } from 'three';
-import { ENGINE_DIMENSIONS, type Circle } from '../../config/bike.ts';
+import { ENGINE_DIMENSIONS, type Circle, type Pair } from '../../config/bike.ts';
 import {
+  at,
   bandProfile,
+  extrude,
   filletProfile,
+  framePlacement,
+  hexBoltGeometry,
   hullOfCircles,
   instanced,
+  lengthFractions,
+  merge,
   mesh,
   placement,
   revolve,
   ringProfile,
+  roundedPolygon,
   roundedRect,
   sideSlab,
+  smoothPath,
   sweep,
   vec,
   washerBoltGeometry,
@@ -115,6 +124,43 @@ function seamGeometry(circles: readonly Circle[], z: number): BufferGeometry {
   });
 }
 
+/** Raised rim along the edge of a case face: the outline minus the outline taken in by `width`. */
+function rimGeometry(circles: readonly Circle[], z: number): BufferGeometry {
+  const { width, height, bevel } = d.caseFace.rim;
+  const shape = hullOfCircles(circles);
+  const inner = hullOfCircles(
+    circles.map(([x, y, r]): Circle => [x, y, Math.max(r - width, 0.002)]),
+  );
+  shape.holes.push(new Path(inner.getPoints().reverse()));
+  const geometry = extrude(shape, height, bevel);
+  geometry.translate(0, 0, z);
+  return geometry;
+}
+
+/** Cast stiffening ribs standing on the case face at `z`, merged into one geometry. */
+function ribsGeometry(z: number): BufferGeometry {
+  const { width, height, bevel } = d.caseFace.rib;
+  return merge(
+    d.caseFace.ribs.map(({ from, to }) => {
+      const a = new Vector2(...from);
+      const b = new Vector2(...to);
+      const length = a.distanceTo(b);
+      const rib = extrude(roundedRect(length + width, width, width / 2), height, bevel);
+      rib.rotateZ(Math.atan2(b.y - a.y, b.x - a.x));
+      rib.translate((a.x + b.x) / 2, (a.y + b.y) / 2, z);
+      return rib;
+    }),
+  );
+}
+
+/** Distance from point p to the segment a-b. */
+function segmentDistance(p: Vector2, a: Pair, b: Pair): number {
+  const start = new Vector2(...a);
+  const run = new Vector2(...b).sub(start);
+  const t = Math.min(Math.max(p.clone().sub(start).dot(run) / run.lengthSq(), 0), 1);
+  return start.addScaledVector(run, t).distanceTo(p);
+}
+
 /**
  * Engine block of the 45° V-twin from the photo: satin crankcase, gearbox and oil pan with
  * crisp chamfered edges and the parting seam of the split case; the gloss gearbox side
@@ -143,6 +189,31 @@ export function createEngineBlock(materials: BikeMaterials): Group {
     group,
   );
   mesh('engine-oil-pan', slab(d.oilPan.circles, d.oilPan.halfDepth), materials.satin, group);
+
+  /* Right case face: raised rim along its edge and stiffening ribs over the lower lobes. */
+  const face = d.crankcase.halfDepth;
+  mesh('engine-case-rim', rimGeometry(d.crankcase.circles, face), materials.satin, group);
+  mesh('engine-case-ribs', ribsGeometry(face), materials.satin, group);
+
+  /* Sump: cooling ribs on both pan side faces, flange bolts and the drain plug. */
+  const sump = d.sump;
+  const sumpRibs: Matrix4[] = [];
+  const panCenter = at(d.oilPan.circles, 0)[1];
+  for (const side of [1, -1]) {
+    for (let k = 0; k < sump.ribs.count; k += 1) {
+      const x = sump.ribs.from + ((sump.ribs.to - sump.ribs.from) * k) / (sump.ribs.count - 1);
+      sumpRibs.push(
+        new Matrix4()
+          .makeBasis(
+            new Vector3(0, sump.ribs.height, 0),
+            new Vector3(-sump.ribs.thickness, 0, 0),
+            new Vector3(0, 0, -sump.ribs.out * 2),
+          )
+          .setPosition(x + sump.ribs.thickness / 2, panCenter - 0.003, side * d.oilPan.halfDepth),
+      );
+    }
+  }
+  instanced('engine-sump-ribs', finGeometry(), materials.satin, sumpRibs, group);
 
   /* Gearbox side cover on its gasket, screws with washers round the edge. */
   const tc = d.transmissionCover;
@@ -177,6 +248,43 @@ export function createEngineBlock(materials: BikeMaterials): Group {
     OUT,
     tc.bolts.size,
   );
+
+  /* Case bolts round the right face, clear of the cam cover, the ribs and the sensor. */
+  const caseBolts = d.caseFace.bolts;
+  const camCenter = new Vector2(...d.camCover.center);
+  const camRadius = at(d.camCover.profile, -1)[0];
+  const sensor = new Vector2(d.crankSensor.at[0], d.crankSensor.at[1]);
+  bolts.push(
+    ...edgeScrews(
+      d.crankcase.circles,
+      caseBolts.count,
+      caseBolts.inset,
+      face,
+      OUT,
+      caseBolts.size,
+    ).filter((matrix) => {
+      const position = new Vector3().setFromMatrixPosition(matrix);
+      const p = new Vector2(position.x, position.y);
+      return (
+        p.distanceTo(camCenter) > camRadius + caseBolts.clearCam &&
+        p.distanceTo(sensor) > 0.03 &&
+        d.caseFace.ribs.every(({ from, to }) => segmentDistance(p, from, to) > 0.012)
+      );
+    }),
+  );
+  for (let k = 0; k < sump.flangeBolts.count; k += 1) {
+    const x =
+      sump.ribs.from + ((sump.ribs.to - sump.ribs.from) * (k + 0.5)) / sump.flangeBolts.count;
+    for (const side of [1, -1]) {
+      bolts.push(
+        placement(
+          new Vector3(x, sump.flangeBolts.y, side * d.oilPan.halfDepth),
+          new Vector3(0, 0, side),
+          sump.flangeBolts.size,
+        ),
+      );
+    }
+  }
 
   /* Cam cover on its gasket ring, copper accent ring, screws with washers. */
   const cc = d.camCover;
@@ -292,6 +400,74 @@ export function createEngineBlock(materials: BikeMaterials): Group {
     }),
     materials.darkChrome,
     filter,
+  );
+
+  /* Hex drain plug under the sump. */
+  instanced(
+    'engine-sump-drain',
+    hexBoltGeometry(),
+    materials.darkChrome,
+    [
+      placement(
+        new Vector3(sump.drain.at[0], sump.drain.at[1], 0),
+        new Vector3(0, -1, 0),
+        sump.drain.size,
+      ),
+    ],
+    group,
+  );
+
+  /* Front engine mount ear cast on the case front, between the frame down tubes. */
+  const ear = d.mountEar;
+  mesh(
+    'engine-mount-ear',
+    sideSlab(roundedPolygon(ear.outline, ear.corner), ear.halfDepth, ear.bevel),
+    materials.satin,
+    group,
+  );
+
+  /* Crank position sensor in its boss, the connector and its wire back under the case. */
+  const cs = d.crankSensor;
+  const sensorBoss = mesh(
+    'engine-crank-sensor-boss',
+    revolve(cs.boss, 'z', { segments: 24 }),
+    materials.satin,
+    group,
+  );
+  sensorBoss.position.copy(vec(cs.at));
+  const sensorBody = mesh(
+    'engine-crank-sensor',
+    revolve(cs.body, 'z', { segments: 16 }),
+    materials.gloss,
+    group,
+  );
+  sensorBody.position.copy(vec(cs.at));
+  const wirePath = smoothPath(cs.wire.map(vec), 220);
+  mesh(
+    'engine-crank-sensor-wire',
+    sweep(wirePath, { radius: cs.wireRadius, radial: 8 }),
+    materials.grip,
+    group,
+  );
+  const fractions = lengthFractions(wirePath);
+  const clips = cs.clips.map((f) => {
+    const index = Math.max(
+      1,
+      fractions.findIndex((value) => value >= f),
+    );
+    const point = at(wirePath, index);
+    const along = point
+      .clone()
+      .sub(at(wirePath, index - 1))
+      .normalize();
+    return framePlacement(point, along, new Vector3(0, -1, 0));
+  });
+  instanced(
+    'engine-crank-sensor-clips',
+    bandClampGeometry(cs.wireRadius, 0.005, 0.0012, [0.008, 0.004, 0.006]),
+    materials.darkChrome,
+    clips,
+    group,
   );
 
   /* Crankcase breather hose to the air cleaner backplate. */

@@ -2,20 +2,28 @@ import { AdditiveBlending, MeshPhysicalMaterial, Vector2, type Texture } from 't
 import {
   BIKE_MATERIAL_CONFIG,
   BIKE_REFLECTIONS,
+  CAST_GRAIN,
   LEATHER_GRAIN,
   TREAD,
   TYRES,
 } from '../config/bike.ts';
 import type { SceneColors } from '../core/tokens.ts';
-import { createLeatherMaps, createTreadMaps, type SurfaceMaps } from './textures.ts';
+import {
+  createCastMaps,
+  createLeatherMaps,
+  createTreadMaps,
+  type SurfaceMaps,
+} from './textures.ts';
 import { tyreSection } from './tyre.ts';
 
 /**
  * Surface library from BRIEF section 2, one shared MeshPhysicalMaterial per surface:
- * gloss lacquer with clear coat (and its softer variant for thin tubes), gloss and satin
- * black metal, matte black, black chrome, copper, steel, tyre rubber with a procedural
- * tread, grip rubber, leather, black seat thread, headlight glass, reflector, LED emitters
- * and the red tail-light lens. Colours come from tokens.css.
+ * gloss lacquer with clear coat (and its softer variant for thin tubes), gloss black
+ * powder coat, black cast metal with a procedural sand-cast grain, matte black, the
+ * semi-gloss ceramic of the exhaust, black chrome, copper, steel, tyre rubber with a
+ * procedural tread, grip rubber, leather with a pebbled grain, black seat thread,
+ * headlight glass, reflector, LED emitters and the red tail-light lens. Colours come from
+ * tokens.css.
  */
 export const BIKE_MATERIAL_IDS = [
   'paint',
@@ -23,6 +31,7 @@ export const BIKE_MATERIAL_IDS = [
   'gloss',
   'satin',
   'matte',
+  'ceramic',
   'darkChrome',
   'copper',
   'steel',
@@ -56,8 +65,12 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
   /* Seat UVs are in metres; one texture tile covers LEATHER_GRAIN.tile. */
   leather.normal.repeat.set(1 / LEATHER_GRAIN.tile, 1 / LEATHER_GRAIN.tile);
   leather.occlusionRoughness.repeat.copy(leather.normal.repeat);
+  const cast: SurfaceMaps = createCastMaps();
+  cast.normal.repeat.set(CAST_GRAIN.repeat, CAST_GRAIN.repeat);
+  cast.occlusionRoughness.repeat.copy(cast.normal.repeat);
 
   const {
+    satin: satinConfig,
     rubber: rubberConfig,
     leather: leatherConfig,
     thread: threadConfig,
@@ -68,8 +81,18 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
     paint: new MeshPhysicalMaterial({ color: colors.black, ...config.paint }),
     lacquer: new MeshPhysicalMaterial({ color: colors.black, ...config.lacquer }),
     gloss: new MeshPhysicalMaterial({ color: colors.black, ...config.gloss }),
-    satin: new MeshPhysicalMaterial({ color: colors.black, ...config.satin }),
+    satin: new MeshPhysicalMaterial({
+      color: colors.black,
+      roughness: satinConfig.roughness,
+      metalness: satinConfig.metalness,
+      clearcoat: satinConfig.clearcoat,
+      clearcoatRoughness: satinConfig.clearcoatRoughness,
+      normalMap: cast.normal,
+      normalScale: new Vector2(satinConfig.normalScale, satinConfig.normalScale),
+      roughnessMap: cast.occlusionRoughness,
+    }),
     matte: new MeshPhysicalMaterial({ color: colors.black, ...config.matte }),
+    ceramic: new MeshPhysicalMaterial({ color: colors.black, ...config.ceramic }),
     darkChrome: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.darkChrome }),
     copper: new MeshPhysicalMaterial({ color: colors.copper, ...config.copper }),
     steel: new MeshPhysicalMaterial({ color: colors.steel, ...config.steel }),
@@ -77,6 +100,7 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
       color: colors.graphite,
       roughness: rubberConfig.roughness,
       metalness: rubberConfig.metalness,
+      specularIntensity: rubberConfig.specularIntensity,
       normalMap: tread.normal,
       normalScale: new Vector2(rubberConfig.normalScale, rubberConfig.normalScale),
       roughnessMap: tread.occlusionRoughness,
@@ -145,6 +169,7 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
       }
       tread.dispose();
       leather.dispose();
+      cast.dispose();
     },
   };
 }

@@ -7,7 +7,7 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from 'three';
-import { TREAD, LEATHER_GRAIN, type Pair } from '../config/bike.ts';
+import { CAST_GRAIN, TREAD, LEATHER_GRAIN, type Pair } from '../config/bike.ts';
 
 /**
  * Procedural surface maps, computed in code (no image files). Each returns a normal map and
@@ -195,24 +195,35 @@ function valueNoise(x: number, y: number, period: number, seed: number): number 
   return top + (bottom - top) * sy;
 }
 
+/** Tileable multi-octave value noise field in [0, 1] (cells per tile at the base octave). */
+function noiseField(size: number, cells: number, weights: readonly number[]): Float32Array {
+  const field = new Float32Array(size * size);
+  for (let j = 0; j < size; j += 1) {
+    for (let i = 0; i < size; i += 1) {
+      let n = 0;
+      weights.forEach((weight, octave) => {
+        const f = 2 ** octave;
+        n +=
+          valueNoise((i / size) * cells * f, (j / size) * cells * f, cells * f, octave + 1) *
+          weight;
+      });
+      field[j * size + i] = n;
+    }
+  }
+  return field;
+}
+
 /** Fine pebbled leather grain, tileable; mapped by the seat's planar UVs. */
 export function createLeatherMaps(): SurfaceMaps {
   const { size, cells, depth, roughness } = LEATHER_GRAIN;
+  const noise = noiseField(size, cells, [0.6, 0.3, 0.1]);
   const data = new Float32Array(size * size);
   const mask = new Float32Array(size * size);
-  for (let j = 0; j < size; j += 1) {
-    for (let i = 0; i < size; i += 1) {
-      const u = (i / size) * cells;
-      const v = (j / size) * cells;
-      const n =
-        valueNoise(u, v, cells, 1) * 0.6 +
-        valueNoise(u * 2, v * 2, cells * 2, 2) * 0.3 +
-        valueNoise(u * 4, v * 4, cells * 4, 3) * 0.1;
-      const pebble = smoothstep(0.35, 0.65, n);
-      data[j * size + i] = pebble * depth;
-      mask[j * size + i] = 1 - pebble;
-    }
-  }
+  noise.forEach((n, index) => {
+    const pebble = smoothstep(0.35, 0.65, n);
+    data[index] = pebble * depth;
+    mask[index] = 1 - pebble;
+  });
   return bake(
     {
       width: size,
@@ -221,6 +232,34 @@ export function createLeatherMaps(): SurfaceMaps {
       mask,
       texelX: 1 / size,
       texelY: 1 / size,
+      wrapX: true,
+      wrapY: true,
+    },
+    roughness,
+  );
+}
+
+/**
+ * Sand-cast grain for the engine metal: a fine, even pitting with a little roughness in the
+ * pits, tileable. UVs of the engine parts set the scale (CAST_GRAIN.repeat).
+ */
+export function createCastMaps(): SurfaceMaps {
+  const { size, cells, depth, roughness } = CAST_GRAIN;
+  const noise = noiseField(size, cells, [0.45, 0.35, 0.2]);
+  const data = new Float32Array(size * size);
+  const mask = new Float32Array(size * size);
+  noise.forEach((n, index) => {
+    data[index] = n * depth;
+    mask[index] = smoothstep(0.55, 0.3, n);
+  });
+  return bake(
+    {
+      width: size,
+      height: size,
+      data,
+      mask,
+      texelX: 1 / (size * CAST_GRAIN.repeat),
+      texelY: 1 / (size * CAST_GRAIN.repeat),
       wrapX: true,
       wrapY: true,
     },

@@ -273,6 +273,11 @@ export interface LoftOptions {
    * where the two meet.
    */
   rest?: { height: (x: number, z: number) => number | null; blend: number };
+  /**
+   * Share of the lower half, from the waist down, over which the sides step in to the pan
+   * width of the stations (LoftStation.pan).
+   */
+  panTuck?: number;
   /** Rings along the length and points round each ring (BIKE_DETAIL by default). */
   rings?: number;
   around?: number;
@@ -295,11 +300,12 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
     'catmullrom',
   );
   const heights = new CatmullRomCurve3(
-    stations.map((s) => new Vector3(s.waist, s.bottom, 0)),
+    stations.map((s) => new Vector3(s.waist, s.bottom, s.pan ?? 1)),
     false,
     'catmullrom',
   );
   const tunnel = options.tunnelDepth ?? 0;
+  const tuck = options.panTuck ?? 1;
 
   /* Smooth maximum of the station bottom and the rest surface under the point. */
   const restingBottom = (x: number, z: number, bottom: number): number => {
@@ -313,7 +319,7 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
 
   const pointAt = (u: number, angle: number): Vector3 => {
     const { x, y: halfWidth, z: top } = outline.getPoint(u);
-    const { x: waist, y: bottom } = heights.getPoint(u);
+    const { x: waist, y: bottom, z: pan } = heights.getPoint(u);
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     if (sin >= 0) {
@@ -325,10 +331,13 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
       );
     }
     const e = 2 / options.bottomExponent;
-    const z = halfWidth * signedPow(cos, e);
+    const down = Math.abs(sin) ** e;
+    /* A narrower pan under the cushion: the sides step in just below the waist. */
+    const t = Math.min(down / tuck, 1);
+    const z = halfWidth * signedPow(cos, e) * (1 - (1 - pan) * t * t * (3 - 2 * t));
     const depth = waist - restingBottom(x, z, bottom);
     const lift = Math.min(tunnel, depth * 0.7) * Math.abs(sin) ** 6;
-    return new Vector3(x, waist - depth * Math.abs(sin) ** e + lift, z);
+    return new Vector3(x, waist - depth * down + lift, z);
   };
 
   const centerAt = (u: number): Vector3 => {
