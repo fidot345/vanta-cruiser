@@ -778,6 +778,82 @@ export const ENGINE_DIMENSIONS = {
     halfDepth: 0.11,
   },
   /**
+   * Cast detail on the right case face, so the lower engine reads as in the photo: a raised
+   * rim along the edge of the face, stiffening ribs fanned over the lower lobes ([x, y]
+   * from → to), and case bolts with washers round the edge (those under the cam cover are
+   * left out).
+   */
+  caseFace: {
+    rim: { width: 0.008, height: 0.0032, bevel: 0.0012 },
+    ribs: [
+      { from: [-0.035, -0.085], to: [-0.125, -0.16] },
+      { from: [-0.04, -0.045], to: [-0.158, -0.118] },
+      { from: [-0.045, -0.005], to: [-0.162, -0.07] },
+      { from: [0.072, -0.112], to: [0.035, -0.148] },
+    ] satisfies readonly { from: Pair; to: Pair }[],
+    rib: { width: 0.0075, height: 0.0065, bevel: 0.0022 },
+    bolts: { count: 18, inset: 0.017, size: 0.0125, clearCam: 0.012 },
+  },
+  /**
+   * Sump under the gearbox: cooling ribs on both side faces of the oil pan (x positions,
+   * size across y and out of the face), pan bolts along its flange and the hex drain plug
+   * underneath.
+   */
+  sump: {
+    ribs: { from: -0.125, to: -0.315, count: 9, thickness: 0.0042, height: 0.04, out: 0.0065 },
+    flangeBolts: { count: 6, y: -0.127, size: 0.0105 },
+    drain: { at: [-0.22, -0.18] satisfies Pair, size: 0.019 },
+  },
+  /**
+   * Front engine mount: a cast ear on the front of the crankcase between the down tubes
+   * ([x, y] centre, half thickness across the bike, size) with a through-bolt along z; the
+   * frame bracket that clamps it lives in FRAME_DIMENSIONS.engineMount.
+   */
+  mountEar: {
+    outline: [
+      [0.118, -0.085],
+      [0.2, -0.1],
+      [0.205, -0.135],
+      [0.118, -0.15],
+    ] satisfies readonly Pair[],
+    corner: 0.012,
+    halfDepth: 0.022,
+    bevel: 0.0025,
+    bolt: { at: [0.184, -0.118] satisfies Pair, radius: 0.0065, halfLength: 0.052 },
+  },
+  /**
+   * Crank position sensor in a boss low on the front of the right case, its connector and
+   * the wire running back under the case to the harness by the starter (engine frame).
+   */
+  crankSensor: {
+    at: [0.104, -0.128, 0.1] satisfies Triple,
+    boss: [
+      [0, 0],
+      [0.016, 0],
+      [0.016, 0.006],
+      [0.013, 0.009],
+      [0, 0.009],
+    ] satisfies readonly Pair[],
+    body: [
+      [0, 0.009],
+      [0.009, 0.009],
+      [0.009, 0.024],
+      [0.0065, 0.028],
+      [0, 0.028],
+    ] satisfies readonly Pair[],
+    wireRadius: 0.0026,
+    wire: [
+      [0.104, -0.128, 0.128],
+      [0.09, -0.152, 0.13],
+      [0.02, -0.168, 0.122],
+      [-0.08, -0.168, 0.118],
+      [-0.17, -0.12, 0.118],
+      [-0.2, -0.05, 0.12],
+    ] satisfies readonly Triple[],
+    /** Clips holding the wire to the case: length fractions of the wire. */
+    clips: [0.3, 0.55, 0.8] satisfies readonly number[],
+  },
+  /**
    * Left side: primary drive cover from the engine sprocket to the clutch. A cast shell:
    * `profile` is [inset from the outline, depth out from the case face at `caseZ`] — a
    * flange standing proud on its gasket, a step in, the wall, a rounded shoulder and the
@@ -1159,15 +1235,18 @@ export const EXHAUST_DIMENSIONS = {
     ] satisfies readonly Triple[],
     bends: [0.05, 0.07, 0.11, 0.16, 0.2],
   },
+  /**
+   * The rear header sweeps back behind the rear cylinder as in the photo (not down across
+   * it), so the rear barrel stays in view under the air cleaner.
+   */
   rearHeader: {
     stub: 0.045,
     corners: [
-      [-0.064, 0.552, 0.214],
-      [-0.048, 0.45, 0.234],
-      [-0.09, 0.366, 0.236],
-      [-0.17, 0.357, 0.236],
+      [-0.098, 0.572, 0.21],
+      [-0.128, 0.43, 0.236],
+      [-0.15, 0.3615, 0.236],
     ] satisfies readonly Triple[],
-    bends: [0.035, 0.05, 0.08, 0.1, 0.12],
+    bends: [0.035, 0.06, 0.07, 0.1],
   },
   /**
    * Heat shields over the visible runs: distance from the port flange where each starts,
@@ -1248,6 +1327,17 @@ export const EXHAUST_DIMENSIONS = {
     [0.0244, -0.07],
     [0, -0.07],
   ] satisfies readonly Pair[],
+  /**
+   * Lower header hanger: a band clamp round the bare front header between its shield and
+   * the muffler inlet, and a strap level with the pipe from the clamp lug in to the gearbox
+   * case, bolted at both ends (x along the pipe, the strap runs in to `toZ`).
+   */
+  hanger: {
+    x: -0.163,
+    clamp: { width: 0.014, band: 0.0018, lug: [0.012, 0.01, 0.014] satisfies Triple },
+    strap: { toZ: 0.09, width: 0.022, thickness: 0.005, bevel: 0.0012 },
+    boltSize: 0.015,
+  },
   /** Bracket tying both mufflers to the frame near the rear axle. */
   bracket: { at: -0.66, width: 0.03, thickness: 0.006, boltSize: 0.014 },
 } as const;
@@ -1330,6 +1420,81 @@ export const FRAME_DIMENSIONS = {
   /** Cross tube through the swingarm pivot. */
   pivotHalfLength: 0.2,
   pivotRadius: 0.026,
+  /**
+   * Front engine mount (bike space): a box cross member welded between the down tubes,
+   * two plates from it clamping the cast ear on the crankcase front (outline [x, y], z of
+   * each plate), and the through-bolt with a hex head and nut outside the plates.
+   */
+  engineMount: {
+    crossMember: { x: 0.297, y: 0.232, length: 0.03, height: 0.048, corner: 0.006, bevel: 0.002 },
+    plate: {
+      outline: [
+        [0.222, 0.192],
+        [0.314, 0.204],
+        [0.314, 0.258],
+        [0.222, 0.236],
+      ] satisfies readonly Pair[],
+      corner: 0.011,
+      z: 0.0255,
+      thickness: 0.006,
+      bevel: 0.0015,
+    },
+    bolt: { at: [0.244, 0.212] satisfies Pair, radius: 0.0065, halfLength: 0.038, head: 0.022 },
+  },
+  /** Cross tube welded between the lower rails under the gearbox: x, radius. */
+  lowerCross: { x: -0.22, radius: 0.014 },
+  /**
+   * Bent skid plate under the front of the engine, bolted to the lower rails: side
+   * profile [x, y] of the bend line (front up, flat under the crankcase), half width,
+   * thickness, edge chamfer and the bolt stations along it.
+   */
+  skidPlate: {
+    profile: [
+      [0.262, 0.172],
+      [0.205, 0.106],
+      [0.02, 0.094],
+    ] satisfies readonly Pair[],
+    bend: 0.03,
+    halfWidth: 0.072,
+    thickness: 0.004,
+    bevel: 0.0012,
+    bolts: [0.25, 0.8] satisfies readonly number[],
+    boltSize: 0.012,
+  },
+  /**
+   * Gussets in the lower front corners of the cradle, where the down tubes bend into the
+   * lower rails, on the outer face of each tube ([x, y] outline, z of the plate).
+   */
+  cradleGusset: {
+    outline: [
+      [0.198, 0.128],
+      [0.285, 0.168],
+      [0.312, 0.268],
+    ] satisfies readonly Pair[],
+    corners: [0.004, 0.012, 0.004],
+    z: 0.08,
+    thickness: 0.005,
+    bevel: 0.0015,
+  },
+  /**
+   * Gusset plates either side of the steering head, tying the head tube to the backbone
+   * and the down tubes ([x, y] outline counter-clockwise, z of each plate).
+   */
+  headGusset: {
+    outline: [
+      [0.436, 0.69],
+      [0.468, 0.775],
+      [0.41, 0.905],
+      [0.37, 0.888],
+      [0.4, 0.76],
+    ] satisfies readonly Pair[],
+    corners: [0.01, 0.004, 0.006, 0.01, 0.03],
+    z: 0.028,
+    thickness: 0.005,
+    bevel: 0.0015,
+  },
+  /** Weld bead round a tube where it meets another: height and width of the bead. */
+  weld: { height: 0.0028, width: 0.0075 },
   swingarm: {
     halfSpacing: 0.16,
     pivotRadius: 0.045,
@@ -1436,6 +1601,34 @@ export const FRAME_DIMENSIONS = {
     leverRadius: 0.008,
     padRadius: 0.018,
     padLength: 0.06,
+    /**
+     * Mount boss on the down tube where each peg mount and lever pivot is bolted on (the
+     * mount point is its centre), and the pivot bolt heads of the pedal and the shifter.
+     */
+    mountBoss: { radius: 0.021, halfLength: 0.016, boltSize: 0.017 },
+    /**
+     * Rear brake linkage on the right: a lever arm down from the pedal pivot, then the rod
+     * with a clevis at each end into the master cylinder pushrod (bike space).
+     */
+    linkage: {
+      arm: [
+        [0.34, 0.27, 0.19],
+        [0.326, 0.222, 0.184],
+      ] satisfies readonly Triple[],
+      rod: [
+        [0.326, 0.222, 0.178],
+        [0.282, 0.226, 0.15],
+        [0.236, 0.236, 0.128],
+      ] satisfies readonly Triple[],
+      armRadius: 0.0065,
+      rodRadius: 0.0042,
+      clevis: [
+        [0, -0.009],
+        [0.0075, -0.009],
+        [0.0075, 0.009],
+        [0, 0.009],
+      ] satisfies readonly Pair[],
+    },
     /** Rear brake master cylinder behind the pedal pivot and its reservoir. */
     masterCylinder: {
       at: [0.25, 0.195, 0.125] satisfies Triple,
