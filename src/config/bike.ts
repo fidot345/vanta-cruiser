@@ -745,6 +745,11 @@ export const ENGINE_DIMENSIONS = {
   vAngleDeg: 45,
   /** Edge rounding of the cast cases (crisp chamfer, two segments). */
   slabBevel: 0.007,
+  /**
+   * Profile corners of the lower-engine castings (cam, pump and gearbox covers, primary
+   * cover, pads and caps) that turn by more than this stay sharp edges, degrees.
+   */
+  creaseDeg: 28,
   /** Parting seam of the split crankcase on the centre plane: bead size. */
   caseSeam: { radius: 0.0016, out: 0.0011 },
   /** Gaskets: thickness and how far they stand out of the joint. */
@@ -768,17 +773,69 @@ export const ENGINE_DIMENSIONS = {
     ] satisfies readonly Circle[],
     halfDepth: 0.09,
   },
-  /** Transmission side cover on the right. */
+  /**
+   * Gearbox side cover on the right, a cast shell on its gasket: `profile` is [inset from
+   * the outline, height out of the gasket], creased at every step — the flange with a
+   * chamfered lip, the ledge the screws sit on, the drafted wall, a chamfered shoulder and
+   * the crowned face.
+   */
   transmissionCover: {
     circles: [
       [-0.25, 0.02, 0.055],
       [-0.33, 0.03, 0.045],
       [-0.27, -0.06, 0.04],
     ] satisfies readonly Circle[],
-    centerZ: 0.1,
-    halfDepth: 0.012,
-    /** Screws with washers round the edge, pulled in from it. */
-    bolts: { count: 8, inset: 0.011, size: 0.0115 },
+    profile: [
+      [0, 0],
+      [0, 0.0034],
+      [0.0016, 0.005],
+      [0.0128, 0.005],
+      [0.014, 0.0072],
+      [0.0152, 0.0156],
+      [0.0178, 0.0186],
+      [0.023, 0.02],
+      [0.036, 0.0209],
+      [0.07, 0.0213],
+    ] satisfies readonly Pair[],
+    outlinePoints: 96,
+    /** Screws with washers on the ledge, on cast bosses. */
+    bolts: { count: 10, inset: 0.0072, size: 0.0105 },
+    /**
+     * Bearing cap on the face over the main shaft: lathe profile [radius, height out of the
+     * cover face], creased, with five screws round it.
+     */
+    cap: {
+      center: [-0.252, 0.022] satisfies Pair,
+      profile: [
+        [0, 0.0105],
+        [0.009, 0.0105],
+        [0.0105, 0.009],
+        [0.0118, 0.009],
+        [0.0125, 0.0098],
+        [0.0148, 0.0092],
+        [0.016, 0.0078],
+        [0.0166, 0.0034],
+        [0.0172, 0.0026],
+        [0.0238, 0.0026],
+        [0.025, 0],
+      ] satisfies readonly Pair[],
+      screws: { count: 5, radius: 0.0205, size: 0.007, lift: 0.0026 },
+      /** Sinks into the crowned cover face. */
+      sink: 0.0006,
+      segments: 40,
+    },
+    /**
+     * Cast fins across the face: parallel lines at `angleDeg`, `pitch` apart, clipped to the
+     * face `margin` in from the cover outline and kept `clear` of the bearing cap.
+     */
+    fins: {
+      angleDeg: -24,
+      pitch: 0.0145,
+      margin: 0.03,
+      clear: 0.029,
+      minLength: 0.014,
+      rib: { height: 0.0045, width: 0.0078, top: 0.0026, bevel: 0.0008, runout: 0.008 },
+    },
   },
   oilPan: {
     circles: [
@@ -788,21 +845,91 @@ export const ENGINE_DIMENSIONS = {
     halfDepth: 0.11,
   },
   /**
-   * Cast detail on the right case face, so the lower engine reads as in the photo: a raised
-   * rim along the edge of the face, stiffening ribs fanned over the lower lobes ([x, y]
-   * from → to), and case bolts with washers round the edge (those under the cam cover are
-   * left out).
+   * Cast detail on both case faces, so the lower engine reads as in the photo. Each face is
+   * a cast shell on the case core (`shell`: [inset from the outline, height out of the core
+   * face `sink` in from the case half depth]): a raised rim with chamfers on both edges,
+   * then the face itself, crowned so it never mirrors the studio as one flat plane.
+   * Stiffening ribs fan from the cam cover pad over the lower lobes on the right and over
+   * the front lobe left of the primary cover ([x, y] from → to), each with a flat top that
+   * runs out into the face and chamfered edges; case bolts with washers sit round the edge
+   * on cast bosses (those under the covers and on the ribs are left out). Parts standing on
+   * the crowned face reach down into it by `skirt`.
    */
   caseFace: {
-    rim: { width: 0.008, height: 0.0032, bevel: 0.0012 },
+    shell: {
+      sink: 0.006,
+      profile: [
+        [0, 0],
+        [0, 0.0035],
+        [0.0024, 0.006],
+        [0.0076, 0.006],
+        [0.0094, 0.0043],
+        [0.013, 0.0045],
+        [0.025, 0.0072],
+        [0.045, 0.0098],
+        [0.075, 0.0116],
+        [0.11, 0.0124],
+        [0.16, 0.0127],
+      ] satisfies readonly Pair[],
+      outlinePoints: 160,
+    },
+    skirt: 0.006,
     ribs: [
-      { from: [-0.035, -0.085], to: [-0.125, -0.16] },
-      { from: [-0.04, -0.045], to: [-0.158, -0.118] },
-      { from: [-0.045, -0.005], to: [-0.162, -0.07] },
-      { from: [0.072, -0.112], to: [0.035, -0.148] },
+      { from: [-0.044, 0.004], to: [-0.07, 0.047] },
+      { from: [-0.05, -0.038], to: [-0.166, -0.058] },
+      { from: [-0.04, -0.075], to: [-0.158, -0.113] },
+      { from: [-0.02, -0.1], to: [-0.088, -0.116] },
+      { from: [0.012, -0.112], to: [-0.04, -0.157] },
+      { from: [0.062, -0.116], to: [0.034, -0.152] },
     ] satisfies readonly { from: Pair; to: Pair }[],
-    rib: { width: 0.0075, height: 0.0065, bevel: 0.0022 },
-    bolts: { count: 18, inset: 0.017, size: 0.0125, clearCam: 0.012 },
+    leftRibs: [
+      { from: [0.086, -0.083], to: [0.126, -0.1] },
+      { from: [0.07, -0.107], to: [0.108, -0.14] },
+      { from: [0.048, -0.127], to: [0.064, -0.154] },
+    ] satisfies readonly { from: Pair; to: Pair }[],
+    rib: { height: 0.0095, width: 0.016, top: 0.0052, bevel: 0.0014, runout: 0.016, tip: 0.5 },
+    bolts: {
+      count: 24,
+      inset: 0.0165,
+      size: 0.0118,
+      clearCam: 0.024,
+      clearRib: 0.012,
+      clearSensor: 0.03,
+    },
+    /** Boss under each case bolt: diameter and height out of the face. */
+    boss: { diameter: 0.0185, height: 0.0042 },
+    /** Left face: bolts stay this far outside the primary cover. */
+    clearPrimary: 0.012,
+  },
+  /**
+   * Oil pump cover on the right case behind the cam cover: a rounded block (hull of four
+   * corner circles) as a creased cast shell [inset, height out of the face], four screws
+   * on its top and a hex plug in the middle.
+   */
+  pumpCover: {
+    center: [-0.118, 0.014] satisfies Pair,
+    halfSize: [0.032, 0.023] satisfies Pair,
+    corner: 0.014,
+    profile: [
+      [0, 0],
+      [0, 0.0036],
+      [0.0016, 0.0052],
+      [0.0042, 0.0052],
+      [0.0054, 0.0108],
+      [0.0078, 0.0128],
+      [0.04, 0.0134],
+    ] satisfies readonly Pair[],
+    screws: [
+      [-0.021, 0.0115],
+      [0.021, 0.0115],
+      [-0.021, -0.0115],
+      [0.021, -0.0115],
+    ] satisfies readonly Pair[],
+    /** Screws sit this far in from the outline, on the top face. */
+    screwInset: 0.0105,
+    screwSize: 0.0092,
+    plugSize: 0.0155,
+    outlinePoints: 64,
   },
   /**
    * Sump under the gearbox: cooling ribs on both side faces of the oil pan (x positions,
@@ -813,6 +940,10 @@ export const ENGINE_DIMENSIONS = {
     ribs: { from: -0.125, to: -0.315, count: 9, thickness: 0.0042, height: 0.04, out: 0.0065 },
     flangeBolts: { count: 6, y: -0.127, size: 0.0105 },
     drain: { at: [-0.22, -0.18] satisfies Pair, size: 0.019 },
+    /** Cast boss round the drain plug under the pan: diameter, height. */
+    drainBoss: { diameter: 0.03, height: 0.0045 },
+    /** Gasket line where the pan meets the cases: y, thickness, how far it stands out. */
+    gasket: { y: -0.1205, thickness: 0.0018, proud: 0.0014 },
   },
   /**
    * Front engine mount: a cast ear on the front of the crankcase between the down tubes
@@ -865,9 +996,10 @@ export const ENGINE_DIMENSIONS = {
   },
   /**
    * Left side: primary drive cover from the engine sprocket to the clutch. A cast shell:
-   * `profile` is [inset from the outline, depth out from the case face at `caseZ`] — a
-   * flange standing proud on its gasket, a step in, the wall, a rounded shoulder and the
-   * domed face.
+   * `profile` is [inset from the outline, depth out from the case face at `caseZ`],
+   * creased at every step (ENGINE_DIMENSIONS.creaseDeg) — a flange standing proud on its
+   * gasket, a step in, the drafted wall, a crisp chamfer rolling over into the ledge that
+   * carries the ring of screws, then a stepped, chamfered plateau with a low crown.
    */
   primary: {
     circles: [
@@ -882,15 +1014,29 @@ export const ENGINE_DIMENSIONS = {
       [-0.0022, 0.009],
       [0.001, 0.0115],
       [0.0035, 0.013],
-      [0.0045, 0.05],
-      [0.008, 0.06],
-      [0.015, 0.0668],
-      [0.026, 0.0698],
-      [0.05, 0.0705],
+      [0.0048, 0.054],
+      [0.0095, 0.0598],
+      [0.0145, 0.0628],
+      [0.02, 0.0642],
+      [0.036, 0.0646],
+      [0.0378, 0.0652],
+      [0.0388, 0.0688],
+      [0.0415, 0.0712],
+      [0.06, 0.0722],
+      [0.09, 0.0728],
     ] satisfies readonly Pair[],
-    outlinePoints: 128,
-    /** Cover screws with washers round the face, pulled in from the edge. */
-    bolts: { count: 14, inset: 0.031, size: 0.0115, depth: 0.0702 },
+    outlinePoints: 160,
+    /** Cover screws with washers on the ledge, each on a cast boss. */
+    bolts: { count: 16, inset: 0.0275, size: 0.0112 },
+    boss: { diameter: 0.0165, height: 0.0024, sink: 0.001 },
+    /** Hex drain plug on a boss under the cover, pointing down ([x, y] on the wall). */
+    drain: {
+      at: [-0.135, -0.096] satisfies Pair,
+      depth: 0.03,
+      size: 0.017,
+      boss: 0.024,
+      bossHeight: 0.006,
+    },
     /** Oval inspection cover on the face over the chain, with four screws. */
     inspection: {
       center: [-0.115, 0.03] satisfies Pair,
@@ -900,10 +1046,12 @@ export const ENGINE_DIMENSIONS = {
       profile: [
         [0.003, -0.002],
         [0, 0.001],
-        [0, 0.004],
-        [0.004, 0.0065],
-        [0.012, 0.0075],
-        [0.03, 0.0078],
+        [0, 0.0042],
+        [0.0022, 0.0062],
+        [0.0062, 0.0068],
+        [0.0074, 0.0084],
+        [0.0098, 0.0094],
+        [0.022, 0.0098],
       ] satisfies readonly Pair[],
       screws: [
         [0.03, 0.013],
@@ -914,40 +1062,69 @@ export const ENGINE_DIMENSIONS = {
       screwSize: 0.0085,
     },
   },
-  /** Round covers: [x, y] centre, lathe profile [radius, z outwards from the case]. */
+  /**
+   * Round clutch (derby) cover on the primary cover plateau: [x, y] centre and the lathe
+   * profile [radius, height out of the plateau], creased — a centre plate with a chamfer,
+   * a groove, a stepped dome, the chamfered ledge with the screws and the flange. It sinks
+   * `sink` into the plateau.
+   */
   derby: {
     center: [-0.27, 0.04],
-    z: -0.175,
+    sink: 0.0005,
     profile: [
-      [0, 0.012],
-      [0.03, 0.012],
-      [0.036, 0.01],
-      [0.04, 0.007],
-      [0.058, 0.007],
-      [0.06, 0.004],
-      [0.072, 0.004],
-      [0.075, 0],
+      [0, 0.0142],
+      [0.0245, 0.0142],
+      [0.0262, 0.0128],
+      [0.0272, 0.0112],
+      [0.0302, 0.0112],
+      [0.0314, 0.0124],
+      [0.0478, 0.0112],
+      [0.0512, 0.0094],
+      [0.0532, 0.0068],
+      [0.0738, 0.006],
+      [0.0752, 0.0042],
+      [0.0752, 0],
     ] satisfies readonly Pair[],
-    bolts: { count: 5, radius: 0.066, size: 0.011, lift: 0.006 },
+    segments: 64,
+    bolts: { count: 6, radius: 0.0645, size: 0.0105 },
   },
+  /**
+   * Round cam cover from the photo, creased at every step: from the centre out, a domed
+   * boss in a groove, the inner dome, the land of the accent ring, the outer dome, a
+   * chamfered shoulder, the wall, the ledge the screws sit on and the chamfered flange
+   * ([radius, height out of the case face]). It sits in a raised cast pad on the case.
+   */
   camCover: {
     center: [0.045, -0.02],
     z: 0.1,
     profile: [
-      [0, 0.03],
-      [0.02, 0.03],
-      [0.024, 0.027],
-      [0.032, 0.027],
-      [0.034, 0.024],
-      [0.05, 0.022],
-      [0.052, 0.019],
-      [0.066, 0.016],
-      [0.075, 0.008],
-      [0.078, 0],
+      [0, 0.0352],
+      [0.012, 0.0347],
+      [0.0162, 0.0334],
+      [0.0175, 0.0312],
+      [0.0212, 0.0312],
+      [0.0224, 0.0328],
+      [0.0298, 0.0318],
+      [0.0314, 0.0296],
+      [0.0332, 0.0288],
+      [0.0388, 0.0288],
+      [0.0398, 0.0272],
+      [0.05, 0.0246],
+      [0.0578, 0.0212],
+      [0.0628, 0.0172],
+      [0.0648, 0.0126],
+      [0.0654, 0.0086],
+      [0.0672, 0.0072],
+      [0.0772, 0.0072],
+      [0.0788, 0.0055],
+      [0.0788, 0],
     ] satisfies readonly Pair[],
     /** Copper accent ring on the cover face: radii and height. */
-    accent: { inner: 0.034, outer: 0.0375, z: 0.026 },
-    bolts: { count: 8, radius: 0.066, size: 0.0125, lift: 0.0115 },
+    accent: { inner: 0.0338, outer: 0.0382, z: 0.0302 },
+    bolts: { count: 8, radius: 0.0722, size: 0.0112, lift: 0.0072 },
+    /** Raised cast pad on the case round the cover: radii, height and edge chamfer. */
+    pad: { inner: 0.0792, outer: 0.0875, height: 0.0038, chamfer: 0.0016 },
+    segments: 64,
   },
   /** Cylinder barrel core along its axis, [radius, distance from the crank]. */
   barrelProfile: [
@@ -1295,6 +1472,8 @@ export const EXHAUST_DIMENSIONS = {
     at: 0.012,
     /** The lug faces out and a little down. */
     facing: [0, -0.4, 1] satisfies Triple,
+    /** Bolt head and nut across the lug. */
+    lugBoltSize: 0.0105,
   },
   /** Mufflers: start (inlet) and end in bike space. */
   lowerMuffler: { from: [-0.19, 0.224, 0.236], to: [-0.87, 0.268, 0.236] },
@@ -1339,14 +1518,25 @@ export const EXHAUST_DIMENSIONS = {
   ] satisfies readonly Pair[],
   /**
    * Lower header hanger: a band clamp round the bare front header between its shield and
-   * the muffler inlet, and a strap level with the pipe from the clamp lug in to the gearbox
-   * case, bolted at both ends (x along the pipe, the strap runs in to `toZ`).
+   * the muffler inlet, with a bolt and nut through its lug; a stamped bracket level with the
+   * pipe from the clamp lug in to the oil pan — a strap with a lightening slot, then a tab
+   * bent down onto the pan ribs on a rubber isolator, bolted through (x along the pipe).
    */
   hanger: {
     x: -0.163,
     clamp: { width: 0.014, band: 0.0018, lug: [0.012, 0.01, 0.014] satisfies Triple },
-    strap: { toZ: 0.09, width: 0.022, thickness: 0.005, bevel: 0.0012 },
+    strap: {
+      width: 0.022,
+      thickness: 0.005,
+      bevel: 0.0012,
+      slot: { width: 0.007, length: 0.03 },
+      /** The strap bolt to the clamp lug, this far in from the strap end. */
+      lugBolt: 0.008,
+    },
+    tab: { drop: 0.036, corner: 0.009, boltDrop: 0.022 },
+    isolator: { radius: 0.0095, thickness: 0.004 },
     boltSize: 0.015,
+    lugBoltSize: 0.0105,
   },
   /** Bracket tying both mufflers to the frame near the rear axle. */
   bracket: { at: -0.66, width: 0.03, thickness: 0.006, boltSize: 0.014 },
@@ -1627,6 +1817,60 @@ export const FRAME_DIMENSIONS = {
     padRadius: 0.018,
     padLength: 0.06,
     /**
+     * Forged levers (brake pedal, shifter) and linkage arms: a bar section with chamfered
+     * corners — half thickness along the pivot axis, half depth in the lever plane — that
+     * tapers to `tip` at the far end.
+     */
+    lever: { half: 0.0045, halfDepth: 0.0088, chamfer: 0.0019, tip: 0.72 },
+    arm: { half: 0.004, halfDepth: 0.0078, chamfer: 0.0016, tip: 0.8 },
+    /** Hub of each lever round its pivot (along z): radius, half length, chamfer. */
+    hub: { radius: 0.0135, halfLength: 0.0085, chamfer: 0.0018 },
+    /**
+     * Pivot bracket on each side: a plate round the lever pivot and the peg mount tube
+     * (circles [x, y, r] on the right, mirrored on the left), z of its mid plane, thickness
+     * and edge chamfer; the pivot pin through it into the hub.
+     */
+    bracket: {
+      circles: [
+        [0.34, 0.27, 0.017],
+        [0.392, 0.27, 0.0195],
+      ] satisfies readonly Circle[],
+      z: 0.176,
+      thickness: 0.009,
+      bevel: 0.0018,
+      pinRadius: 0.0068,
+    },
+    /** Jam nuts on each rod next to its clevises (length fractions) and their size. */
+    rodNuts: { at: [0.17, 0.83] satisfies readonly number[], size: 0.0112 },
+    /** Return spring on the brake pedal, arm to bracket: ends, coil radius, wire, turns. */
+    spring: {
+      from: [0.331, 0.236, 0.186] satisfies Triple,
+      to: [0.386, 0.252, 0.178] satisfies Triple,
+      radius: 0.0042,
+      wire: 0.0009,
+      turns: 11,
+    },
+    /**
+     * Shift linkage on the left: an arm down from the shifter pivot, the rod with clevises
+     * back under the primary cover to the shift lever on the splined shaft out of the case.
+     */
+    shiftLinkage: {
+      arm: [
+        [0.34, 0.27, -0.19],
+        [0.326, 0.222, -0.184],
+      ] satisfies readonly Triple[],
+      rod: [
+        [0.326, 0.222, -0.178],
+        [0.215, 0.196, -0.152],
+        [0.112, 0.176, -0.13],
+      ] satisfies readonly Triple[],
+      lever: [
+        [0.112, 0.176, -0.124],
+        [0.09, 0.19, -0.122],
+      ] satisfies readonly Triple[],
+      shaft: { at: [0.09, 0.19, -0.098] satisfies Triple, radius: 0.0085, length: 0.031 },
+    },
+    /**
      * Mount boss on the down tube where each peg mount and lever pivot is bolted on (the
      * mount point is its centre), and the pivot bolt heads of the pedal and the shifter.
      */
@@ -1666,6 +1910,46 @@ export const FRAME_DIMENSIONS = {
         [0.01, 0.058],
         [0, 0.058],
       ] satisfies readonly Pair[],
+      /** Ribbed rubber boot where the rod meets the cylinder: lathe [radius, along the rod]. */
+      boot: [
+        [0.0062, 0],
+        [0.0069, 0.0028],
+        [0.0054, 0.0048],
+        [0.0069, 0.0072],
+        [0.0054, 0.0092],
+        [0.0066, 0.0118],
+        [0.0036, 0.016],
+        [0, 0.016],
+      ] satisfies readonly Pair[],
+      /** Feed hose from the reservoir down to the cylinder: centre line and radius. */
+      hose: [
+        [0.21, 0.27, 0.118],
+        [0.214, 0.259, 0.121],
+        [0.222, 0.252, 0.124],
+        [0.226, 0.249, 0.125],
+      ] satisfies readonly Triple[],
+      hoseRadius: 0.0042,
+      /**
+       * Mount plate from the cylinder to the down tube (outline [x, y], z of its mid plane,
+       * thickness, chamfer) and the two spacers from it into the cylinder body.
+       */
+      mount: {
+        outline: [
+          [0.234, 0.186],
+          [0.302, 0.204],
+          [0.298, 0.252],
+          [0.222, 0.242],
+        ] satisfies readonly Pair[],
+        corner: 0.008,
+        z: 0.087,
+        thickness: 0.006,
+        bevel: 0.0015,
+        spacers: [
+          [0.246, 0.203],
+          [0.233, 0.232],
+        ] satisfies readonly Pair[],
+        spacerRadius: 0.0055,
+      },
       reservoir: {
         at: [0.21, 0.27, 0.118] satisfies Triple,
         profile: [
@@ -2046,7 +2330,21 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.06,
   },
   /**
-   * Black powder coat over cast metal: cylinders, fins, heads, crankcase. A dielectric coat
+   * Gloss black coat on the cast cases and covers of the lower engine (crankcase, gearbox,
+   * oil pan and their covers), as in the photo: a near-black base with a smooth specular
+   * under a hard clear coat, so the strips draw crisp highlights on every step, rib and
+   * chamfer. It mirrors the studio more softly than the paint (BIKE_REFLECTIONS), so the
+   * broad flat faces stay black rather than grey.
+   */
+  cast: {
+    roughness: 0.14,
+    metalness: 0,
+    specularIntensity: 0.35,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+  },
+  /**
+   * Black powder coat over cast metal: cylinders, fins, heads. A dielectric coat
    * (a black metallic would mirror even less), with the sand-cast grain from a procedural
    * map (CAST_GRAIN) and a thin gloss top coat that keeps the fin edges sharp.
    */
@@ -2124,6 +2422,7 @@ export const BIKE_REFLECTIONS = {
   paint: 1,
   lacquer: 0.5,
   gloss: 1,
+  cast: 0.5,
   satin: 0.9,
   matte: 0.3,
   ceramic: 0.8,

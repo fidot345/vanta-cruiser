@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, Vector3, type Matrix4 } from 'three';
+import { CylinderGeometry, Group, Path, Vector3, type Matrix4 } from 'three';
 import {
   ENGINE_DIMENSIONS,
   EXHAUST_DIMENSIONS,
@@ -243,7 +243,10 @@ export function createExhaustHeaders(materials: BikeMaterials): Group {
     parts,
   );
 
-  /* Lower header hanger: band clamp on the bare front header, strap in to the sump side. */
+  /* Lower header hanger: band clamp on the bare front header with a bolt and nut through
+     its lug; a stamped bracket from the lug in to the oil pan — a level strap with a
+     lightening slot and a tab bent down onto the pan ribs — on a rubber isolator, bolted
+     through. */
   const h = d.hanger;
   const front = headerPath(
     LAYOUT.frontExhaustPort,
@@ -267,38 +270,80 @@ export function createExhaustHeaders(materials: BikeMaterials): Group {
     [framePlacement(near, along, inward)],
     group,
   );
+  const lugCentre = near.clone().addScaledVector(inward, d.headerRadius + h.clamp.lug[0] / 2);
+  const lugAxis = inward.clone().cross(along).normalize();
+  const nuts: Matrix4[] = [1, -1].map((end) =>
+    placement(
+      lugCentre.clone().addScaledVector(lugAxis, (end * h.clamp.lug[2]) / 2),
+      lugAxis.clone().multiplyScalar(end),
+      h.lugBoltSize,
+    ),
+  );
+  const panFace = ENGINE_DIMENSIONS.oilPan.halfDepth + ENGINE_DIMENSIONS.sump.ribs.out;
+  const tabZ = panFace + h.isolator.thickness + h.strap.thickness / 2;
   const strapFrom = near.z - d.headerRadius - h.clamp.band - h.clamp.lug[0];
-  const strapLength = strapFrom - h.strap.toZ;
+  const strapLength = strapFrom - (tabZ - h.strap.thickness / 2);
+  const strapShape = roundedRect(h.strap.width, strapLength, h.strap.width * 0.3);
+  strapShape.holes.push(
+    new Path(
+      roundedRect(h.strap.slot.width, h.strap.slot.length, h.strap.slot.width / 2)
+        .getPoints()
+        .reverse(),
+    ),
+  );
   const strap = mesh(
     'exhaust-hanger-strap',
-    sideSlab(
-      roundedRect(h.strap.width, strapLength, h.strap.width * 0.3),
-      h.strap.thickness / 2,
-      h.strap.bevel,
-    ),
+    sideSlab(strapShape, h.strap.thickness / 2, h.strap.bevel),
     materials.gloss,
     group,
   );
   strap.rotation.x = -Math.PI / 2;
-  strap.position.set(near.x, near.y, h.strap.toZ + strapLength / 2);
+  strap.position.set(near.x, near.y, strapFrom - strapLength / 2);
+  const tabTop = near.y + h.strap.thickness / 2;
+  const tab = mesh(
+    'exhaust-hanger-tab',
+    sideSlab(
+      roundedRect(h.strap.width, h.tab.drop, h.tab.corner, 0, -h.tab.drop / 2),
+      h.strap.thickness / 2,
+      h.strap.bevel,
+      tabZ,
+    ),
+    materials.gloss,
+    group,
+  );
+  tab.position.set(near.x, tabTop, 0);
+  const tabBolt = new Vector3(near.x, tabTop - h.tab.boltDrop, 0);
+  const isolator = mesh(
+    'exhaust-hanger-isolator',
+    revolve(
+      [
+        [0, 0],
+        [h.isolator.radius, 0],
+        [h.isolator.radius, h.isolator.thickness],
+        [0, h.isolator.thickness],
+      ],
+      'z',
+      { segments: 20 },
+    ),
+    materials.grip,
+    group,
+  );
+  isolator.position.copy(tabBolt).setZ(panFace);
   instanced(
     'exhaust-hanger-bolts',
     buttonBoltGeometry(),
     materials.darkChrome,
     [
+      placement(tabBolt.clone().setZ(tabZ + h.strap.thickness / 2), OUT, h.boltSize),
       placement(
-        new Vector3(near.x, near.y + h.strap.thickness / 2, h.strap.toZ + 0.012),
+        new Vector3(near.x, near.y + h.strap.thickness / 2, strapFrom - h.strap.lugBolt),
         UP,
-        h.boltSize,
-      ),
-      placement(
-        new Vector3(near.x, near.y + h.strap.thickness / 2, strapFrom - 0.01),
-        UP,
-        h.boltSize,
+        h.boltSize * 0.8,
       ),
     ],
     group,
   );
+  instanced('exhaust-hanger-nuts', hexBoltGeometry(), materials.darkChrome, nuts, group);
 
   const { clamp } = d.shield;
   instanced('exhaust-flanges', flangeGeometry(), materials.darkChrome, parts.flanges, group);

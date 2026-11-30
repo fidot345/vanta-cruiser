@@ -7,6 +7,7 @@ import {
   buttonBoltGeometry,
   filletProfile,
   framePlacement,
+  hexBoltGeometry,
   instanced,
   mesh,
   placement,
@@ -93,13 +94,28 @@ export function createMufflers(materials: BikeMaterials): Group {
     ['exhaust-muffler-upper', d.upperMuffler],
   ] as const;
   const joints: Matrix4[] = [];
+  const lugNuts: Matrix4[] = [];
   for (const [name, spec] of pairs) {
     muffler(name, spec.from, spec.to, materials, group);
     const axis = vec(spec.to).sub(vec(spec.from)).normalize();
-    joints.push(
-      framePlacement(vec(spec.from).addScaledVector(axis, d.joint.at), axis, vec(d.joint.facing)),
-    );
+    const centre = vec(spec.from).addScaledVector(axis, d.joint.at);
+    joints.push(framePlacement(centre, axis, vec(d.joint.facing)));
+    /* A bolt head and its nut either side of the clamp lug, across the lug. */
+    const out = vec(d.joint.facing);
+    out.addScaledVector(axis, -out.dot(axis)).normalize();
+    const across = out.clone().cross(axis);
+    const lug = centre.clone().addScaledVector(out, d.joint.radius + d.joint.lug[0] / 2);
+    for (const end of [1, -1]) {
+      lugNuts.push(
+        placement(
+          lug.clone().addScaledVector(across, (end * d.joint.lug[2]) / 2),
+          across.clone().multiplyScalar(end),
+          d.joint.lugBoltSize,
+        ),
+      );
+    }
   }
+  instanced('exhaust-joint-nuts', hexBoltGeometry(), materials.darkChrome, lugNuts, group);
   instanced(
     'exhaust-joint-clamps',
     bandClampGeometry(d.joint.radius, d.joint.width, d.joint.band, d.joint.lug),
