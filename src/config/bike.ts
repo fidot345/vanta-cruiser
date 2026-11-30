@@ -445,9 +445,9 @@ export const CABLE_DIMENSIONS = {
   /** Switch loom: under the lower clamp, then back under the tank. */
   loomStart: [-0.02, -0.29, 0.0] satisfies Triple,
   loom: [
-    [0.42, 0.71, 0.03],
-    [0.25, 0.78, 0.04],
-    [0.05, 0.755, 0.05],
+    [0.42, 0.7, 0.03],
+    [0.25, 0.758, 0.04],
+    [0.05, 0.736, 0.05],
   ] satisfies readonly Triple[],
   /** Rear brake hose: master cylinder, frame rail, inside the right swingarm arm. */
   rearBrake: [
@@ -521,26 +521,27 @@ export const HEADLIGHT_DIMENSIONS = {
 
 export const TANK_DIMENSIONS = {
   /**
-   * Teardrop tank from the photo, 0.63 m long, nose at the origin: tall blunt nose, the top
-   * line falling to the seat, deep convex flanks over a crisp lower edge and a tapered
-   * tail.
+   * Teardrop tank from the photo, 0.63 m long and 0.31 m deep, nose at the origin: tall
+   * blunt nose, a full convex crown whose top line falls to the seat, deep flanks that
+   * bulge out to a low waist and tuck under to a crisp lower edge sitting on the frame,
+   * and a tapered tail.
    */
   stations: [
-    { x: 0, halfWidth: 0.07, top: 0.16, waist: 0.085, bottom: 0.025 },
-    { x: -0.03, halfWidth: 0.14, top: 0.205, waist: 0.09, bottom: -0.012 },
-    { x: -0.085, halfWidth: 0.172, top: 0.222, waist: 0.09, bottom: -0.03 },
-    { x: -0.17, halfWidth: 0.187, top: 0.225, waist: 0.085, bottom: -0.038 },
-    { x: -0.28, halfWidth: 0.184, top: 0.212, waist: 0.078, bottom: -0.04 },
-    { x: -0.39, halfWidth: 0.168, top: 0.188, waist: 0.07, bottom: -0.036 },
-    { x: -0.49, halfWidth: 0.138, top: 0.158, waist: 0.06, bottom: -0.026 },
-    { x: -0.57, halfWidth: 0.098, top: 0.126, waist: 0.05, bottom: -0.012 },
-    { x: -0.625, halfWidth: 0.05, top: 0.095, waist: 0.045, bottom: 0.008 },
+    { x: 0, halfWidth: 0.072, top: 0.132, waist: 0.076, bottom: 0.02 },
+    { x: -0.03, halfWidth: 0.146, top: 0.19, waist: 0.084, bottom: -0.02 },
+    { x: -0.085, halfWidth: 0.182, top: 0.247, waist: 0.08, bottom: -0.042 },
+    { x: -0.17, halfWidth: 0.198, top: 0.258, waist: 0.074, bottom: -0.052 },
+    { x: -0.28, halfWidth: 0.196, top: 0.246, waist: 0.066, bottom: -0.054 },
+    { x: -0.39, halfWidth: 0.18, top: 0.218, waist: 0.058, bottom: -0.05 },
+    { x: -0.49, halfWidth: 0.148, top: 0.182, waist: 0.05, bottom: -0.038 },
+    { x: -0.57, halfWidth: 0.104, top: 0.142, waist: 0.045, bottom: -0.02 },
+    { x: -0.625, halfWidth: 0.052, top: 0.102, waist: 0.042, bottom: 0.004 },
   ] satisfies readonly LoftStation[],
   /**
-   * Superellipse exponents: higher is boxier. A broad crown turning tightly into the
+   * Superellipse exponents: higher is boxier. A round, convex crown flowing into the
    * flanks, and a square lower half that gives the crisp lower edge.
    */
-  topExponent: 2.9,
+  topExponent: 2.25,
   bottomExponent: 6.5,
   /** Shell tessellation: rings along the length, points round each section. */
   rings: 84,
