@@ -29,6 +29,84 @@ const RUNS = [
 const SETTLE_MS = 1500;
 const MEASURE_MS = 5000;
 
+interface FrameProbe {
+  frames: number[];
+  marks: Record<string, number>;
+}
+
+/**
+ * The drive-in itself, high tier at DPR 1: every frame between the start of the drive-in
+ * (data-state=intro, the loader starts to fade) and the stop (data-state=ready), then the
+ * scene standing after the stop, measured like the tiers below.
+ */
+test('fps during the drive-in and after the stop, high at DPR 1', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const probe: FrameProbe = { frames: [], marks: {} };
+    Object.assign(window, { frameProbe: probe });
+    const tick = (now: number): void => {
+      probe.frames.push(now);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    /* The root element is replaced while the page is parsed: watch the whole document. */
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const target = record.target;
+        const state =
+          target === document.documentElement ? document.documentElement.dataset.state : undefined;
+        if (state !== undefined && !(state in probe.marks)) {
+          probe.marks[state] = performance.now();
+        }
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+  });
+  await page.goto('/?quality=high');
+  await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  });
+  await page.waitForTimeout(SETTLE_MS + MEASURE_MS + 200);
+  const result = await page.evaluate(
+    ({ settle, measure }) => {
+      const { frames, marks } = (window as unknown as { frameProbe: FrameProbe }).frameProbe;
+      const rate = (from: number, to: number): { fps: number; worstMs: number } => {
+        const inside = frames.filter((time) => time >= from && time <= to);
+        let worst = 0;
+        for (let index = 1; index < inside.length; index += 1) {
+          worst = Math.max(worst, (inside[index] ?? 0) - (inside[index - 1] ?? 0));
+        }
+        const first = inside[0] ?? from;
+        const last = inside.at(-1) ?? to;
+        return { fps: ((inside.length - 1) * 1000) / Math.max(last - first, 1), worstMs: worst };
+      };
+      const intro = marks.intro ?? 0;
+      const ready = marks.ready ?? 0;
+      return {
+        driveInMs: ready - intro,
+        driveIn: rate(intro, ready),
+        after: rate(ready + settle, ready + settle + measure),
+      };
+    },
+    { settle: SETTLE_MS, measure: MEASURE_MS },
+  );
+  const renderDpr = await page.locator('html').getAttribute('data-dpr');
+  const report =
+    `drive-in (${(result.driveInMs / 1000).toFixed(2)} s) high, device DPR 1, render DPR ${renderDpr ?? '?'}: ` +
+    `${result.driveIn.fps.toFixed(1)} FPS, longest frame ${result.driveIn.worstMs.toFixed(1)} ms
+` +
+    `after the stop: ${result.after.fps.toFixed(1)} FPS, longest frame ${result.after.worstMs.toFixed(1)} ms`;
+  await test.info().attach('fps drive-in', { body: report, contentType: 'text/plain' });
+  console.log(report);
+  expect(result.driveIn.fps).toBeGreaterThan(0);
+  expect(result.after.fps).toBeGreaterThan(0);
+  await context.close();
+});
+
 test('fps per quality tier at DPR 1 and 2', async ({ browser }) => {
   test.setTimeout(180_000);
   const results: string[] = [];

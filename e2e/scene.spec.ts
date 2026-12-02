@@ -25,6 +25,35 @@ test('loader shows IGNITION and a copper progress line', async ({ page }) => {
   await expect(loader).toHaveCount(0);
 });
 
+test('loader counts 0–100 % by the real boot progress', async ({ page }) => {
+  /* Records every value the counter shows, from before the loader exists. */
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { loaderCounts: seen });
+    new MutationObserver(() => {
+      const text = document.querySelector('.loader__count')?.textContent;
+      if (text !== undefined && seen.at(-1) !== text) {
+        seen.push(text);
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.goto('/?view=threeQuarter');
+  await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
+    timeout: READY_TIMEOUT,
+  });
+  const counts = await page.evaluate(() =>
+    (window as unknown as { loaderCounts: string[] }).loaderCounts.map((text) =>
+      Number(text.replace('%', '')),
+    ),
+  );
+  expect(counts[0]).toBe(0);
+  expect(counts.at(-1)).toBe(100);
+  expect(new Set(counts).size).toBeGreaterThan(5);
+  counts.forEach((value, index) => {
+    expect(value).toBeGreaterThanOrEqual(counts[index - 1] ?? 0);
+  });
+});
+
 /** The reference view is shot in the photo's own 1080×1350 frame for a direct comparison. */
 const PHOTO_FRAME = { width: 1080, height: 1350 };
 const DESKTOP_FRAME = { width: 1440, height: 900 };
