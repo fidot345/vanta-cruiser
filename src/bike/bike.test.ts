@@ -2,6 +2,8 @@ import { InstancedMesh, Matrix4, Vector2, Vector3, type BufferGeometry } from 't
 import { describe, expect, it } from 'vitest';
 import {
   BIKE_LAYOUT,
+  BIKE_MATERIAL_CONFIG,
+  BIKE_REFLECTIONS,
   ENGINE_DIMENSIONS,
   EXHAUST_DIMENSIONS,
   FRAME_DIMENSIONS,
@@ -12,7 +14,7 @@ import { ASSEMBLY } from './assembly.ts';
 import { createBike } from './bike.ts';
 import { LAYOUT, tyreSize } from './layout.ts';
 import { BIKE_MATERIAL_IDS } from './materials.ts';
-import { GROUP_IDS, OBJECT_IDS } from './object-ids.ts';
+import { GROUP_IDS, OBJECT_IDS, type ObjectId } from './object-ids.ts';
 import { rearFenderTop } from './shared/fender.ts';
 import { BAR_CORNERS } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
@@ -363,6 +365,73 @@ describe('bike model (stage 3e lower engine)', () => {
       ...meshes(bike.objects['primary-drive']),
     ];
     expect(lower.filter((m) => m.material === bike.materials.satin).map((m) => m.name)).toEqual([]);
+  });
+
+  it('paints the clamps, mufflers, forward pegs and lower fairing deep gloss black only', () => {
+    const marked: Partial<Record<ObjectId, readonly string[]>> = {
+      'triple-clamps': ['fork-clamp-upper', 'fork-clamp-lower'],
+      mufflers: [
+        'exhaust-muffler-lower-shell',
+        'exhaust-muffler-lower-seam',
+        'exhaust-muffler-lower-tip',
+        'exhaust-muffler-upper-shell',
+        'exhaust-muffler-upper-seam',
+        'exhaust-muffler-upper-tip',
+      ],
+      footpegs: [
+        'frame-footpeg',
+        'frame-footpeg-pads',
+        'frame-footpeg-mount',
+        'frame-footpeg-boss',
+      ],
+      'lower-fairing': [
+        'lower-fairing-vent-face',
+        'lower-fairing-side-face',
+        'lower-fairing-vent-plate',
+        'lower-fairing-nose',
+      ],
+    };
+    const { deepGloss } = bike.materials;
+    for (const id of OBJECT_IDS) {
+      const names = marked[id] ?? [];
+      const objectMeshes = meshes(bike.objects[id]);
+      for (const name of names) {
+        const parts = objectMeshes.filter((m) => m.name === name);
+        expect(parts.length).toBeGreaterThan(0);
+        expect(parts.every((m) => m.material === deepGloss)).toBe(true);
+      }
+      const others = objectMeshes.filter((m) => m.material === deepGloss);
+      expect(others.map((m) => m.name).filter((name) => !names.includes(name))).toEqual([]);
+    }
+    expect(deepGloss.roughness).toBeGreaterThanOrEqual(0.15);
+    expect(deepGloss.roughness).toBeLessThanOrEqual(0.25);
+    expect(deepGloss.clearcoat).toBe(1);
+    expect(deepGloss.clearcoatRoughness).toBeLessThan(0.05);
+    expect(deepGloss.specularIntensity).toBeLessThanOrEqual(bike.materials.paint.specularIntensity);
+    expect(deepGloss.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(0.05);
+  });
+
+  it('keeps the engine bay black and glossy: hard clear coats, weak studio reflections', () => {
+    const { satin, cast, ceramic, gloss } = bike.materials;
+    for (const material of [satin, cast, ceramic, gloss]) {
+      expect(material.clearcoat).toBe(1);
+      expect(material.clearcoatRoughness).toBeLessThanOrEqual(0.04);
+      expect(material.specularIntensity).toBeLessThanOrEqual(0.4);
+    }
+    expect(ceramic.roughness).toBeLessThanOrEqual(0.25);
+    for (const id of ['satin', 'cast', 'ceramic', 'gloss'] as const) {
+      expect(BIKE_REFLECTIONS[id]).toBeLessThan(BIKE_REFLECTIONS.paint);
+    }
+    /* The headers keep the ceramic coat; the air cleaner face is a smooth gloss casting. */
+    const headers = meshes(bike.objects['exhaust-headers']).filter((m) => m.material === ceramic);
+    expect(headers.length).toBeGreaterThan(0);
+    const plate = bike.objects['air-cleaner'].getObjectByName('engine-air-cleaner-plate');
+    expect(plate !== undefined && 'material' in plate ? plate.material : null).toBe(cast);
+    /* Copper accents and black chrome stay as they were. */
+    expect(bike.materials.copper.roughness).toBe(BIKE_MATERIAL_CONFIG.copper.roughness);
+    expect(bike.materials.darkChrome.roughness).toBe(BIKE_MATERIAL_CONFIG.darkChrome.roughness);
+    expect(BIKE_REFLECTIONS.copper).toBeGreaterThan(1);
+    expect(BIKE_REFLECTIONS.darkChrome).toBe(1);
   });
 
   it('breaks the case faces and covers up with crisp cast relief', () => {
