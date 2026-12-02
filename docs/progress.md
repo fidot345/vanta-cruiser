@@ -10,9 +10,9 @@
 
 - Нижний щиток: грани `lower-fairing-vent-face`, `-side-face`, `-vent-plate` слегка выпуклые (`LOWER_FAIRING_DIMENSIONS.crown`), габарит прежний. Нижняя траверса `fork-clamp-lower` скруглена снизу 50 × 40 мм, сверху 10 мм (`FORK_DIMENSIONS.clamp.lowerRound`), контур и толщина прежние.
 - Новые функции `roundedHullPlate`, `denseSlab`, `crown`, `crownNormal` в `src/bike/geometry.ts`; тесты в `src/bike/geometry.test.ts` и `src/bike/bike.test.ts`.
-- База проверки света `e2e/stage-3f.spec.ts` — кадры конца сессии 11 `docs/previews/stage-3g-shape-after-*.png` (почему — `decisions.md`).
+- База проверки света `e2e/stage-3f.spec.ts` — кадры конца сессии 11 `docs/previews/stage-3g-shape-after-*.png` (почему — `docs/decisions.md`).
 - Превью до и после: `docs/previews/stage-3g-shape-*.png` (`e2e/stage-3g-shape.spec.ts`), просмотрены: траверса и щиток крупно — `stage-3g-shape-marked.png`.
-- Статус и журнал — `docs/CONTEXT.md`; замеры — `history-notes.md`; решения — `decisions.md`.
+- Статус и журнал — `docs/CONTEXT.md`; замеры — `docs/history-notes.md`; решения — `docs/decisions.md`.
 - Временная рабочая копия git в папке Temp убрана (junction снят, `git worktree remove`), `node_modules` проекта цел.
 
 **Сделано, но не проверено:** нет.
