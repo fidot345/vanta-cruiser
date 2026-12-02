@@ -13,9 +13,9 @@ import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
 
 /**
- * Sculpted gloss triple clamps from the photo: upper and lower plates wrapped round both
- * fork legs and the steering stem, pinch bolts at the front of each leg bore and the stem
- * nut on top. Fork frame (see fork.ts).
+ * Sculpted deep gloss black triple clamps from the photo: upper and lower plates wrapped
+ * round both fork legs and the steering stem, pinch bolts at the front of each leg bore and
+ * the stem nut on top. Fork frame (see fork.ts).
  */
 export function createTripleClamps(materials: BikeMaterials): Group {
   const group = new Group();
@@ -31,14 +31,14 @@ export function createTripleClamps(materials: BikeMaterials): Group {
   const upper = mesh(
     'fork-clamp-upper',
     plate(clampOutline, upperThickness, bevel * 0.7),
-    materials.gloss,
+    materials.deepGloss,
     group,
   );
   upper.position.y = -upperThickness;
   const lower = mesh(
     'fork-clamp-lower',
     plate(clampOutline, lowerThickness, bevel),
-    materials.gloss,
+    materials.deepGloss,
     group,
   );
   lower.position.y = -LAYOUT.lowerClampBelowUpperClamp - lowerThickness;

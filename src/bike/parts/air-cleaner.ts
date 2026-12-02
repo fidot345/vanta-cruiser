@@ -92,7 +92,7 @@ export function createAirCleaner(materials: BikeMaterials): Group {
 
   mesh('engine-air-cleaner-trim', oval(ac.trim, false), materials.darkChrome, cleaner);
   mesh('engine-air-cleaner-cover', oval(ac.face), materials.gloss, cleaner);
-  mesh('engine-air-cleaner-plate', oval(ac.plate), materials.satin, cleaner);
+  mesh('engine-air-cleaner-plate', oval(ac.plate), materials.cast, cleaner);
 
   const plateTop = at(ac.plate, -1)[1];
   const screws = ac.screws.map(([x, y]) =>

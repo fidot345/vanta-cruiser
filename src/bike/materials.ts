@@ -18,16 +18,18 @@ import { tyreSection } from './tyre.ts';
 
 /**
  * Surface library from BRIEF section 2, one shared MeshPhysicalMaterial per surface:
- * gloss lacquer with clear coat (and its softer variant for thin tubes), gloss black
- * powder coat, gloss black cast covers and cases of the lower engine, black cast metal with a procedural sand-cast grain, matte black, the
- * semi-gloss ceramic of the exhaust, black chrome, copper, steel, tyre rubber with a
- * procedural tread, grip rubber, leather with a pebbled grain, black seat thread,
- * headlight glass, reflector, LED emitters and the red tail-light lens. Colours come from
- * tokens.css.
+ * gloss lacquer with clear coat (and its softer variant for thin tubes), the deep gloss
+ * black of the clamps, mufflers, forward pegs and lower fairing, gloss black powder coat,
+ * gloss black cast covers and cases of the lower engine, black cast metal with a
+ * procedural sand-cast grain, matte black, the gloss ceramic of the headers, black chrome,
+ * copper, steel, tyre rubber with a procedural tread, grip rubber, leather with a pebbled
+ * grain, black seat thread, headlight glass, reflector, LED emitters and the red tail-light
+ * lens. Colours come from tokens.css.
  */
 export const BIKE_MATERIAL_IDS = [
   'paint',
   'lacquer',
+  'deepGloss',
   'gloss',
   'cast',
   'satin',
@@ -81,12 +83,14 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
   const set: Record<BikeMaterialId, MeshPhysicalMaterial> = {
     paint: new MeshPhysicalMaterial({ color: colors.black, ...config.paint }),
     lacquer: new MeshPhysicalMaterial({ color: colors.black, ...config.lacquer }),
+    deepGloss: new MeshPhysicalMaterial({ color: colors.black, ...config.deepGloss }),
     gloss: new MeshPhysicalMaterial({ color: colors.black, ...config.gloss }),
     cast: new MeshPhysicalMaterial({ color: colors.black, ...config.cast }),
     satin: new MeshPhysicalMaterial({
       color: colors.black,
       roughness: satinConfig.roughness,
       metalness: satinConfig.metalness,
+      specularIntensity: satinConfig.specularIntensity,
       clearcoat: satinConfig.clearcoat,
       clearcoatRoughness: satinConfig.clearcoatRoughness,
       normalMap: cast.normal,

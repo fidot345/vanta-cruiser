@@ -79,8 +79,8 @@ function coil(from: Vector3, to: Vector3, radius: number, turns: number): Vector
 }
 
 /**
- * Forward foot controls: gloss pegs with rubber rings on their mounts, bolted to bosses on
- * the down tubes; on each side a cast pivot bracket off the peg mount tube carrying the
+ * Forward foot controls: deep gloss black pegs with ribbed rings on their mounts, bolted to
+ * bosses on the down tubes; on each side a cast pivot bracket off the peg mount tube carrying the
  * lever on its pin. Right: the forged brake pedal with its hub, the arm down to the rod
  * (jam nuts, clevises) into the rear master cylinder behind the pedal — ribbed boot, feed
  * hose from the reservoir, the mount plate on the down tube — and the return spring.
@@ -107,7 +107,7 @@ export function createFootpegs(materials: BikeMaterials): Group {
   for (const side of [1, -1]) {
     const flip = (point: Vector3): Vector3 => (side > 0 ? point : mirrorZ(point));
     const center = flip(vec(f.center));
-    const pegMesh = mesh('frame-footpeg', peg, materials.gloss, group);
+    const pegMesh = mesh('frame-footpeg', peg, materials.deepGloss, group);
     pegMesh.position.copy(center);
     for (let k = 0; k < f.pads.count; k += 1) {
       const z = ((k + 0.5) / f.pads.count - 0.5) * f.pads.span;
@@ -118,11 +118,11 @@ export function createFootpegs(materials: BikeMaterials): Group {
     mesh(
       'frame-footpeg-mount',
       tube([flip(vec(f.mount)), inner], f.mountRadius),
-      materials.gloss,
+      materials.deepGloss,
       group,
     );
   }
-  instanced('frame-footpeg-pads', pad, materials.grip, pads, group);
+  instanced('frame-footpeg-pads', pad, materials.deepGloss, pads, group);
 
   /* Mount bosses on the down tubes, with the hex heads of the mount and pivot bolts. */
   const boss = revolve(barProfile(f.mountBoss.radius, f.mountBoss.halfLength), 'z', {
@@ -139,7 +139,7 @@ export function createFootpegs(materials: BikeMaterials): Group {
   const pins: BufferGeometry[] = [];
   for (const side of [1, -1] as const) {
     const mount = vec(f.mount);
-    const mountBoss = mesh('frame-footpeg-boss', boss, materials.gloss, group);
+    const mountBoss = mesh('frame-footpeg-boss', boss, materials.deepGloss, group);
     mountBoss.position.set(mount.x, mount.y, side * mount.z);
     const pivot = vec(side > 0 ? at(f.pedal, 0) : at(f.shifter, 0));
     const plate = mesh('frame-footpeg-bracket', bracketGeometry, materials.gloss, group);

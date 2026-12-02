@@ -18,11 +18,12 @@ import type { BikeMaterials } from '../materials.ts';
 const d = LOWER_FAIRING_DIMENSIONS;
 
 /**
- * Tall gloss black lower fairing in front of the engine, as in the photo: it hangs from the
- * frame from just under the tank almost down to the footpeg line. Each side is two facets:
- * the vent face splayed back from a rounded nose, with four vertical vent slots cut through
- * it over a dark vent plate, and a narrow side face folded out along a crease, which catches
- * the studio strip light so the gloss and the edges read from the camera of the photo.
+ * Tall deep gloss black lower fairing in front of the engine, as in the photo: it hangs from
+ * the frame from just under the tank almost down to the footpeg line. Each side is two
+ * facets: the vent face splayed back from a rounded nose, with four vertical vent slots cut
+ * through it over a gloss black vent plate, and a narrow side face folded out along a
+ * crease, which catches the studio strip light so the gloss and the edges read from the
+ * camera of the photo.
  * Screws on the vent face, a tab to the down tube inside. Modelled in bike space.
  */
 export function createLowerFairing(materials: BikeMaterials): Group {
@@ -82,9 +83,9 @@ export function createLowerFairing(materials: BikeMaterials): Group {
     )
     .setPosition(d.noseX, 0, d.noseHalfWidth);
   right.matrixAutoUpdate = false;
-  mesh('lower-fairing-vent-face', ventFace, materials.paint, right);
-  mesh('lower-fairing-side-face', sideFace, materials.paint, right);
-  mesh('lower-fairing-vent-plate', plate, materials.matte, right);
+  mesh('lower-fairing-vent-face', ventFace, materials.deepGloss, right);
+  mesh('lower-fairing-side-face', sideFace, materials.deepGloss, right);
+  mesh('lower-fairing-vent-plate', plate, materials.deepGloss, right);
   instanced(
     'lower-fairing-screws',
     buttonBoltGeometry(),
@@ -126,7 +127,7 @@ export function createLowerFairing(materials: BikeMaterials): Group {
         caps: true,
       },
     ),
-    materials.paint,
+    materials.deepGloss,
     group,
   );
   return group;
