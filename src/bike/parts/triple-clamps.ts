@@ -1,5 +1,5 @@
 import { Group, Vector3 } from 'three';
-import { FORK_DIMENSIONS } from '../../config/bike.ts';
+import { BIKE_DETAIL, FORK_DIMENSIONS, type Circle } from '../../config/bike.ts';
 import {
   hexBoltGeometry,
   hullOfCircles,
@@ -8,6 +8,7 @@ import {
   placement,
   plate,
   revolve,
+  roundedHullPlate,
 } from '../geometry.ts';
 import { LAYOUT } from '../layout.ts';
 import type { BikeMaterials } from '../materials.ts';
@@ -15,7 +16,8 @@ import type { BikeMaterials } from '../materials.ts';
 /**
  * Sculpted deep gloss black triple clamps from the photo: upper and lower plates wrapped
  * round both fork legs and the steering stem, pinch bolts at the front of each leg bore and
- * the stem nut on top. Fork frame (see fork.ts).
+ * the stem nut on top. The lower plate is rounded deep underneath, so its gloss reads from
+ * the low hero camera. Fork frame (see fork.ts).
  */
 export function createTripleClamps(materials: BikeMaterials): Group {
   const group = new Group();
@@ -23,11 +25,12 @@ export function createTripleClamps(materials: BikeMaterials): Group {
   const d = FORK_DIMENSIONS;
   const legX = LAYOUT.forkOffset;
   const { endRadius, stemRadius, upperThickness, lowerThickness, bevel } = d.clamp;
-  const clampOutline = hullOfCircles([
+  const clampCircles: Circle[] = [
     [legX, d.legHalfSpacing, endRadius],
     [legX, -d.legHalfSpacing, endRadius],
     [-0.01, 0, stemRadius],
-  ]);
+  ];
+  const clampOutline = hullOfCircles(clampCircles);
   const upper = mesh(
     'fork-clamp-upper',
     plate(clampOutline, upperThickness, bevel * 0.7),
@@ -35,9 +38,17 @@ export function createTripleClamps(materials: BikeMaterials): Group {
     group,
   );
   upper.position.y = -upperThickness;
+  const round = d.clamp.lowerRound;
   const lower = mesh(
     'fork-clamp-lower',
-    plate(clampOutline, lowerThickness, bevel),
+    roundedHullPlate(
+      clampCircles,
+      lowerThickness,
+      { inset: round.top, rise: round.top },
+      round.bottom,
+      round.segments,
+      BIKE_DETAIL.circleSamples * 4,
+    ),
     materials.deepGloss,
     group,
   );

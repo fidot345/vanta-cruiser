@@ -1,4 +1,5 @@
 import {
+  Box2,
   BufferGeometry,
   CatmullRomCurve3,
   ExtrudeGeometry,
@@ -11,6 +12,7 @@ import {
   Path,
   Quaternion,
   Shape,
+  ShapeUtils,
   SplineCurve,
   TubeGeometry,
   Vector2,
@@ -1519,4 +1521,497 @@ export function roundedOutline(
     outline.push(...arc.slice(1, -1));
   }
   return outline;
+}
+
+/** Elliptic round of a plate edge: how far it reaches in from the wall and up the wall. */
+export interface EdgeRound {
+  inset: number;
+  rise: number;
+}
+
+/**
+ * Plate from a hull of circles in the x-z plane (shape y maps to -z, as in `plate`), from
+ * y 0 up to `thickness`: each edge rounded onto its flat face by a quarter ellipse (`top`,
+ * `bottom`) in `segments` steps, a straight wall between them. The outline and the
+ * thickness are exact.
+ */
+export function roundedHullPlate(
+  circles: readonly Circle[],
+  thickness: number,
+  top: EdgeRound,
+  bottom: EdgeRound,
+  segments: number,
+  count: number,
+): BufferGeometry {
+  /* Both stacks start where the bottom round meets the wall; [inset, distance from there]. */
+  const edge = ({ inset, rise }: EdgeRound, reach: number): Pair[] => {
+    const profile: Pair[] = [[0, 0]];
+    if (reach - rise > 1e-6) {
+      profile.push([0, reach - rise]);
+    }
+    for (let k = 1; k <= segments; k += 1) {
+      const angle = (k / segments) * (Math.PI / 2);
+      profile.push([inset * (1 - Math.cos(angle)), reach - rise + rise * Math.sin(angle)]);
+    }
+    return profile;
+  };
+  /* Nothing in the profiles turns this much: the rounds stay smooth, while the crease path
+     keeps every ring on the same rays from the centre, so the skin never twists. */
+  const crease = 45;
+  const geometry = merge([
+    hullStack(circles, edge(top, thickness - bottom.rise), count, 1, crease),
+    hullStack(circles, edge(bottom, bottom.rise), count, -1, crease),
+  ]);
+  /* Where the stacks meet, both run straight up the wall: each point there takes one level
+     normal, the mean of the two stacks', so there is no seam in the gloss. */
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const joint = new Map<string, Vector2>();
+  const key = (i: number): string =>
+    [position.getX(i), position.getY(i)].map((value) => Math.round(value * 1e6) + 0).join();
+  const onJoint = (i: number): boolean => Math.abs(position.getZ(i)) < 1e-7;
+  for (let i = 0; i < position.count; i += 1) {
+    if (onJoint(i)) {
+      const level = new Vector2(normal.getX(i), normal.getY(i)).normalize();
+      joint.set(key(i), level.add(joint.get(key(i)) ?? new Vector2()));
+    }
+  }
+  for (let i = 0; i < position.count; i += 1) {
+    const mean = onJoint(i) ? joint.get(key(i))?.clone().normalize() : undefined;
+    if (mean !== undefined) {
+      normal.setXYZ(i, mean.x, mean.y, 0);
+    }
+  }
+  geometry.translate(0, 0, bottom.rise);
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+}
+
+/** Closed loop with no segment longer than `step`. */
+function densifyLoop(loop: readonly Vector2[], step: number): Vector2[] {
+  const result: Vector2[] = [];
+  loop.forEach((point, i) => {
+    const next = at(loop, (i + 1) % loop.length);
+    const steps = Math.max(1, Math.ceil(point.distanceTo(next) / step));
+    for (let k = 0; k < steps; k += 1) {
+      result.push(point.clone().lerp(next, k / steps));
+    }
+  });
+  return result;
+}
+
+/**
+ * Loops of a shape for panel building: the outline counter-clockwise and the holes
+ * clockwise (the material always on the left), no repeated points, no segment longer than
+ * `step`.
+ */
+function shapeLoops(shape: Shape, step: number): Vector2[][] {
+  const { shape: outline, holes } = shape.extractPoints(BIKE_DETAIL.curveSegments);
+  const tidy = (loop: readonly Vector2[], clockwise: boolean): Vector2[] => {
+    const points: Vector2[] = [];
+    for (const point of loop) {
+      const last = points[points.length - 1];
+      if (last === undefined || last.distanceTo(point) > 1e-6) {
+        points.push(point.clone());
+      }
+    }
+    while (points.length > 2 && at(points, 0).distanceTo(at(points, -1)) <= 1e-6) {
+      points.pop();
+    }
+    if (ShapeUtils.isClockWise(points) !== clockwise) {
+      points.reverse();
+    }
+    return densifyLoop(points, step);
+  };
+  return [tidy(outline, false), ...holes.map((hole) => tidy(hole, true))];
+}
+
+interface LoopMiter {
+  /** Unit direction out of the material. */
+  normal: Vector2;
+  /** Distance along `normal` that moves a unit distance off both neighbouring edges. */
+  scale: number;
+}
+
+/** Mitred directions out of the material at the points of a loop (material on its left). */
+function loopMiters(loop: readonly Vector2[]): LoopMiter[] {
+  const n = loop.length;
+  const right = (d: Vector2): Vector2 => new Vector2(d.y, -d.x);
+  return loop.map((point, i) => {
+    const before = right(
+      point
+        .clone()
+        .sub(at(loop, (i - 1 + n) % n))
+        .normalize(),
+    );
+    const after = right(
+      at(loop, (i + 1) % n)
+        .clone()
+        .sub(point)
+        .normalize(),
+    );
+    const normal = before.clone().add(after);
+    if (normal.lengthSq() < 1e-12) {
+      normal.copy(after);
+    }
+    normal.normalize();
+    return { normal, scale: 1 / Math.max(normal.dot(after), 0.5) };
+  });
+}
+
+function insideLoop(point: Vector2, loop: readonly Vector2[]): boolean {
+  let inside = false;
+  loop.forEach((a, i) => {
+    const b = at(loop, (i + 1) % loop.length);
+    if (a.y > point.y !== b.y > point.y) {
+      const crossX = a.x + ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y);
+      if (point.x < crossX) {
+        inside = !inside;
+      }
+    }
+  });
+  return inside;
+}
+
+function segmentDistance(point: Vector2, a: Vector2, b: Vector2): number {
+  const ab = b.clone().sub(a);
+  const t = clamp(point.clone().sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-18), 0, 1);
+  return point.distanceTo(a.clone().addScaledVector(ab, t));
+}
+
+const orient = (a: Vector2, b: Vector2, c: Vector2): number =>
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+/** True when `d` lies inside the circle through the counter-clockwise triangle a, b, c. */
+function inCircle(a: Vector2, b: Vector2, c: Vector2, d: Vector2): boolean {
+  const ax = a.x - d.x;
+  const ay = a.y - d.y;
+  const bx = b.x - d.x;
+  const by = b.y - d.y;
+  const cx = c.x - d.x;
+  const cy = c.y - d.y;
+  const det =
+    (ax * ax + ay * ay) * (bx * cy - cx * by) -
+    (bx * bx + by * by) * (ax * cy - cx * ay) +
+    (cx * cx + cy * cy) * (ax * by - bx * ay);
+  return det > 1e-18;
+}
+
+type Triangle = [number, number, number];
+
+/**
+ * Flips interior edges until every triangle is Delaunay (Lawson): even, near-equilateral
+ * triangles. Edges with one triangle (the loops) are never flipped, so the outline and the
+ * holes are kept.
+ */
+function delaunayFlips(points: readonly Vector2[], triangles: Triangle[]): void {
+  const n = points.length;
+  const key = (a: number, b: number): number => a * n + b;
+  const owner = new Map<number, number>();
+  const register = (t: number): void => {
+    const [a, b, c] = at(triangles, t);
+    owner.set(key(a, b), t);
+    owner.set(key(b, c), t);
+    owner.set(key(c, a), t);
+  };
+  const third = ([p, q, r]: Triangle, a: number, b: number): number =>
+    p !== a && p !== b ? p : q !== a && q !== b ? q : r;
+  triangles.forEach((_, t) => {
+    register(t);
+  });
+  const stack: [number, number][] = triangles.flatMap(([a, b, c]): [number, number][] => [
+    [a, b],
+    [b, c],
+    [c, a],
+  ]);
+  let budget = triangles.length * 200;
+  for (let edge = stack.pop(); edge !== undefined && budget > 0; edge = stack.pop()) {
+    budget -= 1;
+    const [a, b] = edge;
+    const t = owner.get(key(a, b));
+    const u = owner.get(key(b, a));
+    if (t === undefined || u === undefined) {
+      continue;
+    }
+    const c = third(at(triangles, t), a, b);
+    const d = third(at(triangles, u), b, a);
+    const pa = at(points, a);
+    const pb = at(points, b);
+    const pc = at(points, c);
+    const pd = at(points, d);
+    if (!inCircle(pa, pb, pc, pd) || orient(pa, pd, pc) <= 0 || orient(pd, pb, pc) <= 0) {
+      continue;
+    }
+    owner.delete(key(a, b));
+    owner.delete(key(b, a));
+    triangles[t] = [a, d, c];
+    triangles[u] = [d, b, c];
+    register(t);
+    register(u);
+    stack.push([a, d], [d, b], [b, c], [c, a]);
+  }
+}
+
+/**
+ * Adds a point inside a triangulation: the triangle that holds it splits in three, or, when
+ * the point lies on an edge (grid points often line up), both triangles on that edge split
+ * in two, so no point ever sits on another triangle's edge (a crack once the face is bent).
+ */
+function insertPoint(points: readonly Vector2[], triangles: Triangle[], p: number): void {
+  const point = at(points, p);
+  for (let t = 0; t < triangles.length; t += 1) {
+    const [a, b, c] = at(triangles, t);
+    const corners = [a, b, c];
+    const sides = corners.map((from, k) => {
+      const to = at(corners, (k + 1) % 3);
+      const length = at(points, from).distanceTo(at(points, to));
+      const side = orient(at(points, from), at(points, to), point);
+      return Math.abs(side) <= length * 1e-9 ? 0 : side;
+    });
+    if (sides.some((side) => side < 0)) {
+      continue;
+    }
+    const edge = sides.indexOf(0);
+    if (edge < 0) {
+      triangles[t] = [a, b, p];
+      triangles.push([b, c, p], [c, a, p]);
+      return;
+    }
+    const from = at(corners, edge);
+    const to = at(corners, (edge + 1) % 3);
+    const tip = at(corners, (edge + 2) % 3);
+    triangles[t] = [from, p, tip];
+    triangles.push([p, to, tip]);
+    const u = triangles.findIndex(
+      ([q, r, s]) =>
+        (q === to && r === from) || (r === to && s === from) || (s === to && q === from),
+    );
+    if (u >= 0) {
+      const far = at(triangles, u).find((i) => i !== from && i !== to) ?? from;
+      triangles[u] = [to, p, far];
+      triangles.push([p, from, far]);
+    }
+    return;
+  }
+}
+
+/**
+ * Triangulates the region inside the first loop and outside the others with extra points
+ * on a triangular grid of `step` inside, then makes the triangles Delaunay: a mesh that a
+ * smooth bend can follow without facets. Earcut drops loop points that lie exactly on a
+ * straight run; they are fanned back in, so the faces share every point of the edges. The
+ * grid points are inserted one by one after that.
+ * Returns the points (the loops first, in order) and counter-clockwise triangles.
+ */
+function denseTriangulation(
+  loops: readonly Vector2[][],
+  step: number,
+): { points: Vector2[]; triangles: Triangle[] } {
+  const outline = at(loops, 0);
+  const holes = loops.slice(1);
+  const box = new Box2().setFromPoints(outline);
+  const rowStep = (step * Math.sqrt(3)) / 2;
+  const grid: Vector2[] = [];
+  const rows = Math.floor((box.max.y - box.min.y) / rowStep);
+  for (let row = 0; row <= rows; row += 1) {
+    const y = box.min.y + rowStep * (row + 0.5);
+    for (let x = box.min.x + (row % 2 === 0 ? 0.5 : 1) * step; x < box.max.x; x += step) {
+      const point = new Vector2(x, y);
+      const inside = insideLoop(point, outline) && !holes.some((hole) => insideLoop(point, hole));
+      const clear = loops.every((loop) =>
+        loop.every(
+          (a, i) => segmentDistance(point, a, at(loop, (i + 1) % loop.length)) > step * 0.5,
+        ),
+      );
+      if (inside && clear) {
+        grid.push(point);
+      }
+    }
+  }
+  const points = [...loops.flat(), ...grid];
+  const triangles = ShapeUtils.triangulateShape(
+    outline.map((p) => p.clone()),
+    holes.map((hole) => hole.map((p) => p.clone())),
+  ).map(([a = 0, b = 0, c = 0]): Triangle => {
+    const area = orient(at(points, a), at(points, b), at(points, c));
+    return area >= 0 ? [a, b, c] : [a, c, b];
+  });
+
+  /* Fan the dropped loop points back into the triangle on each loop edge that skips them. */
+  const used = new Set(triangles.flat());
+  const n = points.length;
+  const byEdge = new Map<number, number>();
+  triangles.forEach(([a, b, c], t) => {
+    byEdge.set(a * n + b, t);
+    byEdge.set(b * n + c, t);
+    byEdge.set(c * n + a, t);
+  });
+  let start = 0;
+  for (const loop of loops) {
+    const kept = loop.map((_, i) => start + i).filter((i) => used.has(i));
+    kept.forEach((from, k) => {
+      const to = at(kept, (k + 1) % kept.length);
+      const t = byEdge.get(from * n + to);
+      const skipped: number[] = [];
+      for (let step = 1; step < loop.length; step += 1) {
+        const i = start + ((from - start + step) % loop.length);
+        if (i === to) {
+          break;
+        }
+        skipped.push(i);
+      }
+      if (skipped.length === 0 || t === undefined) {
+        return;
+      }
+      const tip = at(triangles, t).find((i) => i !== from && i !== to) ?? from;
+      const chain = [from, ...skipped, to];
+      triangles[t] = [at(chain, 0), at(chain, 1), tip];
+      for (let i = 1; i < chain.length - 1; i += 1) {
+        triangles.push([at(chain, i), at(chain, i + 1), tip]);
+      }
+    });
+    start += loop.length;
+  }
+  for (let p = start; p < points.length; p += 1) {
+    insertPoint(points, triangles, p);
+  }
+  delaunayFlips(points, triangles);
+  return { points, triangles };
+}
+
+/**
+ * Thin slab of a shape (with its holes) in the x-y plane, ±halfDepth about `centerZ`: flat
+ * faces tessellated on a grid of `step` (so a crown can bend them smoothly) and every edge
+ * rounded to `edgeRadius` (quarter rounds into a straight wall, `edgeSegments` steps each).
+ * The outline is exact; normals are set, not computed.
+ */
+export function denseSlab(
+  shape: Shape,
+  halfDepth: number,
+  edgeRadius: number,
+  step: number,
+  centerZ = 0,
+  edgeSegments = 2,
+): BufferGeometry {
+  const radius = Math.min(Math.max(edgeRadius, 1e-5), halfDepth);
+  const outlines = shapeLoops(shape, step);
+  const miters = outlines.map(loopMiters);
+  /* Each face stops where the round of the edge begins. */
+  const faceLoops = outlines.map((loop, l) =>
+    loop.map((point, i) => {
+      const { normal, scale } = at(at(miters, l), i);
+      return point.clone().addScaledVector(normal, -radius * scale);
+    }),
+  );
+  const { points, triangles } = denseTriangulation(faceLoops, step);
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const vertex = (point: Vector3, normal: Vector3): void => {
+    positions.push(point.x, point.y, point.z);
+    normals.push(normal.x, normal.y, normal.z);
+    uvs.push(point.x, point.y);
+  };
+  for (const side of [1, -1]) {
+    const base = positions.length / 3;
+    for (const p of points) {
+      vertex(new Vector3(p.x, p.y, centerZ + side * halfDepth), new Vector3(0, 0, side));
+    }
+    for (const [a, b, c] of triangles) {
+      indices.push(base + a, base + (side > 0 ? b : c), base + (side > 0 ? c : b));
+    }
+  }
+
+  /* Edge profile from the front face round the edge to the back face: [angle, z centre]. */
+  const profile: Pair[] = [];
+  for (let k = edgeSegments; k >= 0; k -= 1) {
+    profile.push([(k / edgeSegments) * (Math.PI / 2), halfDepth - radius]);
+  }
+  /* A round over the whole thickness has no wall: its two halves meet at one ring. */
+  const wall = halfDepth - radius > 1e-7 ? 0 : 1;
+  for (let k = wall; k <= edgeSegments; k += 1) {
+    profile.push([-(k / edgeSegments) * (Math.PI / 2), radius - halfDepth]);
+  }
+  outlines.forEach((loop, l) => {
+    const base = positions.length / 3;
+    loop.forEach((point, i) => {
+      const { normal, scale } = at(at(miters, l), i);
+      for (const [angle, z] of profile) {
+        const inset = radius * (1 - Math.cos(angle)) * scale;
+        vertex(
+          new Vector3(
+            point.x - normal.x * inset,
+            point.y - normal.y * inset,
+            centerZ + z + radius * Math.sin(angle),
+          ),
+          new Vector3(
+            normal.x * Math.cos(angle),
+            normal.y * Math.cos(angle),
+            Math.sin(angle),
+          ).normalize(),
+        );
+      }
+    });
+    const rows = profile.length;
+    loop.forEach((_, i) => {
+      const a = base + i * rows;
+      const b = base + ((i + 1) % loop.length) * rows;
+      for (let k = 0; k < rows - 1; k += 1) {
+        /* Along the loop (material on the left), front face to back face: outward. */
+        indices.push(a + k, a + k + 1, b + k, b + k, a + k + 1, b + k + 1);
+      }
+    });
+  });
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+/** A smooth height field over the x-y plane. */
+export type HeightField = (x: number, y: number) => number;
+
+/** Unit normal of the surface z = height(x, y) at (x, y). */
+export function crownNormal(height: HeightField, x: number, y: number): Vector3 {
+  const e = 1e-4;
+  const gx = (height(x + e, y) - height(x - e, y)) / (2 * e);
+  const gy = (height(x, y + e) - height(x, y - e)) / (2 * e);
+  return new Vector3(-gx, -gy, 1).normalize();
+}
+
+/**
+ * Bends a geometry built about the x-y plane by a smooth height field: every vertex moves
+ * by `height(x, y)` along +z and its normal turns with the bent surface (a face of normal
+ * +z ends up on the crown, a wall across the plane stays a wall).
+ */
+export function crown(geometry: BufferGeometry, height: HeightField): BufferGeometry {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const turned = new Vector3();
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const surface = crownNormal(height, x, y);
+    const nz = normal.getZ(i);
+    position.setZ(i, position.getZ(i) + height(x, y));
+    /* n' = n - n.z * grad(height); grad from the surface normal (-gx, -gy, 1) / |.|. */
+    turned
+      .set(
+        normal.getX(i) + (nz * surface.x) / surface.z,
+        normal.getY(i) + (nz * surface.y) / surface.z,
+        nz,
+      )
+      .normalize();
+    normal.setXYZ(i, turned.x, turned.y, turned.z);
+  }
+  position.needsUpdate = true;
+  normal.needsUpdate = true;
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
 }

@@ -1,4 +1,17 @@
-import { InstancedMesh, Matrix4, Vector2, Vector3, type BufferGeometry } from 'three';
+import {
+  Box3,
+  DoubleSide,
+  InstancedMesh,
+  Matrix3,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  Raycaster,
+  Vector2,
+  Vector3,
+  type BufferGeometry,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   BIKE_LAYOUT,
@@ -6,42 +19,30 @@ import {
   BIKE_REFLECTIONS,
   ENGINE_DIMENSIONS,
   EXHAUST_DIMENSIONS,
+  FORK_DIMENSIONS,
   FRAME_DIMENSIONS,
   HANDLEBAR_DIMENSIONS,
   TYRES,
 } from '../config/bike.ts';
+import { CAMERA_CONFIG } from '../config/camera.ts';
+import { LIGHTING_CONFIG } from '../config/lighting.ts';
 import { ASSEMBLY } from './assembly.ts';
 import { createBike } from './bike.ts';
+import { degToRad } from './geometry.ts';
 import { LAYOUT, tyreSize } from './layout.ts';
 import { BIKE_MATERIAL_IDS } from './materials.ts';
 import { GROUP_IDS, OBJECT_IDS, type ObjectId } from './object-ids.ts';
 import { rearFenderTop } from './shared/fender.ts';
 import { BAR_CORNERS } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
-import { countTriangles, meshes, TEST_COLORS, worldBox } from './test-utils.ts';
-
-/** Positions that carry more than one distinct normal: the crisp edges of a mesh. */
-function splitNormals(geometry: BufferGeometry): number {
-  const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const first = new Map<string, string>();
-  const split = new Set<string>();
-  for (let i = 0; i < position.count; i += 1) {
-    const key = [position.getX(i), position.getY(i), position.getZ(i)]
-      .map((value) => value.toFixed(5))
-      .join();
-    const direction = [normal.getX(i), normal.getY(i), normal.getZ(i)]
-      .map((value) => value.toFixed(2))
-      .join();
-    const seen = first.get(key);
-    if (seen === undefined) {
-      first.set(key, direction);
-    } else if (seen !== direction) {
-      split.add(key);
-    }
-  }
-  return split.size;
-}
+import {
+  countTriangles,
+  meshes,
+  openEdges,
+  splitNormals,
+  TEST_COLORS,
+  worldBox,
+} from './test-utils.ts';
 
 describe('bike model (stage 3e lower engine)', () => {
   const bike = createBike(TEST_COLORS);
@@ -172,6 +173,154 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(fairing.max.x).toBeGreaterThan(engine.max.x);
     const vents = bike.objects['lower-fairing'].getObjectByName('lower-fairing-vent-face');
     expect(vents).toBeDefined();
+  });
+
+  /** The first mesh of that name on the right side (the side the hero camera sees). */
+  const rightMesh = (objectId: ObjectId, name: string): Mesh => {
+    bike.group.updateMatrixWorld(true);
+    const found = meshes(bike.objects[objectId]).find(
+      (mesh) => mesh.name === name && mesh.matrixWorld.determinant() > 0,
+    );
+    if (found === undefined) {
+      throw new Error(`${name} missing`);
+    }
+    return found;
+  };
+  const localBox = (mesh: Mesh): Box3 => {
+    mesh.geometry.computeBoundingBox();
+    return mesh.geometry.boundingBox ?? new Box3();
+  };
+
+  it('rounds the lower clamp deep underneath on the outline and thickness of the upper one', () => {
+    const lower = rightMesh('triple-clamps', 'fork-clamp-lower');
+    const box = localBox(lower);
+    const upper = localBox(rightMesh('triple-clamps', 'fork-clamp-upper'));
+    const { lowerThickness, lowerRound } = FORK_DIMENSIONS.clamp;
+    expect(box.min.y).toBeCloseTo(0, 6);
+    expect(box.max.y).toBeCloseTo(lowerThickness, 6);
+    for (const axis of ['x', 'z'] as const) {
+      expect(Math.abs(box.min[axis] - upper.min[axis])).toBeLessThan(0.001);
+      expect(Math.abs(box.max[axis] - upper.max[axis])).toBeLessThan(0.001);
+    }
+    /* The flat underside stops where the deep round begins: that far in from the front. */
+    const position = lower.geometry.getAttribute('position');
+    let underside = -Infinity;
+    for (let i = 0; i < position.count; i += 1) {
+      if (position.getY(i) < 1e-6) {
+        underside = Math.max(underside, position.getX(i));
+      }
+    }
+    expect(box.max.x - underside).toBeCloseTo(lowerRound.bottom.inset, 3);
+    expect(splitNormals(lower.geometry)).toBe(0);
+  });
+
+  it('crowns the lower fairing faces and keeps the size of the flat fairing', () => {
+    /* Precise box of the flat faces of stage 3g: the crown is set back, the size is kept. */
+    const flat = new Box3(new Vector3(0.2717, 0.0939, -0.1494), new Vector3(0.46, 0.6413, 0.1494));
+    const fairing = new Box3().setFromObject(bike.objects['lower-fairing'], true);
+    for (const axis of ['x', 'y', 'z'] as const) {
+      expect(Math.abs(fairing.min[axis] - flat.min[axis])).toBeLessThan(0.001);
+      expect(Math.abs(fairing.max[axis] - flat.max[axis])).toBeLessThan(0.001);
+    }
+    /* The outer face turns across and up the panel: its normals fan out from the mean. */
+    for (const name of ['lower-fairing-vent-face', 'lower-fairing-side-face']) {
+      const { geometry } = rightMesh('lower-fairing', name);
+      const normal = geometry.getAttribute('normal');
+      const face: Vector3[] = [];
+      for (let i = 0; i < normal.count; i += 1) {
+        const n = new Vector3().fromBufferAttribute(normal, i);
+        if (n.z > 0.8) {
+          face.push(n);
+        }
+      }
+      const mean = face.reduce((sum, n) => sum.add(n), new Vector3()).normalize();
+      const spread = Math.max(...face.map((n) => n.angleTo(mean)));
+      expect(spread).toBeGreaterThan(degToRad(8));
+    }
+  });
+
+  it('closes the crowned fairing faces and the rounded clamp: no cracks along the grid', () => {
+    for (const [id, name] of [
+      ['lower-fairing', 'lower-fairing-vent-face'],
+      ['lower-fairing', 'lower-fairing-side-face'],
+      ['lower-fairing', 'lower-fairing-vent-plate'],
+      ['triple-clamps', 'fork-clamp-lower'],
+    ] as const) {
+      expect(openEdges(rightMesh(id, name).geometry)).toBe(0);
+    }
+  });
+
+  it('lets the crowned fairing faces mirror the studio panels to the hero camera', () => {
+    /* Each face is sampled over its triangles, weighted by how large it looks from the
+       camera; a sample counts when its mirror ray from the clear coat meets a softbox (the
+       environment is looked up by direction from the origin). The flat faces of stage 3g
+       mirrored a panel over 0–3% of what the camera saw of them. */
+    const view = CAMERA_CONFIG.views.threeQuarter;
+    const eye = new Vector3(view.position.x, view.position.y, view.position.z);
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const panels = LIGHTING_CONFIG.environment.softboxes.map((box) => {
+      const panel = new Mesh(new PlaneGeometry(...box.size), material);
+      panel.position.set(...box.position);
+      panel.lookAt(...box.aim);
+      panel.updateMatrixWorld(true);
+      return panel;
+    });
+    const mirror = new Raycaster();
+    const samples = 2;
+    for (const name of [
+      'lower-fairing-vent-face',
+      'lower-fairing-side-face',
+      'lower-fairing-vent-plate',
+    ]) {
+      const face = rightMesh('lower-fairing', name);
+      const position = face.geometry.getAttribute('position');
+      const normal = face.geometry.getAttribute('normal');
+      const index = face.geometry.index;
+      const normalMatrix = new Matrix3().getNormalMatrix(face.matrixWorld);
+      const corners = [0, 1, 2].map(() => ({ p: new Vector3(), n: new Vector3() }));
+      let seen = 0;
+      let lit = 0;
+      for (let t = 0; t < (index?.count ?? position.count); t += 3) {
+        corners.forEach((corner, k) => {
+          const i = index?.getX(t + k) ?? t + k;
+          corner.p.fromBufferAttribute(position, i).applyMatrix4(face.matrixWorld);
+          corner.n.fromBufferAttribute(normal, i).applyMatrix3(normalMatrix).normalize();
+        });
+        const [a, b, c] = corners;
+        if (a === undefined || b === undefined || c === undefined) {
+          continue;
+        }
+        const area = b.p.clone().sub(a.p).cross(c.p.clone().sub(a.p)).length() / 2;
+        for (let i = 0; i <= samples; i += 1) {
+          for (let j = 0; j <= samples - i; j += 1) {
+            const u = (i + 1 / 3) / (samples + 1);
+            const v = (j + 1 / 3) / (samples + 1);
+            const w = 1 - u - v;
+            const p = a.p.clone().multiplyScalar(w).addScaledVector(b.p, u).addScaledVector(c.p, v);
+            const n = a.n.clone().multiplyScalar(w).addScaledVector(b.n, u).addScaledVector(c.n, v);
+            n.normalize();
+            const look = p.clone().sub(eye);
+            const distance = look.length();
+            look.normalize();
+            const facing = -look.dot(n);
+            if (facing <= 0) {
+              continue;
+            }
+            const weight = (area * facing) / (distance * distance);
+            seen += weight;
+            mirror.set(new Vector3(), look.addScaledVector(n, 2 * facing));
+            if (mirror.intersectObjects(panels, false).length > 0) {
+              lit += weight;
+            }
+          }
+        }
+      }
+      expect(lit / seen, name).toBeGreaterThan(0.15);
+    }
+    for (const panel of panels) {
+      panel.geometry.dispose();
+    }
+    material.dispose();
   });
 
   /** Smallest distance from a bike-space point to the vertices of a named mesh. */

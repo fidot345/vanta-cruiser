@@ -91,6 +91,8 @@ export const BIKE_DETAIL = {
   circleSamples: 32,
   /** Arc samples per 90° of a fillet. */
   filletSegments: 6,
+  /** Grid step of the faces of crowned panels (lower fairing), metres. */
+  panelStep: 0.012,
 } as const;
 
 /**
@@ -309,6 +311,14 @@ export const FORK_DIMENSIONS = {
     upperThickness: 0.035,
     lowerThickness: 0.05,
     bevel: 0.01,
+    /**
+     * Lower clamp edges, same outline and thickness: a small round on top and a deep
+     * quarter-ellipse round underneath, 50 mm in from the wall and 40 mm up it, so the front
+     * and both ends read as one smooth bull nose. From the low hero camera the gloss then
+     * runs the studio strips and the fill light along it; a flat underside and front wall
+     * mirrored only the even glow of the floor and the dark side of the room.
+     */
+    lowerRound: { top: 0.01, bottom: { inset: 0.05, rise: 0.04 }, segments: 10 },
   },
   axleRadius: 0.0125,
   /** Axle spacers from the hub cap to each slider, and the axle nut size. */
@@ -2043,6 +2053,17 @@ export const LOWER_FAIRING_DIMENSIONS = {
   /** Corner radii: vent face front-bottom, front-top, crease top and bottom; side face. */
   ventCorners: [0.05, 0.012, 0, 0],
   sideCorners: [0, 0, 0.02, 0.035],
+  /**
+   * Crown of each side, one height field over the vent-face plane that both faces, the vent
+   * plate and the screws follow, so the crease stays a crisp fold. Across the vent face the
+   * face turns `acrossDeg` forward at the nose and as far back at the crease; up the whole
+   * side, nose included, it bows out by `bow` at mid-height over its top and bottom edges.
+   * The whole crown is then set back so the widest point stays where the flat fairing had
+   * it: the side outline and the overall size do not change. Flat, the faces mirrored one
+   * dark patch of the studio in the hero view; crowned, the bounce panel, the tall strip on
+   * the camera side and the pale floor patch run across them, as the strips do on the tank.
+   */
+  crown: { acrossDeg: 14, bow: 0.015 },
   nose: { depth: 0.02, span: [0.628, 0.17] },
   vents: {
     width: 0.012,
