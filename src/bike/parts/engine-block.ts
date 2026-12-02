@@ -243,7 +243,9 @@ function heightAtInset(profile: readonly Pair[], inset: number): number {
  * cast ribs with chamfered edges that run out into the face, and case bolts on cast
  * bosses; on the right the round cam cover in its cast pad, the oil pump cover with its
  * plug, and the gearbox side cover — a creased cast shell with fins across its face and a
- * bearing cap — all screwed down with washers on their gaskets; the sump with its ribs,
+ * bearing cap — all screwed down with washers on their gaskets. The crankcase (core, faces,
+ * ribs) and the gearbox side cover with its fins and cap are deep gloss black, the tank
+ * paint look; the other castings keep the cast coat. The sump with its ribs,
  * flange bolts and the drain plug on its boss; the oil filter on its adapter; both finned
  * cylinder barrels (thin, dense, chamfered fins in one instanced draw) with base and head
  * gaskets; the crank sensor and the crankcase breather hose. Origin: crankshaft centre.
@@ -259,7 +261,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
   /* Crankcase: the core, and on each side the cast face shell — rim and crowned face. */
   const shell = d.caseFace.shell;
   const core = d.crankcase.halfDepth - shell.sink;
-  mesh('engine-crankcase', slab(d.crankcase.circles, core), cast, group);
+  mesh('engine-crankcase', slab(d.crankcase.circles, core), materials.deepGloss, group);
   const faces = [1, -1].map((side) => {
     const geometry = hullStack(
       d.crankcase.circles,
@@ -271,7 +273,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
     geometry.translate(0, 0, side * core);
     return geometry;
   });
-  mesh('engine-case-faces', merge(faces), cast, group);
+  mesh('engine-case-faces', merge(faces), materials.deepGloss, group);
   const caseOutline = hullOfCircles(d.crankcase.circles).getPoints();
   /** Height of the right case face at p (mirror it for the left face). */
   const faceZ = (p: Vector2): number =>
@@ -308,7 +310,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
       ribsGeometry(d.caseFace.ribs, faceZ, 1),
       ribsGeometry(d.caseFace.leftRibs, (p) => -faceZ(p), -1),
     ]),
-    cast,
+    materials.deepGloss,
     group,
   );
 
@@ -454,7 +456,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
   const cover = mesh(
     'engine-transmission-cover',
     hullStack(tc.circles, tc.profile, tc.outlinePoints, 1, crease),
-    materials.gloss,
+    materials.deepGloss,
     group,
   );
   cover.position.z = coverBase;
@@ -475,7 +477,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
         castRib(new Vector3(from.x, from.y, finZ), new Vector3(to.x, to.y, finZ), OUT, tc.fins.rib),
       ),
     ),
-    materials.gloss,
+    materials.deepGloss,
     group,
   );
   const cap = tc.cap;
@@ -483,7 +485,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
   const capMesh = mesh(
     'engine-transmission-cap',
     revolve([...cap.profile].reverse(), 'z', { segments: cap.segments, crease }),
-    materials.gloss,
+    materials.deepGloss,
     group,
   );
   capMesh.position.set(cap.center[0], cap.center[1], capBase);

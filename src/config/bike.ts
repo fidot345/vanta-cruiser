@@ -91,6 +91,8 @@ export const BIKE_DETAIL = {
   circleSamples: 32,
   /** Arc samples per 90° of a fillet. */
   filletSegments: 6,
+  /** Grid step of the faces of crowned panels (lower fairing), metres. */
+  panelStep: 0.012,
 } as const;
 
 /**
@@ -309,6 +311,14 @@ export const FORK_DIMENSIONS = {
     upperThickness: 0.035,
     lowerThickness: 0.05,
     bevel: 0.01,
+    /**
+     * Lower clamp edges, same outline and thickness: a small round on top and a deep
+     * quarter-ellipse round underneath, 50 mm in from the wall and 40 mm up it, so the front
+     * and both ends read as one smooth bull nose. From the low hero camera the gloss then
+     * runs the studio strips and the fill light along it; a flat underside and front wall
+     * mirrored only the even glow of the floor and the dark side of the room.
+     */
+    lowerRound: { top: 0.01, bottom: { inset: 0.05, rise: 0.04 }, segments: 10 },
   },
   axleRadius: 0.0125,
   /** Axle spacers from the hub cap to each slider, and the axle nut size. */
@@ -2043,6 +2053,17 @@ export const LOWER_FAIRING_DIMENSIONS = {
   /** Corner radii: vent face front-bottom, front-top, crease top and bottom; side face. */
   ventCorners: [0.05, 0.012, 0, 0],
   sideCorners: [0, 0, 0.02, 0.035],
+  /**
+   * Crown of each side, one height field over the vent-face plane that both faces, the vent
+   * plate and the screws follow, so the crease stays a crisp fold. Across the vent face the
+   * face turns `acrossDeg` forward at the nose and as far back at the crease; up the whole
+   * side, nose included, it bows out by `bow` at mid-height over its top and bottom edges.
+   * The whole crown is then set back so the widest point stays where the flat fairing had
+   * it: the side outline and the overall size do not change. Flat, the faces mirrored one
+   * dark patch of the studio in the hero view; crowned, the bounce panel, the tall strip on
+   * the camera side and the pale floor patch run across them, as the strips do on the tank.
+   */
+  crown: { acrossDeg: 14, bow: 0.015 },
   nose: { depth: 0.02, span: [0.628, 0.17] },
   vents: {
     width: 0.012,
@@ -2321,53 +2342,70 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoat: 1,
     clearcoatRoughness: 0.04,
   },
-  /** Gloss black powder coat: frame, swingarm, clamps, engine covers. */
-  gloss: {
-    roughness: 0.2,
-    metalness: 0.1,
-    specularIntensity: 0.45,
-    clearcoat: 1,
-    clearcoatRoughness: 0.06,
-  },
   /**
-   * Gloss black coat on the cast cases and covers of the lower engine (crankcase, gearbox,
-   * oil pan and their covers), as in the photo: a near-black base with a smooth specular
-   * under a hard clear coat, so the strips draw crisp highlights on every step, rib and
-   * chamfer. It mirrors the studio more softly than the paint (BIKE_REFLECTIONS), so the
-   * broad flat faces stay black rather than grey.
+   * Deep gloss black, the tank lacquer look, on the parts marked in the hero view: triple
+   * clamps, both mufflers, the forward pegs, the lower fairing with its vent plate, the
+   * crankcase (core, faces, ribs) and the gearbox side cover with its fins and cap. A near-black base with a weak, smooth specular under a hard clear coat, so the
+   * faces stay black and the strips draw crisp highlights instead of a grey sheen.
    */
-  cast: {
-    roughness: 0.14,
+  deepGloss: {
+    roughness: 0.18,
     metalness: 0,
-    specularIntensity: 0.35,
+    specularIntensity: 0.3,
     clearcoat: 1,
     clearcoatRoughness: 0.03,
   },
+  /** Gloss black powder coat: frame, swingarm, engine covers, controls. */
+  gloss: {
+    roughness: 0.16,
+    metalness: 0.1,
+    specularIntensity: 0.35,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+  },
   /**
-   * Black powder coat over cast metal: cylinders, fins, heads. A dielectric coat
-   * (a black metallic would mirror even less), with the sand-cast grain from a procedural
-   * map (CAST_GRAIN) and a thin gloss top coat that keeps the fin edges sharp.
+   * Gloss black coat on the cast cases and covers of the lower engine (gearbox, oil pan,
+   * cam pad, pump cover, bosses) and on the smooth face plate of the air cleaner, as in the
+   * photo: a near-black base with a smooth specular under a hard clear coat, so the strips
+   * draw crisp highlights on every step, rib and chamfer. It mirrors the studio more softly
+   * than the paint (BIKE_REFLECTIONS), so the broad flat faces stay black rather than grey.
+   */
+  cast: {
+    roughness: 0.1,
+    metalness: 0,
+    specularIntensity: 0.25,
+    clearcoat: 1,
+    clearcoatRoughness: 0.025,
+  },
+  /**
+   * Black powder coat over cast metal: cylinders, fins, heads, the air cleaner element. A
+   * dielectric coat (a black metallic would mirror even less), with the sand-cast grain from
+   * a procedural map (CAST_GRAIN) under a full gloss top coat: the base specular is kept
+   * weak so the grain does not grey the fins over, and the hard top coat keeps the fin
+   * edges sharp.
    */
   satin: {
     /** Scales the roughness map of the cast grain (CAST_GRAIN.roughness). */
-    roughness: 1,
+    roughness: 0.75,
     metalness: 0,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.07,
+    specularIntensity: 0.4,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
     normalScale: 0.09,
   },
   /** Matte black: gaskets, seams, rubber-coated brackets. */
   matte: { roughness: 0.62, metalness: 0, specularIntensity: 0.6 },
   /**
-   * Semi-gloss black ceramic coat on the exhaust, as in the photo: soft, long highlights
-   * along the pipes and mufflers, darker than the lacquer.
+   * Gloss black ceramic coat on the exhaust headers and their heat shields: a smooth,
+   * weak base specular under a hard clear coat, so the pipes read black with long crisp
+   * highlights rather than grey.
    */
   ceramic: {
-    roughness: 0.42,
+    roughness: 0.2,
     metalness: 0,
-    specularIntensity: 0.5,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.14,
+    specularIntensity: 0.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
   },
   /** Black chrome: fork tubes, axle nuts, bolts, levers, mirror backs. */
   darkChrome: { roughness: 0.09, metalness: 1 },
@@ -2417,15 +2455,21 @@ export const BIKE_MATERIAL_CONFIG = {
  * How strongly each surface mirrors the studio environment. The bike materials get the
  * environment map directly, so these per-surface levels apply (three.js ignores
  * envMapIntensity for materials lit only through scene.environment).
+ *
+ * The engine bay (cast, satin, ceramic headers, gloss covers and frame) and the deep gloss
+ * parts mirror it weakly: a broad face then reflects the dim room and the floor glow as
+ * black, while the bright strips still draw crisp highlights, so these parts read deep
+ * black and glossy rather than grey.
  */
 export const BIKE_REFLECTIONS = {
   paint: 1,
   lacquer: 0.5,
-  gloss: 1,
-  cast: 0.5,
-  satin: 0.9,
+  deepGloss: 0.5,
+  gloss: 0.7,
+  cast: 0.2,
+  satin: 0.3,
   matte: 0.3,
-  ceramic: 0.8,
+  ceramic: 0.3,
   darkChrome: 1,
   copper: 1.1,
   steel: 0.9,
