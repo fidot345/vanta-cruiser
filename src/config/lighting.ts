@@ -1,9 +1,10 @@
 /**
  * Dark studio rig for a gloss black bike: a near-black room whose long white strip
- * softboxes draw crisp highlights along the forms, a soft overhead key spot that leaves a
- * pool of light on the floor, fill lights low on both sides that reach under the tank into
- * the engine bay, a neutral kicker behind for clean edges, and two copper rim lights that
- * trace the silhouette.
+ * softboxes draw crisp highlights along the forms, a soft overhead key spot from the front
+ * right, a big soft top light straight over the bike that leaves a round pool of light on
+ * the floor under it, fill lights low on both sides that reach under the tank into the
+ * engine bay, a neutral kicker behind for clean edges, and two copper rim lights that trace
+ * the silhouette.
  * Colours come from tokens.css; only intensities and placement live here.
  */
 export interface Softbox {
@@ -28,6 +29,16 @@ export interface SpotConfig {
   target: Readonly<{ x: number; y: number; z: number }>;
 }
 
+/** Soft shadow map of a spot light (PCF with a blur radius). */
+export interface ShadowConfig {
+  bias: number;
+  normalBias: number;
+  radius: number;
+  /** Shadow camera range, metres from the light. */
+  near: number;
+  far: number;
+}
+
 export const LIGHTING_CONFIG = {
   /**
    * Studio environment for reflections, generated in code (no HDRI file): a near-black room
@@ -36,7 +47,8 @@ export const LIGHTING_CONFIG = {
    * strip runs along the bike and draws the highlight down the tank crown and fenders; the
    * tall strips on either side light the flanks; the low horizon strips draw a line along
    * the lower edges; one thin copper strip behind the bike traces the silhouettes at
-   * grazing angles.
+   * grazing angles. A soft panel overhead and a dim glow on the floor under the bike are
+   * what the gloss sees of the top light and of its pool.
    */
   environment: {
     /** Blur applied to the room before PMREM filtering. */
@@ -45,6 +57,30 @@ export const LIGHTING_CONFIG = {
     /** Room box; walls fade from `floorLevel` at the floor to `ceilingLevel` at the top. */
     room: { width: 16, height: 9, depth: 16, floor: -0.4, floorLevel: 0.002, ceilingLevel: 0.03 },
     softboxes: [
+      /*
+       * Soft top panel over the bike, a little ahead of centre: the top light as the gloss
+       * sees it, a soft reflection of a defined shape on the tank top, fenders, seat and
+       * headlight with black around it (a dim panel over the whole ceiling greyed the
+       * lacquer). It hangs above the long strip, so the strip stays in front of it.
+       */
+      {
+        color: 'text',
+        intensity: 2.5,
+        size: [3.6, 2.2],
+        position: [0.5, 5.6, -0.2],
+        aim: [0.5, 0, -0.2],
+      },
+      /*
+       * The pool of the top light on the floor, as the lower faces see it: a dim glow under
+       * the bike that the undersides of the tank, fenders, cases and mufflers mirror.
+       */
+      {
+        color: 'text',
+        intensity: 0.12,
+        size: [2.4, 2],
+        position: [0.2, -0.395, 0],
+        aim: [0.2, 1, 0],
+      },
       /* Overhead: long strip along the bike, a wide soft panel beside it. */
       { color: 'text', intensity: 7, size: [5.2, 0.7], position: [0, 5, 0.35], aim: [0, 0, 0] },
       { color: 'text', intensity: 2, size: [3.6, 1.6], position: [0.6, 5.2, -1.6], aim: [0, 0, 0] },
@@ -134,7 +170,7 @@ export const LIGHTING_CONFIG = {
     ] satisfies readonly Softbox[],
   },
   key: {
-    intensity: 190,
+    intensity: 160,
     distance: 14,
     decay: 2,
     angle: 0.58,
@@ -150,11 +186,34 @@ export const LIGHTING_CONFIG = {
     },
   },
   /**
+   * Big soft top light straight over the bike, a little ahead of centre, aimed down: lights
+   * the tank top, fenders, seat, bar, headlight, fork, engine and tyres from above and
+   * leaves a soft round pool on the floor under the bike that fades into the dark. Its
+   * shadow (the bike standing in the pool) is left out on the low tier only (quality.ts).
+   */
+  top: {
+    intensity: 100,
+    distance: 9,
+    decay: 2,
+    angle: 0.55,
+    penumbra: 1,
+    position: { x: 0.55, y: 3.6, z: 0 },
+    target: { x: 0.1, y: 0, z: 0 },
+    shadow: {
+      bias: -0.0004,
+      normalBias: 0.02,
+      radius: 6,
+      /* The bar rises to ~2.2 m in the exploded view and still casts. */
+      near: 0.5,
+      far: 5,
+    },
+  },
+  /**
    * Fill lights, no shadows: low and wide on the camera (right) side and on the left, so
    * the engine bay under the tank, the cylinders and the crankcase read from both sides.
    */
   fillRight: {
-    intensity: 14,
+    intensity: 15,
     distance: 6,
     decay: 2,
     angle: 0.26,
@@ -163,7 +222,7 @@ export const LIGHTING_CONFIG = {
     target: { x: 0, y: 0.5, z: 0 },
   },
   fillLeft: {
-    intensity: 10,
+    intensity: 12,
     distance: 6,
     decay: 2,
     angle: 0.26,

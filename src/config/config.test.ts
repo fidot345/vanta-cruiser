@@ -15,6 +15,7 @@ describe('quality presets', () => {
       expect(cheaper.maxDpr).toBeLessThanOrEqual(better.maxDpr);
       expect(cheaper.multisampling).toBeLessThanOrEqual(better.multisampling);
       expect(cheaper.shadowMapSize).toBeLessThanOrEqual(better.shadowMapSize);
+      expect(Number(cheaper.topLightShadow)).toBeLessThanOrEqual(Number(better.topLightShadow));
     }
   });
 

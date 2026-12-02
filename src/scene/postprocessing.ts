@@ -72,6 +72,8 @@ export function createPostFx(
     levels: POSTFX_CONFIG.bloom.levels,
   });
   const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
+  /* The AgX shader reads the renderer's exposure; the scene materials are not tone mapped. */
+  renderer.toneMappingExposure = POSTFX_CONFIG.toneMapping.exposure;
   const vignette = new VignetteEffect({
     offset: POSTFX_CONFIG.vignette.offset,
     darkness: POSTFX_CONFIG.vignette.darkness,

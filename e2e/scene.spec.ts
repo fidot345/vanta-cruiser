@@ -29,33 +29,33 @@ test('loader shows IGNITION and a copper progress line', async ({ page }) => {
 const PHOTO_FRAME = { width: 1080, height: 1350 };
 const DESKTOP_FRAME = { width: 1440, height: 900 };
 
-/** Every named view renders; the stage 3e previews are saved for the customer. */
+/** Every named view renders; the before | after previews come from the stage spec. */
 const VIEWS = [
-  ['reference', PHOTO_FRAME, 'stage-3e-reference'],
-  ['exploded', DESKTOP_FRAME, 'stage-3e-exploded'],
-  ['profile', DESKTOP_FRAME, 'stage-3e-profile'],
-  ['threeQuarter', DESKTOP_FRAME, null],
-  ['front', DESKTOP_FRAME, null],
-  ['top', DESKTOP_FRAME, null],
-  ['closeExhaust', DESKTOP_FRAME, null],
-  ['closeRear', DESKTOP_FRAME, null],
-  ['closeTank', DESKTOP_FRAME, null],
-  ['closeEngine', DESKTOP_FRAME, null],
-  ['closeEngineLeft', DESKTOP_FRAME, null],
-  ['closeEngineBay', DESKTOP_FRAME, null],
-  ['closeEngineBayLeft', DESKTOP_FRAME, null],
-  ['closeSideCover', DESKTOP_FRAME, null],
-  ['closeTankSide', DESKTOP_FRAME, null],
-  ['closeSeatLeft', DESKTOP_FRAME, null],
-  ['closeSeatRear', DESKTOP_FRAME, null],
-  ['closeLowerEngine', DESKTOP_FRAME, null],
-  ['closeLowerEngineLeft', DESKTOP_FRAME, null],
+  ['reference', PHOTO_FRAME],
+  ['exploded', DESKTOP_FRAME],
+  ['profile', DESKTOP_FRAME],
+  ['threeQuarter', DESKTOP_FRAME],
+  ['front', DESKTOP_FRAME],
+  ['top', DESKTOP_FRAME],
+  ['closeExhaust', DESKTOP_FRAME],
+  ['closeRear', DESKTOP_FRAME],
+  ['closeTank', DESKTOP_FRAME],
+  ['closeEngine', DESKTOP_FRAME],
+  ['closeEngineLeft', DESKTOP_FRAME],
+  ['closeEngineBay', DESKTOP_FRAME],
+  ['closeEngineBayLeft', DESKTOP_FRAME],
+  ['closeSideCover', DESKTOP_FRAME],
+  ['closeTankSide', DESKTOP_FRAME],
+  ['closeSeatLeft', DESKTOP_FRAME],
+  ['closeSeatRear', DESKTOP_FRAME],
+  ['closeLowerEngine', DESKTOP_FRAME],
+  ['closeLowerEngineLeft', DESKTOP_FRAME],
 ] as const;
 
-test('bike renders from every view without errors (stage 3e previews)', async ({ page }) => {
+test('bike renders from every view without errors', async ({ page }) => {
   test.setTimeout(360_000);
   const errors = collectErrors(page);
-  for (const [view, frame, file] of VIEWS) {
+  for (const [view, frame] of VIEWS) {
     await page.setViewportSize(frame);
     await page.goto(`/?quality=high&view=${view}`);
     await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
@@ -63,9 +63,6 @@ test('bike renders from every view without errors (stage 3e previews)', async ({
     });
     await expect(page.locator('#stage canvas')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-quality', 'high');
-    if (file !== null) {
-      await page.screenshot({ path: `docs/previews/${file}.png` });
-    }
   }
   expect(errors).toEqual([]);
 });

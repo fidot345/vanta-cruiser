@@ -48,6 +48,7 @@ export function mountDevtools(app: App): () => void {
 
   const lightFolder = gui.addFolder('Lights');
   lightFolder.add(lights.key, 'intensity', 0, 400, 1).name('key');
+  lightFolder.add(lights.top, 'intensity', 0, 400, 1).name('top');
   lightFolder.add(lights.fillRight, 'intensity', 0, 80, 0.1).name('fill right');
   lightFolder.add(lights.fillLeft, 'intensity', 0, 80, 0.1).name('fill left');
   lightFolder.add(lights.kicker, 'intensity', 0, 120, 0.1).name('kicker');
@@ -58,6 +59,7 @@ export function mountDevtools(app: App): () => void {
   fxFolder.add(postFx.ao.configuration, 'intensity', 0, 8, 0.01).name('AO intensity');
   fxFolder.add(postFx.ao.configuration, 'aoRadius', 0.05, 2, 0.01).name('AO radius');
   fxFolder.add(postFx.bloom, 'intensity', 0, 4, 0.01).name('bloom');
+  fxFolder.add(renderer, 'toneMappingExposure', 0.5, 2.5, 0.01).name('exposure');
   fxFolder.add(postFx.dof, 'bokehScale', 0, 8, 0.01).name('DOF bokeh');
 
   return () => {
