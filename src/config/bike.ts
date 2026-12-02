@@ -2322,9 +2322,9 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.04,
   },
   /**
-   * Deep gloss black, the tank lacquer look, on the parts that read grey in the hero view:
-   * triple clamps, both mufflers, the forward pegs and the lower fairing with its vent
-   * plate. A near-black base with a weak, smooth specular under a hard clear coat, so the
+   * Deep gloss black, the tank lacquer look, on the parts marked in the hero view: triple
+   * clamps, both mufflers, the forward pegs, the lower fairing with its vent plate, the
+   * crankcase (core, faces, ribs) and the gearbox side cover with its fins and cap. A near-black base with a weak, smooth specular under a hard clear coat, so the
    * faces stay black and the strips draw crisp highlights instead of a grey sheen.
    */
   deepGloss: {
@@ -2343,8 +2343,8 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.04,
   },
   /**
-   * Gloss black coat on the cast cases and covers of the lower engine (crankcase, gearbox,
-   * oil pan and their covers) and on the smooth face plate of the air cleaner, as in the
+   * Gloss black coat on the cast cases and covers of the lower engine (gearbox, oil pan,
+   * cam pad, pump cover, bosses) and on the smooth face plate of the air cleaner, as in the
    * photo: a near-black base with a smooth specular under a hard clear coat, so the strips
    * draw crisp highlights on every step, rib and chamfer. It mirrors the studio more softly
    * than the paint (BIKE_REFLECTIONS), so the broad flat faces stay black rather than grey.
