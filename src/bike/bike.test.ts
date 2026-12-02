@@ -339,10 +339,8 @@ describe('bike model (stage 3e lower engine)', () => {
 
   it('builds the lower engine as gloss black castings, no satin grey on the cases', () => {
     const engine = bike.objects['engine-block'];
+    /* The crankcase and the gearbox side cover are deep gloss (see the next test). */
     for (const name of [
-      'engine-crankcase',
-      'engine-case-faces',
-      'engine-case-ribs',
       'engine-transmission',
       'engine-oil-pan',
       'engine-sump-ribs',
@@ -367,7 +365,11 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(lower.filter((m) => m.material === bike.materials.satin).map((m) => m.name)).toEqual([]);
   });
 
-  it('paints the clamps, mufflers, forward pegs and lower fairing deep gloss black only', () => {
+  it('paints the clamps, mufflers, pegs, lower fairing, crankcase and gearbox cover deep gloss only', () => {
+    /* The parts marked on the hero-view screenshots (stages 3g and 10): the clamps (the
+       lower one over the front wheel), the mufflers, the forward pegs, the lower fairing with
+       its vent plate, the crankcase with its ribs and the gearbox side cover with its fins
+       and bearing cap by the forward peg. */
     const marked: Partial<Record<ObjectId, readonly string[]>> = {
       'triple-clamps': ['fork-clamp-upper', 'fork-clamp-lower'],
       mufflers: [
@@ -389,6 +391,14 @@ describe('bike model (stage 3e lower engine)', () => {
         'lower-fairing-side-face',
         'lower-fairing-vent-plate',
         'lower-fairing-nose',
+      ],
+      'engine-block': [
+        'engine-crankcase',
+        'engine-case-faces',
+        'engine-case-ribs',
+        'engine-transmission-cover',
+        'engine-transmission-fins',
+        'engine-transmission-cap',
       ],
     };
     const { deepGloss } = bike.materials;
