@@ -2396,7 +2396,7 @@ export const BIKE_MATERIAL_CONFIG = {
   /** Matte black: gaskets, seams, rubber-coated brackets. */
   matte: { roughness: 0.62, metalness: 0, specularIntensity: 0.6 },
   /**
-   * Gloss black ceramic coat on the exhaust headers and their heat shields: a smooth,
+   * Gloss black ceramic coat on the rear exhaust header and its heat shield: a smooth,
    * weak base specular under a hard clear coat, so the pipes read black with long crisp
    * highlights rather than grey.
    */
@@ -2456,7 +2456,7 @@ export const BIKE_MATERIAL_CONFIG = {
  * environment map directly, so these per-surface levels apply (three.js ignores
  * envMapIntensity for materials lit only through scene.environment).
  *
- * The engine bay (cast, satin, ceramic headers, gloss covers and frame) and the deep gloss
+ * The engine bay (cast, satin, ceramic rear header, gloss covers and frame) and the deep gloss
  * parts mirror it weakly: a broad face then reflects the dim room and the floor glow as
  * black, while the bright strips still draw crisp highlights, so these parts read deep
  * black and glossy rather than grey.

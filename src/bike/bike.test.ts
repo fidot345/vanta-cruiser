@@ -595,6 +595,39 @@ describe('bike model (stage 3e lower engine)', () => {
     }
   });
 
+  it('paints the slanted tube by the forward peg like the tank, and nothing around it', () => {
+    /* Session 16: the slanted tube right of the engine in the hero view, from the forward
+       peg up towards the fork, found by a ray from the hero camera: the front exhaust header
+       and its heat shield. The copper parts behind it, the frame tubes and the front engine
+       mount stay as they were. */
+    const { paint, ceramic, gloss, deepGloss, copper } = bike.materials;
+    const tank = bike.objects.tank.getObjectByName('tank-shell');
+    expect(tank !== undefined && 'material' in tank ? tank.material : null).toBe(paint);
+    const byName = (id: ObjectId, name: string) => {
+      const found = meshes(bike.objects[id]).filter((m) => m.name === name);
+      expect(found.length).toBeGreaterThan(0);
+      return new Set(found.map((m) => m.material));
+    };
+    for (const name of ['exhaust-header-front', 'exhaust-header-front-shield']) {
+      expect(byName('exhaust-headers', name)).toEqual(new Set([paint]));
+    }
+    for (const name of ['exhaust-header-rear', 'exhaust-header-rear-shield']) {
+      expect(byName('exhaust-headers', name)).toEqual(new Set([ceramic]));
+    }
+    for (const name of ['frame-down-tube-right', 'frame-down-tube-left']) {
+      expect(byName('frame', name)).toEqual(new Set([gloss]));
+    }
+    for (const name of ['frame-engine-mount-member', 'frame-engine-mount-plate']) {
+      expect(byName('frame', name)).toEqual(new Set([deepGloss]));
+    }
+    for (const name of ['engine-pushrod-front', 'engine-pushrod-rear']) {
+      expect(byName('pushrod-covers', name)).toEqual(new Set([copper]));
+    }
+    for (const name of ['engine-rocker-accent-front', 'engine-rocker-accent-rear']) {
+      expect(byName('cylinder-heads', name)).toEqual(new Set([copper]));
+    }
+  });
+
   it('keeps the engine bay black and glossy: hard clear coats, weak studio reflections', () => {
     const { satin, cast, ceramic, gloss } = bike.materials;
     for (const material of [satin, cast, ceramic, gloss]) {
@@ -606,9 +639,12 @@ describe('bike model (stage 3e lower engine)', () => {
     for (const id of ['satin', 'cast', 'ceramic', 'gloss'] as const) {
       expect(BIKE_REFLECTIONS[id]).toBeLessThan(BIKE_REFLECTIONS.paint);
     }
-    /* The headers keep the ceramic coat; the air cleaner face is a smooth gloss casting. */
+    /* The rear header keeps the ceramic coat; the air cleaner face is a smooth gloss casting. */
     const headers = meshes(bike.objects['exhaust-headers']).filter((m) => m.material === ceramic);
-    expect(headers.length).toBeGreaterThan(0);
+    expect(headers.map((m) => m.name).sort()).toEqual([
+      'exhaust-header-rear',
+      'exhaust-header-rear-shield',
+    ]);
     const plate = bike.objects['air-cleaner'].getObjectByName('engine-air-cleaner-plate');
     expect(plate !== undefined && 'material' in plate ? plate.material : null).toBe(cast);
     /* Copper accents and black chrome stay as they were. */

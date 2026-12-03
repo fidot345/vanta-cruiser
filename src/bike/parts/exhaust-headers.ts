@@ -1,4 +1,11 @@
-import { CylinderGeometry, Group, Path, Vector3, type Matrix4 } from 'three';
+import {
+  CylinderGeometry,
+  Group,
+  Path,
+  Vector3,
+  type Matrix4,
+  type MeshPhysicalMaterial,
+} from 'three';
 import {
   ENGINE_DIMENSIONS,
   EXHAUST_DIMENSIONS,
@@ -171,12 +178,13 @@ function header(
   spec: HeaderSpec,
   inlet: Vector3,
   shield: { from: number; before: number; clamps: readonly number[] },
-  materials: BikeMaterials,
+  /** Coat of the pipe and its heat shield. */
+  coat: MeshPhysicalMaterial,
   parent: Group,
   parts: HeaderParts,
 ): void {
   const { flange, points } = headerPath(port, direction, spec, inlet);
-  mesh(name, sweep(points, { radius: d.headerRadius, radial: 24 }), materials.ceramic, parent);
+  mesh(name, sweep(points, { radius: d.headerRadius, radial: 24 }), coat, parent);
 
   /* Heat shield over the visible run, cut by distance from the flange and the inlet. */
   const total = pathLength(points);
@@ -189,7 +197,7 @@ function header(
       radial: 28,
       caps: true,
     }),
-    materials.ceramic,
+    coat,
     parent,
   );
   for (const f of shield.clamps) {
@@ -211,10 +219,11 @@ function header(
 
 /**
  * Front and rear headers of the 2-into-2 exhaust on the right, as in the photo: 45 mm
- * semi-gloss black ceramic-coated pipes leave the port bosses on the heads through
- * two-stud flanges with a retaining ring and heat rings, bend down past the engine and run
- * back into the muffler inlets under heat shields with rolled lips and band clamps.
- * Bike space.
+ * black pipes leave the port bosses on the heads through two-stud flanges with a retaining
+ * ring and heat rings, bend down past the engine and run back into the muffler inlets under
+ * heat shields with rolled lips and band clamps. The front header, the slanted tube by the
+ * forward peg in the hero view, is in the gloss black of the tank paint with its shield; the
+ * rear one keeps the ceramic coat. Bike space.
  */
 export function createExhaustHeaders(materials: BikeMaterials): Group {
   const group = new Group();
@@ -227,7 +236,7 @@ export function createExhaustHeaders(materials: BikeMaterials): Group {
     d.frontHeader,
     vec(d.lowerMuffler.from),
     d.shield.front,
-    materials,
+    materials.paint,
     group,
     parts,
   );
@@ -238,7 +247,7 @@ export function createExhaustHeaders(materials: BikeMaterials): Group {
     d.rearHeader,
     vec(d.upperMuffler.from),
     d.shield.rear,
-    materials,
+    materials.ceramic,
     group,
     parts,
   );
