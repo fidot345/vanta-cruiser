@@ -514,11 +514,13 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(lower.filter((m) => m.material === bike.materials.satin).map((m) => m.name)).toEqual([]);
   });
 
-  it('paints the clamps, mufflers, pegs, lower fairing, crankcase and gearbox cover deep gloss only', () => {
+  it('paints the parts marked in the hero view deep gloss, and only them', () => {
     /* The parts marked on the hero-view screenshots (stages 3g and 10): the clamps (the
        lower one over the front wheel), the mufflers, the forward pegs, the lower fairing with
        its vent plate, the crankcase with its ribs and the gearbox side cover with its fins
-       and bearing cap by the forward peg. */
+       and bearing cap by the forward peg. Session 15, the zone under the tank and over the
+       cylinders: the rocker covers with their ribs and lower housings, the tank mounting
+       tabs, and the frame's backbone, steering head gussets and front engine mount. */
     const marked: Partial<Record<ObjectId, readonly string[]>> = {
       'triple-clamps': ['fork-clamp-upper', 'fork-clamp-lower'],
       mufflers: [
@@ -540,6 +542,21 @@ describe('bike model (stage 3e lower engine)', () => {
         'lower-fairing-side-face',
         'lower-fairing-vent-plate',
         'lower-fairing-nose',
+      ],
+      'cylinder-heads': [
+        'engine-rocker-front',
+        'engine-rocker-rear',
+        'engine-rocker-rib-front',
+        'engine-rocker-rib-rear',
+        'engine-rocker-lower-front',
+        'engine-rocker-lower-rear',
+      ],
+      tank: ['tank-mount-front', 'tank-mount-rear'],
+      frame: [
+        'frame-backbone',
+        'frame-head-gusset',
+        'frame-engine-mount-member',
+        'frame-engine-mount-plate',
       ],
       'engine-block': [
         'engine-crankcase',
@@ -568,6 +585,14 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(deepGloss.clearcoatRoughness).toBeLessThan(0.05);
     expect(deepGloss.specularIntensity).toBeLessThanOrEqual(bike.materials.paint.specularIntensity);
     expect(deepGloss.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(0.05);
+    /* The rocker boxes keep their copper edging and matte gasket. */
+    const heads = meshes(bike.objects['cylinder-heads']);
+    for (const side of ['front', 'rear']) {
+      const accent = heads.find((m) => m.name === `engine-rocker-accent-${side}`);
+      const gasket = heads.find((m) => m.name === `engine-rocker-gasket-${side}`);
+      expect(accent?.material).toBe(bike.materials.copper);
+      expect(gasket?.material).toBe(bike.materials.matte);
+    }
   });
 
   it('keeps the engine bay black and glossy: hard clear coats, weak studio reflections', () => {
