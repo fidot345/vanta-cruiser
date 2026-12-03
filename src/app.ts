@@ -1,7 +1,10 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { createScrollScene, type ScrollScene } from './animation/disassembly.ts';
 import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
+import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
 import { CAMERA_CONFIG, type CameraViewId } from './config/camera.ts';
+import { DISASSEMBLY_CONFIG, type ScrollPlan } from './config/disassembly.ts';
 import { EXPLODE_CONFIG } from './config/explode.ts';
 import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
@@ -12,12 +15,15 @@ import { ProgressTracker } from './core/progress.ts';
 import { AdaptiveQuality, type QualityState } from './core/quality.ts';
 import { createRenderer } from './core/renderer.ts';
 import { measure, observeDevicePixelRatio, observeResize } from './core/resize.ts';
+import type { ScrollSource } from './core/scroll.ts';
 import { readSceneColors } from './core/tokens.ts';
 import { createEnvironment } from './scene/environment.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
 import type { HeroUi } from './ui/hero.ts';
+import type { Callouts } from './ui/labels.ts';
+import type { OrbitHint, PartsList } from './ui/progress.ts';
 
 export interface App {
   start: () => void;
@@ -25,6 +31,8 @@ export interface App {
   dispose: () => void;
   /** Drive-in of the hero scene; at rest from the start for ?view= stills. */
   intro: Intro;
+  /** Disassembly, exploded view and reassembly on the scroll; null for stills of the views. */
+  scroll: ScrollScene | null;
   /** Handles for the dev GUI. */
   readonly debug: {
     renderer: WebGLRenderer;
@@ -53,6 +61,13 @@ export interface AppOptions {
     /** Hero text the drive-in reveals; null for ?view= stills. */
     ui: HeroUi | null;
   };
+  /** The scroll scene of stage 5; null for stills of the views and of the drive-in. */
+  scroll: {
+    timeline: ScrollTimelinePlan;
+    plan: ScrollPlan;
+    source: ScrollSource;
+    ui: { callouts: Callouts; parts: PartsList; hint: OrbitHint };
+  } | null;
 }
 
 type BootTask = keyof typeof LOADER_CONFIG.weights;
@@ -76,6 +91,7 @@ export async function createApp({
   qualityOverride,
   cameraView,
   intro: introOptions,
+  scroll: scrollOptions,
 }: AppOptions): Promise<App> {
   const progress = new ProgressTracker<BootTask>(LOADER_CONFIG.weights);
   const done = async (task: BootTask): Promise<void> => {
@@ -137,6 +153,28 @@ export async function createApp({
   postFx.render(0);
   await done('warmup');
 
+  /* Made from the rest scene, before the drive-in moves it: at scroll 0 it is that scene. */
+  const scroll: ScrollScene | null =
+    scrollOptions === null
+      ? null
+      : createScrollScene(
+          {
+            bike,
+            camera,
+            target,
+            dof: postFx.dof,
+            bloom: postFx.bloom,
+            element: container,
+            ui: { hero: introOptions.ui, ...scrollOptions.ui },
+          },
+          {
+            timeline: scrollOptions.timeline,
+            plan: scrollOptions.plan,
+            flash: DISASSEMBLY_CONFIG.flash[quality.current.tier],
+            orbit: DISASSEMBLY_CONFIG.orbit,
+          },
+        );
+
   /* Made after the warm-up, from the rest scene; it ends exactly there. */
   const intro = createIntro(
     {
@@ -158,12 +196,23 @@ export async function createApp({
     intro.seek(mode.kind === 'freeze' ? mode.at : 0);
   }
 
-  const loop = new Loop(renderer, (deltaMs) => {
+  /* The scroll scene takes over once the drive-in has ended, from the same rest scene. */
+  let introDone = false;
+  void intro.finished.then(() => {
+    introDone = true;
+  });
+  const scrollSource = scrollOptions?.source ?? null;
+
+  const loop = new Loop(renderer, (deltaMs, timeMs) => {
     const change = quality.sample(deltaMs);
     if (change !== null) {
       applyQualityState(change);
     }
+    scrollSource?.raf(timeMs);
     intro.update(deltaMs);
+    if (scroll !== null && scrollSource !== null && introDone) {
+      scroll.update(deltaMs, scrollSource.progress);
+    }
     postFx.render(deltaMs / 1000);
   });
 
@@ -171,6 +220,7 @@ export async function createApp({
     updateCameraAspect(camera, width, height);
     renderer.setSize(width, height, false);
     postFx.setSize(width, height);
+    scroll?.resize(width, height);
   });
   const stopDprWatch = observeDevicePixelRatio((dpr) => {
     applyQualityState(quality.setDeviceDpr(dpr));
@@ -186,6 +236,7 @@ export async function createApp({
     dispose: () => {
       loop.stop();
       intro.dispose();
+      scroll?.dispose();
       stopResize();
       stopDprWatch();
       bike.dispose();
@@ -197,6 +248,7 @@ export async function createApp({
       renderer.domElement.remove();
     },
     intro,
+    scroll,
     debug: { renderer, scene, camera, target, lights, postFx, quality, bike, applyQualityState },
   };
 }

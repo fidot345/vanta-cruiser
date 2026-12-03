@@ -18,6 +18,10 @@
   --color-copper-light: #e0a070;
   --color-text: #f2f2f2;
   --color-text-muted: rgb(242 242 242 / 0.55);
+  /* Parts still on the bike in the parts list. */
+  --color-text-dim: rgb(242 242 242 / 0.3);
+  /* Shade behind the text over the scene: the parts list and the callouts. */
+  --color-scrim: rgb(5 5 5 / 0.72);
 
   /* Metals of the WebGL scene: brake disc steel and black chrome. */
   --color-steel: #8c9096;
