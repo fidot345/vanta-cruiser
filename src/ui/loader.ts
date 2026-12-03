@@ -5,8 +5,13 @@ import { COPY } from '../data/copy.ts';
 export interface Loader {
   /** Real progress in 0..1; the displayed value eases towards it. */
   setProgress: (fraction: number) => void;
-  /** Resolves after the counter reaches 100%, holds, fades out and is removed. */
+  /**
+   * Resolves when the counter has reached 100% and held there, as the loader starts to
+   * fade out; the drive-in starts in the dark under the fading loader.
+   */
   finish: () => Promise<void>;
+  /** Resolves once the loader has faded out and been removed. */
+  readonly faded: Promise<void>;
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -17,11 +22,12 @@ const wait = (ms: number): Promise<void> =>
 /** Black screen, thin copper line driven by real boot progress, 0–100% counter, IGNITION. */
 export function createLoader(parent: HTMLElement): Loader {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fadeMs = reducedMotion ? 0 : LOADER_CONFIG.fadeOutMs;
 
   const root = document.createElement('div');
   root.className = 'loader';
   root.dataset.state = 'loading';
-  root.style.setProperty('--loader-fade', `${reducedMotion ? 0 : LOADER_CONFIG.fadeOutMs}ms`);
+  root.style.setProperty('--loader-fade', `${fadeMs}ms`);
 
   const inner = document.createElement('div');
   inner.className = 'loader__inner';
@@ -56,6 +62,10 @@ export function createLoader(parent: HTMLElement): Loader {
   let lastTime = performance.now();
   let frame = 0;
   let onReachedFull: (() => void) | null = null;
+  let resolveFaded: () => void = () => undefined;
+  const faded = new Promise<void>((resolve) => {
+    resolveFaded = resolve;
+  });
 
   const paint = (): void => {
     const percent = Math.round(shown * 100);
@@ -92,8 +102,11 @@ export function createLoader(parent: HTMLElement): Loader {
       cancelAnimationFrame(frame);
       await wait(LOADER_CONFIG.holdAtCompleteMs);
       root.dataset.state = 'done';
-      await wait(reducedMotion ? 0 : LOADER_CONFIG.fadeOutMs);
-      root.remove();
+      window.setTimeout(() => {
+        root.remove();
+        resolveFaded();
+      }, fadeMs);
     },
+    faded,
   };
 }

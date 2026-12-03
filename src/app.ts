@@ -1,7 +1,9 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
 import { createBike, type Bike } from './bike/bike.ts';
-import type { CameraViewId } from './config/camera.ts';
+import { CAMERA_CONFIG, type CameraViewId } from './config/camera.ts';
 import { EXPLODE_CONFIG } from './config/explode.ts';
+import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
 import type { QualityTier } from './config/quality.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
@@ -15,11 +17,14 @@ import { createEnvironment } from './scene/environment.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
+import type { HeroUi } from './ui/hero.ts';
 
 export interface App {
   start: () => void;
   stop: () => void;
   dispose: () => void;
+  /** Drive-in of the hero scene; at rest from the start for ?view= stills. */
+  intro: Intro;
   /** Handles for the dev GUI. */
   readonly debug: {
     renderer: WebGLRenderer;
@@ -41,6 +46,13 @@ export interface AppOptions {
   qualityOverride: QualityTier | null;
   /** Camera view override; null keeps the hero view. */
   cameraView: CameraViewId | null;
+  intro: {
+    mode: IntroMode;
+    /** The full drive-in or its reduced-motion variant (INTRO_CONFIG). */
+    plan: IntroPlan;
+    /** Hero text the drive-in reveals; null for ?view= stills. */
+    ui: HeroUi | null;
+  };
 }
 
 type BootTask = keyof typeof LOADER_CONFIG.weights;
@@ -63,6 +75,7 @@ export async function createApp({
   onProgress,
   qualityOverride,
   cameraView,
+  intro: introOptions,
 }: AppOptions): Promise<App> {
   const progress = new ProgressTracker<BootTask>(LOADER_CONFIG.weights);
   const done = async (task: BootTask): Promise<void> => {
@@ -124,11 +137,33 @@ export async function createApp({
   postFx.render(0);
   await done('warmup');
 
+  /* Made after the warm-up, from the rest scene; it ends exactly there. */
+  const intro = createIntro(
+    {
+      bike,
+      camera,
+      target,
+      view: cameraView ?? CAMERA_CONFIG.defaultView,
+      lights,
+      bloom: postFx.bloom,
+      renderer,
+      ui: introOptions.ui,
+    },
+    { plan: introOptions.plan, flash: INTRO_CONFIG.flash[quality.current.tier] },
+  );
+  const { mode } = introOptions;
+  if (mode.kind === 'skip') {
+    intro.complete();
+  } else {
+    intro.seek(mode.kind === 'freeze' ? mode.at : 0);
+  }
+
   const loop = new Loop(renderer, (deltaMs) => {
     const change = quality.sample(deltaMs);
     if (change !== null) {
       applyQualityState(change);
     }
+    intro.update(deltaMs);
     postFx.render(deltaMs / 1000);
   });
 
@@ -150,6 +185,7 @@ export async function createApp({
     },
     dispose: () => {
       loop.stop();
+      intro.dispose();
       stopResize();
       stopDprWatch();
       bike.dispose();
@@ -160,6 +196,7 @@ export async function createApp({
       renderer.dispose();
       renderer.domElement.remove();
     },
+    intro,
     debug: { renderer, scene, camera, target, lights, postFx, quality, bike, applyQualityState },
   };
 }
