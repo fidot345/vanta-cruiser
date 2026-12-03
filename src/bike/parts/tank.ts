@@ -184,7 +184,7 @@ function mounts(surface: LoftSurface, materials: BikeMaterials, parent: Group): 
           0.0012,
           side * spec.z,
         ),
-        materials.satin,
+        materials.deepGloss,
         parent,
       );
       tab.castShadow = true;

@@ -3,8 +3,8 @@
  * softboxes draw crisp highlights along the forms, a soft overhead key spot from the front
  * right, a big soft top light straight over the bike that leaves a round pool of light on
  * the floor under it, fill lights low on both sides that reach under the tank into the
- * engine bay, a neutral kicker behind for clean edges, and two copper rim lights that trace
- * the silhouette.
+ * engine bay, a neutral kicker behind for clean edges, and a light-copper rim light behind
+ * right that traces the fork, headlight and front wheel.
  * Colours come from tokens.css; only intensities and placement live here.
  */
 export interface Softbox {
@@ -148,12 +148,18 @@ export const LIGHTING_CONFIG = {
         position: [-4.6, 3.6, -2.2],
         aim: [0, 0.8, 0],
       },
-      /* One thin copper strip behind-left, for the copper edge on the silhouette. */
+      /*
+       * One thin copper strip behind-left, for the copper edge on the silhouette: the front
+       * fender and tyre crown, the tank by the headlight, the seat, the air cleaner and the
+       * lower edges at the rear. It starts 1.7 m up: its lower part was what the rear edge
+       * of the tank mirrors at grazing angles in the hero view, a copper line that the depth
+       * of field broke into beads.
+       */
       {
         color: 'copper',
         intensity: 3.2,
-        size: [0.3, 3.4],
-        position: [-4.8, 2.1, -4.2],
+        size: [0.3, 2.1],
+        position: [-4.8, 2.75, -4.2],
         aim: [0, 1, 0],
       },
       /**
@@ -244,20 +250,10 @@ export const LIGHTING_CONFIG = {
     target: { x: 0.1, y: 0.9, z: 0.05 },
   },
   /**
-   * Copper back light behind-left, raking across the tank top and bars; the narrow cone keeps
-   * it off the engine and exhaust (rim lights cast no shadows). Its range
-   * (distance) ends just past the bike, so the cone never pools on the floor in front.
+   * Light-copper back light behind-right, outlining the fork, headlight and front wheel. It
+   * is the only rim light: a copper one behind-left cast no shadow, so it shone through the
+   * tank onto the rocker boxes and lit the far end of the bar into out-of-focus beads.
    */
-  rimLeft: {
-    intensity: 30,
-    distance: 4.8,
-    decay: 2,
-    angle: 0.21,
-    penumbra: 0.75,
-    position: { x: -1.9, y: 1.95, z: -2.3 },
-    target: { x: 0.25, y: 1.22, z: 0 },
-  },
-  /** Light-copper back light behind-right, outlining the fork, headlight and front wheel. */
   rimRight: {
     intensity: 18,
     distance: 4.6,

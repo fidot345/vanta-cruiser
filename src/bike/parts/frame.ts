@@ -76,6 +76,8 @@ export function createFrame(materials: BikeMaterials): Group {
   const group = new Group();
   group.name = 'frame';
   const black = materials.gloss;
+  /* Deep gloss black, like the tank paint, on the parts in the bay under the tank. */
+  const deep = materials.deepGloss;
 
   const headBottom = LAYOUT.lowerClamp
     .clone()
@@ -87,7 +89,7 @@ export function createFrame(materials: BikeMaterials): Group {
       -(FORK_DIMENSIONS.clamp.upperThickness + dims.headTube.inset),
     );
   mesh('frame-head-tube', tube([headBottom, headTop], dims.headTube.radius), black, group);
-  mesh('frame-backbone', tube(dims.backbone.map(vec), dims.tubeRadius), black, group);
+  mesh('frame-backbone', tube(dims.backbone.map(vec), dims.tubeRadius), deep, group);
 
   for (const [name, path] of [
     ['seat-rail', dims.seatRail],
@@ -161,7 +163,7 @@ export function createFrame(materials: BikeMaterials): Group {
   const g = dims.headGusset;
   const gusset = roundedPolygon(g.outline, g.corners);
   for (const side of [1, -1]) {
-    mesh('frame-head-gusset', sideSlab(gusset, g.thickness / 2, g.bevel, side * g.z), black, group);
+    mesh('frame-head-gusset', sideSlab(gusset, g.thickness / 2, g.bevel, side * g.z), deep, group);
   }
 
   /* Front engine mount: cross member between the down tubes, clamp plates, through-bolt. */
@@ -175,7 +177,7 @@ export function createFrame(materials: BikeMaterials): Group {
       memberRail.z,
       member.bevel,
     ),
-    black,
+    deep,
     group,
   );
   const plate = roundedPolygon(m.plate.outline, m.plate.corner);
@@ -183,7 +185,7 @@ export function createFrame(materials: BikeMaterials): Group {
     mesh(
       'frame-engine-mount-plate',
       sideSlab(plate, m.plate.thickness / 2, m.plate.bevel, side * m.plate.z),
-      black,
+      deep,
       group,
     );
   }

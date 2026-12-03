@@ -125,7 +125,6 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
     led: bike.materials.led.emissiveIntensity,
     bloom: bloom.intensity,
     bloomRadius: bloom.mipmapBlurPass.radius,
-    rimLeft: lights.rimLeft.intensity,
     rimRight: lights.rimRight.intensity,
   };
   const { timeline, state } = buildIntroTimeline(plan);
@@ -159,7 +158,6 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
     bloom.intensity = rest.bloom + state.flash * (flash.bloomPeak - rest.bloom);
     bloom.mipmapBlurPass.radius =
       rest.bloomRadius + state.flash * (flash.bloomRadiusPeak - rest.bloomRadius);
-    lights.rimLeft.intensity = rest.rimLeft * state.rims;
     lights.rimRight.intensity = rest.rimRight * state.rims;
     ui?.reveal({ title: state.title, byline: state.byline, hint: state.hint });
     placeCamera(pose);
@@ -173,7 +171,6 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
     bike.materials.led.emissiveIntensity = rest.led;
     bloom.intensity = rest.bloom;
     bloom.mipmapBlurPass.radius = rest.bloomRadius;
-    lights.rimLeft.intensity = rest.rimLeft;
     lights.rimRight.intensity = rest.rimRight;
     ui?.reveal({ title: 1, byline: 1, hint: 1 });
     applyCameraView(camera, target, scene.view);

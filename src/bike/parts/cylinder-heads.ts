@@ -183,7 +183,8 @@ function portBosses(materials: BikeMaterials, parent: Group): void {
 
 /**
  * Both cylinder heads with their covers, as in the photo: satin head cores; two-piece
- * rocker boxes (satin lower housing, gasket, gloss cover with a raised rib) edged in copper
+ * rocker boxes (deep gloss lower housing, matte gasket, deep gloss cover with a raised rib,
+ * the tank's black, as the zone under it reads in the hero view) edged in copper
  * and screwed down with washers round the top; cast exhaust port bosses; spark plugs with
  * rubber boots on the left and the plug wires up into the V to the ignition coil; the
  * intake runners and throttle body in the V. Origin: crankshaft centre; each head is
@@ -237,10 +238,10 @@ export function createCylinderHeads(materials: BikeMaterials): Group {
     cylinder.name = `engine-cylinder-${name}`;
     cylinder.rotation.z = tilt;
     mesh(`engine-head-${name}`, headGeometry, materials.satin, cylinder);
-    mesh(`engine-rocker-lower-${name}`, lowerGeometry, materials.satin, cylinder);
+    mesh(`engine-rocker-lower-${name}`, lowerGeometry, materials.deepGloss, cylinder);
     mesh(`engine-rocker-gasket-${name}`, gasketGeometry, materials.matte, cylinder);
-    mesh(`engine-rocker-${name}`, coverGeometry, materials.gloss, cylinder);
-    mesh(`engine-rocker-rib-${name}`, ribGeometry, materials.gloss, cylinder);
+    mesh(`engine-rocker-${name}`, coverGeometry, materials.deepGloss, cylinder);
+    mesh(`engine-rocker-rib-${name}`, ribGeometry, materials.deepGloss, cylinder);
     mesh(`engine-rocker-accent-${name}`, accentGeometry, materials.copper, cylinder);
     group.add(cylinder);
 
