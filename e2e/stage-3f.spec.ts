@@ -15,11 +15,12 @@ import {
 /**
  * Stage 3f (lighting) check, kept as a guard against lighting regressions. The big soft top
  * light over the bike, its reflection and its pool on the floor make the bike read. The base
- * is the end of stage 3g, after the crowned fairing faces and the rounded lower clamp of
- * session 11 (docs/previews/stage-3g-shape-after-*.png; they took near-black off the hero
- * engine bay by 4 points, more than the margin, so the older base could no longer catch a
- * lost gloss there): in every view of the scenario the bike must not turn darker or duller
- * than there, the lacquer keeps its deep black, the background stays black and the pool
+ * is the end of session 15 (docs/previews/stage-5a-after-*.png): the copper rim light behind
+ * left is gone, the copper studio strip starts higher and the zone under the tank is deep
+ * gloss, which added up to 1.5 points of near-black and took up to a seventh of the
+ * highlights, more than the margins, so the end of session 11 (stage-3g-shape-after-*.png)
+ * could no longer serve. In every view of the scenario the bike must not turn darker or
+ * duller than there, the lacquer keeps its deep black, the background stays black and the pool
  * under the bike stays lit and fades into the dark at the edges. The stage 3f previews
  * (3e | 3f) are final and are no longer rewritten.
  */
@@ -93,7 +94,7 @@ const now = (shot: Shot): string => `test-results/stage-3f-${shot}.png`;
 
 const FIXTURES: Readonly<Record<string, string>> = Object.fromEntries(
   SHOT_IDS.flatMap((shot) => [
-    [`base-${shot}.png`, `docs/previews/stage-3g-shape-after-${shot}.png`],
+    [`base-${shot}.png`, `docs/previews/stage-5a-after-${shot}.png`],
     [`now-${shot}.png`, now(shot)],
   ]),
 );
