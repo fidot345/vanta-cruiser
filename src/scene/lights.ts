@@ -10,7 +10,6 @@ export interface StudioLights {
   fillRight: SpotLight;
   fillLeft: SpotLight;
   kicker: SpotLight;
-  rimLeft: SpotLight;
   rimRight: SpotLight;
   /** Shadow map size and the top light's shadow for the quality tier. */
   applyQuality: (preset: QualityPreset) => void;
@@ -44,7 +43,7 @@ function castShadow(light: SpotLight, config: ShadowConfig): void {
 /**
  * Soft neutral overhead key with shadows and a big soft top light straight over the bike
  * (with shadows on the tiers that afford them); neutral fills low on both sides and a
- * kicker behind (no shadows), plus two copper back lights for the silhouette.
+ * kicker behind (no shadows), plus a light-copper back light for the silhouette.
  */
 export function createLights(colors: SceneColors): StudioLights {
   const group = new Group();
@@ -58,10 +57,9 @@ export function createLights(colors: SceneColors): StudioLights {
   const fillRight = createSpot('fill-right', white, LIGHTING_CONFIG.fillRight);
   const fillLeft = createSpot('fill-left', white, LIGHTING_CONFIG.fillLeft);
   const kicker = createSpot('kicker', white, LIGHTING_CONFIG.kicker);
-  const rimLeft = createSpot('rim-left', colors.copper.getHex(), LIGHTING_CONFIG.rimLeft);
   const rimRight = createSpot('rim-right', colors.copperLight.getHex(), LIGHTING_CONFIG.rimRight);
 
-  const spots = [key, top, fillRight, fillLeft, kicker, rimLeft, rimRight];
+  const spots = [key, top, fillRight, fillLeft, kicker, rimRight];
   for (const spot of spots) {
     group.add(spot, spot.target);
   }
@@ -94,7 +92,6 @@ export function createLights(colors: SceneColors): StudioLights {
     fillRight,
     fillLeft,
     kicker,
-    rimLeft,
     rimRight,
     applyQuality,
     dispose: () => {
