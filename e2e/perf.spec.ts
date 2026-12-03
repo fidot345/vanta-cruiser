@@ -192,7 +192,7 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
     (await page.locator('html').getAttribute('data-phase')) !== 'assembled' &&
     Date.now() - started < 20_000
   ) {
-    await page.mouse.wheel(0, 90);
+    await page.mouse.wheel(0, 250);
     await page.waitForTimeout(40);
   }
   const reached = await page.locator('html').getAttribute('data-phase');
