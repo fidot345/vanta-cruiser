@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_OBJECTS, OBJECT_IDS } from '../bike/object-ids.ts';
+import { MAX_OBJECTS, OBJECT_IDS, type ObjectId } from '../bike/object-ids.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import {
   DISASSEMBLY_CONFIG,
   DISASSEMBLY_LAYERS,
   LAYER_IDS,
+  type OrbitKey,
   type ScrollPlan,
 } from '../config/disassembly.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
@@ -188,40 +189,167 @@ describe('scroll plan', () => {
     }
   });
 
+  it('flies the camera to each part as it comes off, the background slightly out of focus', () => {
+    const plan = PLANS.full;
+    const at = player(plan);
+    const { shots, focus } = DISASSEMBLY_CONFIG.full;
+    const keys: Partial<Record<ObjectId, OrbitKey>> = shots.keys;
+    const shown = plan.steps.filter((step) => step.layer !== 'engine' && step.id !== 'frame');
+    expect(Object.keys(keys).sort()).toEqual(shown.map((step) => step.id).sort());
+    for (const step of shown) {
+      const key = keys[step.id];
+      if (key === undefined) {
+        throw new Error(`no close-up for ${step.id}`);
+      }
+      const state = at(step.hold);
+      const values = {
+        azimuth: key.azimuth,
+        elevation: key.elevation,
+        distance: key.distance,
+        targetX: key.target.x,
+        targetY: key.target.y,
+        targetZ: key.target.z,
+        fov: key.fov,
+      };
+      for (const id of CAMERA_TRACKS) {
+        expect(state[id], `${step.id} ${id}`).toBeCloseTo(values[id], 9);
+      }
+      expect(state.focusRange, step.id).toBe(shots.focus.focusRange);
+      expect(state.bokehScale, step.id).toBe(shots.focus.bokehScale);
+    }
+    /* A slight blur: shallower than at rest, far softer than the engine's. */
+    expect(shots.focus.focusRange).toBeLessThan(POSTFX_CONFIG.dof.focusRange);
+    expect(shots.focus.focusRange).toBeGreaterThan(focus.engine.focusRange * 2);
+    expect(shots.focus.bokehScale).toBeLessThan(focus.engine.bokehScale);
+  });
+
   it('flies in on the engine with a shallow focus, and turns the exploded view with the mouse', () => {
     const plan = PLANS.full;
     const at = player(plan);
-    const { cameras } = DISASSEMBLY_CONFIG.full;
+    const { cameras, shots, focus } = DISASSEMBLY_CONFIG.full;
     const closest = Math.min(
-      ...LAYER_IDS.filter((id) => id !== 'engine').map((id) => cameras[id].distance),
+      cameras.chassis.distance,
+      ...Object.values(shots.keys).map((key) => key.distance),
     );
     const engine = plan.steps.filter((step) => step.layer === 'engine');
     for (const step of engine.slice(1)) {
       const state = at(step.hold);
-      expect(state.distance).toBeLessThan(closest * 0.6);
-      expect(state.focusRange).toBeLessThan(POSTFX_CONFIG.dof.focusRange);
+      expect(state.distance).toBeCloseTo(cameras.engine.distance, 9);
+      expect(state.distance).toBeLessThan(closest);
+      expect(state.focusRange).toBe(focus.engine.focusRange);
     }
     const hold = at((plan.phases.holdStart + plan.phases.reassemblyStart) / 2);
     expect(hold.orbit).toBe(1);
-    expect(hold.distance).toBeGreaterThan(closest);
+    expect(hold.distance).toBeGreaterThan(cameras.chassis.distance);
     expect(at(plan.phases.reassemblyEnd).orbit).toBe(0);
   });
 
-  it('clicks the camera as each layer lands and flashes the headlight at the end', () => {
+  it('keeps the engine fly-in of stage 5 as it was, from the frame view', () => {
+    /* Stage 5: 0.2-screen steps; the camera from the chassis key 0.25 before the first one, over two. */
     const plan = PLANS.full;
-    expect(plan.tracks.kick.steps.filter((step) => step.to === 1)).toHaveLength(
-      DISASSEMBLY_LAYERS.length,
+    const { cameras, focus } = DISASSEMBLY_CONFIG.full;
+    const engine = plan.steps.filter((step) => step.layer === 'engine');
+    const first = engine[0]?.start ?? Number.NaN;
+    for (const [k, step] of engine.entries()) {
+      expect(step.start - first).toBeCloseTo(k * 0.2, 9);
+      const steps = (id: TrackId) => plan.tracks[id].steps.filter((s) => s.at < first + 2);
+      const [out] = steps(amountTrack(step.id));
+      expect(out?.at).toBeCloseTo(step.start, 9);
+      expect(out?.duration).toBeCloseTo(0.16, 9);
+      expect(out?.ease).toBe('power2.inOut');
+      const [labelIn, labelOut] = steps(labelTrack(step.id));
+      expect(labelIn?.at).toBeCloseTo(step.start + 0.04, 9);
+      expect(labelIn?.duration).toBeCloseTo(0.06, 9);
+      expect(labelIn?.ease).toBe('power2.out');
+      expect(labelOut?.at).toBeCloseTo(step.start + 0.2, 9);
+      expect(labelOut?.duration).toBeCloseTo(0.04, 9);
+      expect(labelOut?.ease).toBe('power1.in');
+    }
+    const engineKey = {
+      azimuth: cameras.engine.azimuth,
+      elevation: cameras.engine.elevation,
+      distance: cameras.engine.distance,
+      targetX: cameras.engine.target.x,
+      targetY: cameras.engine.target.y,
+      targetZ: cameras.engine.target.z,
+      fov: cameras.engine.fov,
+      focusRange: focus.engine.focusRange,
+      bokehScale: focus.engine.bokehScale,
+    };
+    const frameKey = {
+      azimuth: cameras.chassis.azimuth,
+      elevation: cameras.chassis.elevation,
+      distance: cameras.chassis.distance,
+      targetX: cameras.chassis.target.x,
+      targetY: cameras.chassis.target.y,
+      targetZ: cameras.chassis.target.z,
+      fov: cameras.chassis.fov,
+      focusRange: POSTFX_CONFIG.dof.focusRange,
+      bokehScale: POSTFX_CONFIG.dof.bokehScale,
+    };
+    for (const id of Object.keys(engineKey) as (keyof typeof engineKey)[]) {
+      const track = plan.tracks[id];
+      const index = track.steps.findIndex((s) => Math.abs(s.at - (first - 0.25)) < 1e-9);
+      const fly = track.steps[index];
+      const before = track.steps[index - 1];
+      if (fly === undefined) {
+        /* Tracks the two keys share (the FOV) do not move. */
+        expect(engineKey[id], id).toBe(frameKey[id]);
+        continue;
+      }
+      expect(fly.to, id).toBe(engineKey[id]);
+      expect(fly.duration, id).toBeCloseTo(0.4, 9);
+      expect(fly.ease, id).toBe('sine.inOut');
+      const from = before?.to ?? track.from;
+      expect(from, id).toBeCloseTo(frameKey[id], 9);
+      expect((before?.at ?? 0) + (before?.duration ?? 0), id).toBeLessThanOrEqual(first - 0.25);
+    }
+  });
+
+  it('moves the parts and the camera softly: longer travels that start and end at rest', () => {
+    for (const plan of Object.values(PLANS)) {
+      const moving: TrackId[] = [
+        ...CAMERA_TRACKS,
+        'focusRange',
+        'bokehScale',
+        ...OBJECT_IDS.map(amountTrack),
+      ];
+      for (const id of moving) {
+        for (const step of plan.tracks[id].steps) {
+          expect(step.ease, id).toMatch(/\.inOut$/);
+        }
+      }
+    }
+    /* Stage 5 slid a part out in 0.16 screens and home in 0.16, with a camera click per layer. */
+    const plan = PLANS.full;
+    for (const step of plan.steps.filter((each) => each.layer !== 'engine')) {
+      const [out, home] = plan.tracks[amountTrack(step.id)].steps;
+      expect(out?.duration, step.id).toBeGreaterThan(0.19);
+      expect(home?.duration, step.id).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('glides the layers home, then flashes the headlight once the bike is whole', () => {
+    const plan = PLANS.full;
+    expect(Object.keys(plan.tracks)).not.toContain('kick');
+    const landed = Math.max(
+      ...OBJECT_IDS.map((id) => {
+        const home = plan.tracks[amountTrack(id)].steps.at(-1);
+        return (home?.at ?? 0) + (home?.duration ?? 0);
+      }),
     );
     const flashes = plan.tracks.flash.steps;
     expect(flashes.map((step) => step.to)).toEqual([1, 0]);
-    expect(flashes[0]?.at ?? 0).toBeGreaterThan(plan.phases.reassemblyStart);
-    const kicks = plan.tracks.kick.steps;
-    expect(kicks.at(-1)?.to).toBe(0);
+    expect(flashes[0]?.at ?? 0).toBeGreaterThanOrEqual(landed - 1e-9);
+    const fall = flashes[1];
+    expect((fall?.at ?? 0) + (fall?.duration ?? 0)).toBeLessThanOrEqual(
+      plan.phases.reassemblyEnd + 1e-9,
+    );
   });
 
-  it('keeps the reduced variant to a straight dolly: no orbit, click, flash or drag', () => {
+  it('keeps the reduced variant to a straight dolly: no orbit, close-up, flash or drag', () => {
     const plan = PLANS.reduced;
-    for (const id of ['azimuth', 'elevation', 'fov', 'kick', 'flash', 'orbit'] as const) {
+    for (const id of ['azimuth', 'elevation', 'fov', 'flash', 'orbit'] as const) {
       expect(plan.tracks[id].steps, id).toHaveLength(0);
     }
     expect(plan.tracks.focusRange.steps).toHaveLength(0);

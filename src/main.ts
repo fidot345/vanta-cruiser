@@ -2,8 +2,10 @@ import './styles/tokens.css';
 import './styles/base.css';
 import { parseIntroMode, type IntroMode } from './animation/intro.ts';
 import { buildScrollPlan, orbitOfView, type ScrollTimelinePlan } from './animation/timeline.ts';
-import { createApp, type App } from './app.ts';
+import { parseDriveOutAt } from './animation/drive-out.ts';
+import { createApp, type App, type FinaleHooks } from './app.ts';
 import { DISASSEMBLY_CONFIG } from './config/disassembly.ts';
+import { DRIVE_OUT_CONFIG } from './config/drive-out.ts';
 import { INTRO_CONFIG } from './config/intro.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
 import { SCROLL_CONFIG } from './config/scroll.ts';
@@ -29,8 +31,12 @@ import { createLoader } from './ui/loader.ts';
 import { createRasterPrime } from './ui/raster-prime.ts';
 import { createGate } from './ui/mobile-gate.ts';
 
-/** `intro`: the drive-in plays with the scroll locked; `ready`: the scroll is free. */
-type AppState = 'booting' | 'gated' | 'no-webgl' | 'loading' | 'intro' | 'ready' | 'error';
+/**
+ * `intro`: the drive-in plays with the scroll locked; `outro`: the bike rides off at the end
+ * of the scroll, the scroll locked (the drive-in follows); `ready`: the scroll is free.
+ */
+type AppState =
+  'booting' | 'gated' | 'no-webgl' | 'loading' | 'intro' | 'outro' | 'ready' | 'error';
 
 function setState(state: AppState): void {
   document.documentElement.dataset.state = state;
@@ -91,13 +97,16 @@ async function boot(container: HTMLElement): Promise<void> {
   setState('loading');
   const search = window.location.search;
   const cameraView = parseCameraView(search);
+  /* ?driveOutAt= is a still of the ride-off: the scroll scene at its end, the bike on its way. */
+  const driveOutAt = cameraView === null ? parseDriveOutAt(search) : null;
   /* ?scrollAt= is a still of the scroll scene: the drive-in is skipped, the scene at rest. */
-  const scrollAt = cameraView === null ? parseScrollAt(search) : null;
+  const scrollAt = cameraView === null ? (driveOutAt === null ? parseScrollAt(search) : 1) : null;
   const introMode: IntroMode =
     scrollAt === null ? parseIntroMode(search, cameraView) : { kind: 'skip' };
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const plan = reducedMotion ? INTRO_CONFIG.reduced : INTRO_CONFIG.full;
   const scrollPlan = reducedMotion ? DISASSEMBLY_CONFIG.reduced : DISASSEMBLY_CONFIG.full;
+  const driveOutPlan = reducedMotion ? DRIVE_OUT_CONFIG.reduced : DRIVE_OUT_CONFIG.full;
   const scrollTimeline = buildScrollPlan({
     plan: scrollPlan,
     hero: orbitOfView(DISASSEMBLY_CONFIG.heroView),
@@ -131,6 +140,24 @@ async function boot(container: HTMLElement): Promise<void> {
   /* What the scroll scene's overlay draws, painted unseen under cover of the loader. */
   const prime = scrollUi === null ? null : createRasterPrime(document.body);
 
+  /* The chain at the end of the scroll; stills of the scroll scene and the ride-off have none. */
+  const finale = (smooth: ScrollSource): FinaleHooks => ({
+    onDriveOut: () => {
+      scroll.lock();
+      smooth.stop();
+      setState('outro');
+    },
+    onDriveIn: () => {
+      smooth.jump(0);
+      setState('intro');
+    },
+    onDone: () => {
+      setState('ready');
+      scroll.unlock();
+      smooth.start();
+    },
+  });
+
   const loader = createLoader(document.body);
   const app: App = await createApp({
     container,
@@ -141,10 +168,20 @@ async function boot(container: HTMLElement): Promise<void> {
     scroll:
       source === null || scrollUi === null
         ? null
-        : { timeline: scrollTimeline, plan: scrollPlan, source, ui: scrollUi },
+        : {
+            timeline: scrollTimeline,
+            plan: scrollPlan,
+            source,
+            ui: scrollUi,
+            driveOut: driveOutPlan,
+            finale: scrollAt === null ? finale(source) : null,
+          },
   });
   prime?.dispose();
   appRef = app;
+  if (driveOutAt !== null) {
+    app.driveOut?.seek(driveOutAt);
+  }
   app.start();
 
   /* A desktop window narrowed below the breakpoint pauses the scene behind the gate. */

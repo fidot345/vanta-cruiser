@@ -1,10 +1,12 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { createScrollScene, type ScrollScene } from './animation/disassembly.ts';
+import { createDriveOut, type DriveOut } from './animation/drive-out.ts';
 import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
 import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
 import { CAMERA_CONFIG, type CameraViewId } from './config/camera.ts';
 import { DISASSEMBLY_CONFIG, type ScrollPlan } from './config/disassembly.ts';
+import type { DriveOutPlan } from './config/drive-out.ts';
 import { EXPLODE_CONFIG } from './config/explode.ts';
 import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
@@ -33,6 +35,8 @@ export interface App {
   intro: Intro;
   /** Disassembly, exploded view and reassembly on the scroll; null for stills of the views. */
   scroll: ScrollScene | null;
+  /** The ride-off after the reassembly; null without the scroll scene. */
+  driveOut: DriveOut | null;
   /** Handles for the dev GUI. */
   readonly debug: {
     renderer: WebGLRenderer;
@@ -67,7 +71,24 @@ export interface AppOptions {
     plan: ScrollPlan;
     source: ScrollSource;
     ui: { callouts: Callouts; parts: PartsList; hint: OrbitHint };
+    /** The ride-off after the reassembly (the full or the reduced-motion plan). */
+    driveOut: DriveOutPlan;
+    /** The page's side of the chain at the end of the scroll; null for stills (no chain). */
+    finale: FinaleHooks | null;
   } | null;
+}
+
+/**
+ * The chain at the end of the scroll (stage 5b): the bike, whole again, rides off, then the
+ * drive-in plays again. The page locks its scroll for it and is back at the top after.
+ */
+export interface FinaleHooks {
+  /** The bike rides off: the scroll stops. */
+  onDriveOut: () => void;
+  /** The screen is black: the page goes back to the top and the drive-in replays. */
+  onDriveIn: () => void;
+  /** The drive-in has ended at the hero: the scroll is free again. */
+  onDone: () => void;
 }
 
 type BootTask = keyof typeof LOADER_CONFIG.weights;
@@ -175,6 +196,24 @@ export async function createApp({
           },
         );
 
+  /*
+   * Made from the rest scene too, which is where the reassembly ends, and before the drive-in
+   * is sought to its black first frame: it keeps the rest exposure.
+   */
+  const driveOut: DriveOut | null =
+    scrollOptions === null
+      ? null
+      : createDriveOut(
+          {
+            bike,
+            camera,
+            target,
+            view: cameraView ?? CAMERA_CONFIG.defaultView,
+            renderer,
+          },
+          scrollOptions.driveOut,
+        );
+
   /* Made after the warm-up, from the rest scene; it ends exactly there. */
   const intro = createIntro(
     {
@@ -202,6 +241,23 @@ export async function createApp({
     introDone = true;
   });
   const scrollSource = scrollOptions?.source ?? null;
+  const finale = scrollOptions?.finale ?? null;
+
+  /*
+   * End of the scroll: the bike rides off, then the drive-in plays again from black. The
+   * scroll scene stands still meanwhile; once the page is back at the top it shows the
+   * hero, the very scene the drive-in ends on.
+   */
+  let finaleRunning = false;
+  const runFinale = async (hooks: FinaleHooks, ride: DriveOut): Promise<void> => {
+    finaleRunning = true;
+    hooks.onDriveOut();
+    await ride.play();
+    hooks.onDriveIn();
+    await intro.replay();
+    finaleRunning = false;
+    hooks.onDone();
+  };
 
   const loop = new Loop(renderer, (deltaMs, timeMs) => {
     const change = quality.sample(deltaMs);
@@ -210,9 +266,13 @@ export async function createApp({
     }
     scrollSource?.raf(timeMs);
     intro.update(deltaMs);
-    if (scroll !== null && scrollSource !== null && introDone) {
+    if (scroll !== null && scrollSource !== null && introDone && !finaleRunning) {
       scroll.update(deltaMs, scrollSource.progress);
+      if (finale !== null && driveOut !== null && scroll.phase === 'assembled') {
+        void runFinale(finale, driveOut);
+      }
     }
+    driveOut?.update(deltaMs);
     postFx.render(deltaMs / 1000);
   });
 
@@ -236,6 +296,7 @@ export async function createApp({
     dispose: () => {
       loop.stop();
       intro.dispose();
+      driveOut?.dispose();
       scroll?.dispose();
       stopResize();
       stopDprWatch();
@@ -249,6 +310,7 @@ export async function createApp({
     },
     intro,
     scroll,
+    driveOut,
     debug: { renderer, scene, camera, target, lights, postFx, quality, bike, applyQualityState },
   };
 }

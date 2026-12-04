@@ -52,7 +52,11 @@ export interface ScrollSource {
   readonly progress: number;
   /** Scrolls to a share of the range. */
   scrollTo: (progress: number) => void;
+  /** Puts the page at a share of the range at once, also while stopped. */
+  jump: (progress: number) => void;
   start: () => void;
+  /** Stops following the wheel and the keys (the scroll lock does the rest). */
+  stop: () => void;
   dispose: () => void;
 }
 
@@ -86,8 +90,14 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     scrollTo: (progress) => {
       lenis.scrollTo(progress * lenis.limit, { duration: options.jumpSeconds });
     },
+    jump: (progress) => {
+      lenis.scrollTo(progress * lenis.limit, { immediate: true, force: true });
+    },
     start: () => {
       lenis.start();
+    },
+    stop: () => {
+      lenis.stop();
     },
     dispose: () => {
       lenis.destroy();
@@ -101,7 +111,9 @@ export function frozenScroll(progress: number): ScrollSource {
     raf: () => undefined,
     progress,
     scrollTo: () => undefined,
+    jump: () => undefined,
     start: () => undefined,
+    stop: () => undefined,
     dispose: () => undefined,
   };
 }

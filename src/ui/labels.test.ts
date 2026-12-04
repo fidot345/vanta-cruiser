@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DISASSEMBLY_CONFIG } from '../config/disassembly.ts';
-import { placeCallout, type CalloutAnchor, type CalloutFrame } from './labels.ts';
+import {
+  placeCallout,
+  snapLine,
+  snapToDevice,
+  type CalloutAnchor,
+  type CalloutFrame,
+} from './labels.ts';
 
 const LAYOUT = DISASSEMBLY_CONFIG.callout;
 const BLOCK = 92;
@@ -56,5 +62,35 @@ describe('callout layout', () => {
   it('flips to the other side at the parts list', () => {
     const nearList = placeCallout(at(1500, 400), FRAME, BLOCK, LAYOUT);
     expect(nearList.side).toBe(-1);
+  });
+});
+
+describe('crisp callouts (stage 5b)', () => {
+  const onGrid = (value: number, dpr: number): boolean =>
+    Math.abs(value * dpr - Math.round(value * dpr)) < 1e-9;
+
+  it('puts the label box on whole device pixels at DPR 1, 1.25, 1.5 and 2', () => {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      for (const value of [0, 12.3, 99.5, 431.74, 1077.01]) {
+        const snapped = snapToDevice(value, dpr);
+        expect(onGrid(snapped, dpr), `${String(value)} @ ${String(dpr)}`).toBe(true);
+        expect(Math.abs(snapped - value)).toBeLessThanOrEqual(0.5 / dpr + 1e-9);
+      }
+    }
+  });
+
+  it('lays a thin line over whole device pixel rows', () => {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      for (const width of [1, 1.5, 2]) {
+        for (const value of [0, 12.3, 99.5, 431.74]) {
+          const centre = snapLine(value, width, dpr);
+          const where = `${String(value)} w${String(width)} @ ${String(dpr)}`;
+          expect(Math.abs(centre - value), where).toBeLessThanOrEqual(0.5 / dpr + 1e-9);
+          /* Its edges: a whole number of rows when the width is, else its top on a row. */
+          const top = centre - width / 2;
+          expect(onGrid(top, dpr), where).toBe(true);
+        }
+      }
+    }
   });
 });

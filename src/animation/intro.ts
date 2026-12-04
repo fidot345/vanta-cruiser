@@ -102,6 +102,11 @@ export interface Intro {
   readonly finished: Promise<void>;
   /** Starts advancing the drive-in with the render loop. */
   play: () => void;
+  /**
+   * Plays the drive-in again from its first, black frame (after the drive-out, stage 5b);
+   * resolves when it has ended at the rest scene.
+   */
+  replay: () => Promise<void>;
   /** Holds the drive-in at a time, s. */
   seek: (time: number) => void;
   /** Jumps to the end: the scene at rest. */
@@ -138,6 +143,7 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
   const finished = new Promise<void>((resolve) => {
     resolveFinished = resolve;
   });
+  let resolveReplay: (() => void) | null = null;
 
   const placeCamera = (pose: DrivePose): void => {
     const away = 1 - state.camera;
@@ -191,6 +197,8 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
       done = true;
       resolveFinished();
     }
+    resolveReplay?.();
+    resolveReplay = null;
   };
 
   const seek = (at: number): void => {
@@ -214,6 +222,12 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
         playing = true;
       }
     },
+    replay: () =>
+      new Promise<void>((resolve) => {
+        resolveReplay = resolve;
+        seek(0);
+        playing = true;
+      }),
     seek,
     complete,
     update: (deltaMs) => {

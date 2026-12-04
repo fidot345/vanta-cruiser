@@ -88,6 +88,23 @@ export function placeCallout(
   };
 }
 
+/**
+ * A position on whole device pixels. Text moved by a fraction of a pixel is resampled when
+ * the layer is composited and reads soft; on whole pixels it stays as the font rendered it.
+ */
+export function snapToDevice(value: number, dpr: number): number {
+  return Math.round(value * dpr) / dpr;
+}
+
+/**
+ * Centre of a horizontal line `width` CSS pixels thick that covers whole device pixel rows,
+ * near `value`: a 1 px line on a pixel boundary is drawn half-bright over two rows.
+ */
+export function snapLine(value: number, width: number, dpr: number): number {
+  const half = (width * dpr) / 2;
+  return (Math.round(value * dpr - half) + half) / dpr;
+}
+
 export interface CalloutContent {
   id: ObjectId;
   /** "07 / 35". */
@@ -122,7 +139,8 @@ interface Entry {
 /**
  * Callouts of the disassembly (BRIEF section 1 item 2): for each object a copper leader
  * line from a dot on the part to its name and 2–3 facts (src/data/specs.ts). One layer over
- * the scene, no pointer events; only the visible callouts are touched each frame.
+ * the scene, no pointer events; only the visible callouts are touched each frame. The text
+ * block and the horizontal leg sit on whole device pixels, so they stay crisp as they move.
  */
 export function createCallouts(
   parent: HTMLElement,
@@ -168,6 +186,8 @@ export function createCallouts(
   }
   parent.appendChild(root);
 
+  /* Thickness of the leader line (--line-thin), read once the first callout shows. */
+  let lineWidth = 0;
   const hide = (entry: Entry): void => {
     if (entry.shown) {
       entry.shown = false;
@@ -198,9 +218,21 @@ export function createCallouts(
       if (entry.height === 0) {
         entry.height = entry.block.offsetHeight;
       }
+      if (lineWidth === 0) {
+        lineWidth = Number.parseFloat(getComputedStyle(entry.line).strokeWidth) || 1;
+      }
+      const dpr = window.devicePixelRatio || 1;
       const place = placeCallout(anchor, frame, entry.height, layout);
-      const r = (value: number): string => value.toFixed(1);
-      const key = `${r(opacity)}|${r(place.anchor.x)},${r(place.anchor.y)}|${r(place.elbow.x)},${r(place.elbow.y)}|${place.side}|${String(place.up)}`;
+      const legY = snapLine(place.elbow.y, lineWidth, dpr);
+      const elbowX = snapToDevice(place.elbow.x, dpr);
+      const endX = snapToDevice(place.end.x, dpr);
+      const boxX = snapToDevice(place.box.x, dpr);
+      const boxY = snapToDevice(place.box.y, dpr);
+      const r = (value: number): string => String(Math.round(value * 1000) / 1000);
+      /* The dot and the diagonal leg are antialiased anyway: a tenth of a pixel will do. */
+      const anchorX = place.anchor.x.toFixed(1);
+      const anchorY = place.anchor.y.toFixed(1);
+      const key = `${opacity.toFixed(3)}|${anchorX},${anchorY}|${r(elbowX)},${r(legY)},${r(endX)}|${r(boxX)},${r(boxY)}`;
       if (key === entry.key) {
         return;
       }
@@ -210,12 +242,12 @@ export function createCallouts(
       entry.block.style.opacity = alpha;
       entry.line.setAttribute(
         'points',
-        `${r(place.anchor.x)},${r(place.anchor.y)} ${r(place.elbow.x)},${r(place.elbow.y)} ${r(place.end.x)},${r(place.end.y)}`,
+        `${anchorX},${anchorY} ${r(elbowX)},${r(legY)} ${r(endX)},${r(legY)}`,
       );
-      entry.dot.setAttribute('cx', r(place.anchor.x));
-      entry.dot.setAttribute('cy', r(place.anchor.y));
+      entry.dot.setAttribute('cx', anchorX);
+      entry.dot.setAttribute('cy', anchorY);
       entry.block.dataset.side = place.side === 1 ? 'right' : 'left';
-      entry.block.style.transform = `translate3d(${r(place.box.x)}px, ${r(place.box.y)}px, 0)`;
+      entry.block.style.transform = `translate(${r(boxX)}px, ${r(boxY)}px)`;
     },
     dispose: () => {
       root.remove();
