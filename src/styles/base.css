@@ -237,6 +237,11 @@ html[data-scroll='free'] {
   stroke-width: 1.5px;
 }
 
+/*
+ * No will-change: with it the browser keeps the text's first raster and slides it to each
+ * new position by resampling, which blurs it as soon as the callout moves. Its position is
+ * on whole device pixels (src/ui/labels.ts).
+ */
 .callout {
   position: absolute;
   top: 0;
@@ -244,7 +249,6 @@ html[data-scroll='free'] {
   text-shadow:
     0 0 2px var(--color-scrim),
     0 0 14px var(--color-scrim);
-  will-change: transform, opacity;
 }
 
 .callout[data-side='left'] {
@@ -280,13 +284,19 @@ html[data-scroll='free'] {
   color: var(--color-text-muted);
 }
 
+/*
+ * Centred by layout, not by translateY(-50%): half of an odd height put the list between
+ * pixel rows, and its rules and text were drawn soft.
+ */
 .parts {
   position: fixed;
-  top: 50%;
+  top: 0;
+  bottom: 0;
   right: clamp(1.5rem, 3vw, 3.5rem);
   z-index: 6;
   width: 13.5rem;
-  transform: translateY(-50%);
+  height: fit-content;
+  margin-block: auto;
 }
 
 /* A soft shade behind the list, so parts flying behind it do not cut into the text. */
@@ -435,13 +445,15 @@ html[data-scroll='free'] {
   }
 }
 
+/* Centred by layout across the frame, not by translateX(-50%), which can land between pixels. */
 .orbit-hint {
   position: fixed;
+  right: 0;
   bottom: 4vh;
-  left: 50%;
+  left: 0;
   z-index: 6;
   margin: 0;
-  transform: translateX(-50%);
+  text-align: center;
   font-size: 0.6875rem;
   font-weight: 500;
   letter-spacing: var(--tracking-caps);

@@ -105,8 +105,8 @@ function shapeOf(node: Bike['objects'][ObjectId]): PartShape {
 /**
  * Disassembly, exploded view and reassembly of stage 5, on the master timeline scrubbed by
  * the page scroll: each object slides along its explode vector (src/bike/assembly.ts) with
- * its callout up, the camera follows the layers, the exploded view can be turned with the
- * mouse, and the reassembly clicks the camera and flashes the headlight.
+ * its callout up while the camera flies to it, the exploded view can be turned with the
+ * mouse, and the reassembly glides the layers home and flashes the headlight.
  */
 export function createScrollScene(
   scene: ScrollSceneTargets,
@@ -151,8 +151,7 @@ export function createScrollScene(
       Math.sin(elevation),
       Math.cos(elevation) * Math.sin(azimuth),
     );
-    const distance = state.distance - state.kick * (options.plan.reassembly.kick?.distance ?? 0);
-    camera.position.copy(target).addScaledVector(offset, distance);
+    camera.position.copy(target).addScaledVector(offset, state.distance);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
     /* Lens shift: the film moves right by the share of the frame, the picture slides left. */

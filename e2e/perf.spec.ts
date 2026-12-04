@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SCROLL_PLANS, explodedShare, holdShare } from './scroll-plan.ts';
 
 /**
  * Frame-rate probe for the model. Vsync and the frame-rate cap are disabled so the numbers
@@ -158,9 +159,10 @@ interface Rate {
 
 /**
  * The scroll scene, high at DPR 1: the wheel runs through the whole disassembly, the
- * exploded view and the reassembly while every frame is recorded; then the scene stands
- * still at its heaviest frames (the engine close-up with its shallow focus, the exploded
- * view with every part apart), measured like the tiers.
+ * exploded view and the reassembly while every frame is recorded, then the ride-off and the
+ * drive-in that follow it (stage 5b); then the scene stands still at its heaviest frames (a
+ * part's close-up and the engine's with their shallow focus, the exploded view with every
+ * part apart), measured like the tiers.
  */
 test('fps while scrolling the disassembly and at its heaviest frames, high at DPR 1', async ({
   browser,
@@ -179,12 +181,20 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
   await page.mouse.move(720, 450);
   await page.evaluate(() => {
     const frames: number[] = [];
-    Object.assign(window, { scrollFrames: frames });
+    const marks: Record<string, number> = {};
+    Object.assign(window, { scrollFrames: frames, scrollMarks: marks });
     const tick = (now: number): void => {
       frames.push(now);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    const root = document.documentElement;
+    new MutationObserver(() => {
+      const state = root.dataset.state;
+      if (state !== undefined && !(state in marks)) {
+        marks[state] = performance.now();
+      }
+    }).observe(root, { attributes: true, attributeFilter: ['data-state'] });
   });
   const from = await page.evaluate(() => performance.now());
   const started = Date.now();
@@ -196,26 +206,37 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
     await page.waitForTimeout(40);
   }
   const reached = await page.locator('html').getAttribute('data-phase');
-  const scroll = await page.evaluate((start): Rate & { seconds: number } => {
-    const frames = (window as unknown as { scrollFrames: number[] }).scrollFrames.filter(
-      (time) => time >= start,
-    );
-    let worst = 0;
-    for (let index = 1; index < frames.length; index += 1) {
-      worst = Math.max(worst, (frames[index] ?? 0) - (frames[index - 1] ?? 0));
-    }
-    const span = (frames.at(-1) ?? start) - (frames[0] ?? start);
-    return {
-      fps: ((frames.length - 1) * 1000) / Math.max(span, 1),
-      worstMs: worst,
-      seconds: span / 1000,
+  await expect(page.locator('html')).toHaveAttribute('data-state', 'outro', { timeout: 5000 });
+  await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
+  type Run = Rate & { seconds: number };
+  const { scroll, finale } = await page.evaluate((start): { scroll: Run; finale: Run } => {
+    const { scrollFrames, scrollMarks } = window as unknown as {
+      scrollFrames: number[];
+      scrollMarks: Record<string, number>;
     };
+    const rate = (from: number, to: number): Run => {
+      const frames = scrollFrames.filter((time) => time >= from && time <= to);
+      let worst = 0;
+      for (let index = 1; index < frames.length; index += 1) {
+        worst = Math.max(worst, (frames[index] ?? 0) - (frames[index - 1] ?? 0));
+      }
+      const span = (frames.at(-1) ?? from) - (frames[0] ?? from);
+      return {
+        fps: ((frames.length - 1) * 1000) / Math.max(span, 1),
+        worstMs: worst,
+        seconds: span / 1000,
+      };
+    };
+    const outro = scrollMarks.outro ?? start;
+    return { scroll: rate(start, outro), finale: rate(outro, scrollMarks.ready ?? outro) };
   }, from);
 
   const still: string[] = [];
+  const plan = SCROLL_PLANS.full;
   for (const [name, at] of [
-    ['engine close-up', 0.5731],
-    ['exploded view', 0.74],
+    ['tank close-up', holdShare(plan, 'tank')],
+    ['engine close-up', holdShare(plan, 'starter')],
+    ['exploded view', explodedShare(plan)],
   ] as const) {
     await page.goto(`/?quality=high&scrollAt=${String(at)}`);
     await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
@@ -244,10 +265,13 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
   const report =
     `scroll scene (${scroll.seconds.toFixed(1)} s to ${reached ?? '?'}) high, DPR 1: ` +
     `${scroll.fps.toFixed(1)} FPS, longest frame ${scroll.worstMs.toFixed(1)} ms\n` +
+    `ride-off and drive-in (${finale.seconds.toFixed(1)} s): ` +
+    `${finale.fps.toFixed(1)} FPS, longest frame ${finale.worstMs.toFixed(1)} ms\n` +
     still.join('\n');
   await test.info().attach('fps scroll scene', { body: report, contentType: 'text/plain' });
   console.log(report);
   expect(reached).toBe('assembled');
   expect(scroll.fps).toBeGreaterThan(0);
+  expect(finale.fps).toBeGreaterThan(0);
   await context.close();
 });

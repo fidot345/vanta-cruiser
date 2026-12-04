@@ -41,6 +41,32 @@ export interface Span {
   ease: EaseName;
 }
 
+/** One object's step of the disassembly. */
+export interface StepPlan {
+  /** Length of the step, screens; its label holds until the next one starts. */
+  length: number;
+  /** Shares of the length from the start of the step: the object slides out, its label fades in. */
+  move: Span;
+  labelIn: Span;
+  /** The label fades out from the end of the step (the start of the next one), share of the length. */
+  labelOut: Span;
+}
+
+/**
+ * Close-ups of the disassembly: as each part comes off, the camera flies to it, the part in
+ * the free part of the frame, its callout beside it and the background slightly out of focus.
+ */
+export interface ShotPlan {
+  /** The camera of each part; a part without one gets its layer's key (cameras). */
+  keys: Readonly<Partial<Record<ObjectId, OrbitKey>>>;
+  /** The flight to a part: from `lead` × its step before the step starts, for `duration` × it. */
+  lead: number;
+  duration: number;
+  ease: EaseName;
+  /** Depth of field on a part's close-up: shallow enough to soften what is behind it. */
+  focus: FocusKey;
+}
+
 /** Headlight flash at the end of the reassembly, per quality tier (cf. INTRO_CONFIG.flash). */
 export interface ReassemblyFlash {
   ledPeak: number;
@@ -70,23 +96,23 @@ export interface ScrollPlan {
   hudIn: Span;
   /** The first object starts coming off here, screens. */
   firstStep: number;
-  /** Every object has a step of this length, screens; its label holds until the next one. */
-  stepLength: number;
-  /** Inside a step, shares of stepLength: the object slides out, its label fades in. */
-  move: Span;
-  labelIn: Span;
-  /** The label fades out from the start of the next step, share of stepLength. */
-  labelOut: Span;
+  /** Every object's step, except in the layers of layerSteps. */
+  step: StepPlan;
+  layerSteps: Readonly<Partial<Record<LayerId, StepPlan>>>;
+  /** Still screens before a layer's first step. */
+  layerGaps: Readonly<Partial<Record<LayerId, number>>>;
   /**
-   * Camera on each layer. The move to it starts cameraLead screens before the layer's
-   * first step and lasts as long as the layer, or as cameraSteps of its steps (the engine
-   * fly-in). Null: the camera only dollies straight back from the hero view (reduced
+   * Camera on a layer without close-ups. The move to it starts cameraLead screens before the
+   * layer's first step and lasts as long as the layer, or as cameraSteps of its steps (the
+   * engine fly-in). Null: the camera only dollies straight back from the hero view (reduced
    * motion).
    */
-  cameras: Readonly<Record<LayerId, OrbitKey>> | null;
+  cameras: Readonly<Partial<Record<LayerId, OrbitKey>>> | null;
   cameraLead: number;
   cameraSteps: Readonly<Partial<Record<LayerId, number>>>;
   cameraEase: EaseName;
+  /** Close-ups of the parts; null: the layer cameras only. */
+  shots: ShotPlan | null;
   /** Depth of field while a layer is shown (the engine); the rest value elsewhere. */
   focus: Readonly<Partial<Record<LayerId, FocusKey>>>;
   /** Wheels turn about the vertical to face the camera as they come off, degrees. */
@@ -101,7 +127,7 @@ export interface ScrollPlan {
     /** The mouse orbit fades in and out over this round the pause; null: no orbit. */
     orbitFade: number | null;
   };
-  /** Reassembly: layers snap back in reverse order, the camera clicks on each; screens. */
+  /** Reassembly: layers glide back in reverse order; screens. */
   reassembly: {
     /** Gap from the end of the pause to the first layer. */
     lead: number;
@@ -110,8 +136,6 @@ export interface ScrollPlan {
     /** One object's travel home, and the stagger inside a layer. */
     move: Span;
     stagger: number;
-    /** Camera click as a layer lands: a jolt towards the bike, metres, rise and settle. */
-    kick: { distance: number; rise: Span; settle: Span } | null;
     /** The camera flies from the exploded view back to the hero view. */
     camera: Span;
     /** Headlight flash once the bike is whole (shares after the last landing). */
@@ -187,57 +211,53 @@ export const DISASSEMBLY_LAYERS: readonly { id: LayerId; objects: readonly Objec
   },
 ];
 
+/** The engine layer's steps as stage 5 set them: its fly-in is kept as it was (stage 5b). */
+const ENGINE_STEP: StepPlan = {
+  length: 0.2,
+  move: { at: 0, duration: 0.8, ease: 'power2.inOut' },
+  labelIn: { at: 0.2, duration: 0.3, ease: 'power2.out' },
+  labelOut: { at: 0, duration: 0.2, ease: 'power1.in' },
+};
+
+/** A close-up of a part at its exploded position (src/config/explode.ts), metres and degrees. */
+const shot = (
+  azimuth: number,
+  elevation: number,
+  distance: number,
+  x: number,
+  y: number,
+  z: number,
+): OrbitKey => ({ azimuth, elevation, distance, target: { x, y, z }, fov: FOV });
+
 /**
  * Disassembly, exploded view and reassembly (BRIEF section 1 items 2–4). The disassembly
- * takes 7.3 screens, one step per object, the camera slowly circling from the hero view
- * round the right side; for the engine it flies in and the depth of field blurs the rest.
- * The exploded view pulls back and holds for 1.5 screens; the reassembly takes 2.2.
+ * takes 8 screens, one step per object. As each part comes off the camera flies to it,
+ * circling the right side of the bike, and the depth of field softens what is behind it;
+ * the frame is shown whole, then the camera flies in on the engine as in stage 5. The
+ * exploded view pulls back and holds for 1.5 screens; the reassembly glides the layers home
+ * over 3.2 screens.
  */
 export const DISASSEMBLY_CONFIG = {
   full: {
     heroFade: { at: 0, duration: 0.25, ease: 'power1.in' },
-    hudIn: { at: 0.1, duration: 0.25, ease: 'power2.out' },
+    hudIn: { at: 0.1, duration: 0.3, ease: 'sine.inOut' },
     firstStep: 0.3,
-    stepLength: 0.2,
-    move: { at: 0, duration: 0.8, ease: 'power2.inOut' },
-    labelIn: { at: 0.2, duration: 0.3, ease: 'power2.out' },
-    labelOut: { at: 0, duration: 0.2, ease: 'power1.in' },
+    /*
+     * The part and the camera travel together (shots below) and settle for the last 0.15 of
+     * the step while the label is up. The slide starts a little before the step, as the
+     * previous label goes, so it is long and soft.
+     */
+    step: {
+      length: 0.229,
+      move: { at: -0.1, duration: 0.85, ease: 'sine.inOut' },
+      labelIn: { at: 0.45, duration: 0.25, ease: 'sine.out' },
+      labelOut: { at: -0.1, duration: 0.2, ease: 'sine.in' },
+    },
+    layerSteps: { engine: ENGINE_STEP },
+    /* The camera rests on the whole frame (chassis) before the engine fly-in starts from it. */
+    layerGaps: { engine: 0.2 },
     cameras: {
-      wheels: {
-        azimuth: 50,
-        elevation: 6,
-        distance: 5.4,
-        target: { x: 0.1, y: 0.62, z: 0 },
-        fov: FOV,
-      },
-      tankSeat: {
-        azimuth: 60,
-        elevation: 13,
-        distance: 4.9,
-        target: { x: 0.05, y: 1.05, z: 0 },
-        fov: FOV,
-      },
-      handlebarsHeadlight: {
-        azimuth: 68,
-        elevation: 12,
-        distance: 5.2,
-        target: { x: 0.3, y: 1.2, z: 0 },
-        fov: FOV,
-      },
-      exhaust: {
-        azimuth: 78,
-        elevation: 8,
-        distance: 4.6,
-        target: { x: -0.15, y: 0.6, z: 0.2 },
-        fov: FOV,
-      },
-      forkBrakes: {
-        azimuth: 86,
-        elevation: 7,
-        distance: 5.2,
-        target: { x: 0.25, y: 0.62, z: 0 },
-        fov: FOV,
-      },
+      /* The frame's view: the whole chassis, where the engine fly-in starts (stage 5). */
       chassis: {
         azimuth: 100,
         elevation: 12,
@@ -256,6 +276,40 @@ export const DISASSEMBLY_CONFIG = {
     cameraLead: 0.25,
     cameraSteps: { engine: 2 },
     cameraEase: 'sine.inOut',
+    shots: {
+      keys: {
+        'wheel-front': shot(46, 7, 3.1, 1.78, 0.36, 0),
+        'wheel-rear': shot(52, 7, 3.1, -1.68, 0.36, 0),
+        'axles-hubs': shot(62, 10, 3.6, 0, 0.4, 0.56),
+        tank: shot(58, 12, 2.8, 0.06, 1.33, 0),
+        'tank-gauge': shot(60, 18, 2.3, 0.18, 1.82, 0),
+        'tank-cap': shot(62, 18, 2.3, -0.04, 1.9, 0),
+        seat: shot(66, 14, 2.6, -0.63, 1.38, 0),
+        handlebar: shot(66, 12, 3.1, 0.31, 1.95, 0),
+        controls: shot(68, 14, 3.1, -0.06, 2.15, 0),
+        mirrors: shot(64, 12, 3.1, 0.74, 1.88, 0),
+        cables: shot(30, 30, 3.6, -0.12, 0.72, -0.95),
+        'headlight-nacelle': shot(60, 10, 2.5, 1.19, 1.25, 0),
+        headlight: shot(56, 8, 2.3, 1.62, 1.38, 0),
+        'exhaust-headers': shot(74, 10, 2.6, 0.11, 0.32, 0.62),
+        mufflers: shot(80, 10, 2.7, -0.71, 0.27, 0.86),
+        fork: shot(70, 6, 3.2, 1.06, 0.64, 0),
+        'triple-clamps': shot(74, 10, 2.5, 0.47, 1.08, 0.03),
+        'fender-front': shot(66, 8, 2.5, 1.72, 1, 0),
+        'brake-front': shot(56, 8, 2.4, 1.77, 0.32, -0.46),
+        'brake-rear': shot(82, 8, 2.4, -1.68, 0.32, 0.49),
+        'fender-rear': shot(96, 12, 2.6, -1.15, 1.09, 0),
+        'tail-light': shot(104, 10, 2.3, -2, 0.84, 0),
+        swingarm: shot(118, 24, 2.6, -0.94, 0.3, 0),
+        'rear-shock': shot(110, 30, 2.5, -0.34, 0.46, -0.49),
+        'lower-fairing': shot(92, 8, 2.4, 0.69, 0.42, 0),
+        footpegs: shot(94, 12, 2.6, 0.81, 0.18, 0),
+      },
+      lead: 0.1,
+      duration: 0.85,
+      ease: 'sine.inOut',
+      focus: { focusRange: 1.4, bokehScale: 2.4 },
+    },
     focus: { engine: { focusRange: 0.55, bokehScale: 3.6 } },
     wheelTurn: { 'wheel-front': 38, 'wheel-rear': 42 },
     exploded: {
@@ -270,42 +324,43 @@ export const DISASSEMBLY_CONFIG = {
       hold: 0.9,
       orbitFade: 0.15,
     },
+    /* Each layer glides home as the previous one lands; the camera returns with them. */
     reassembly: {
-      lead: 0.1,
-      layerLength: 0.22,
-      move: { at: 0, duration: 0.16, ease: 'power3.in' },
-      stagger: 0.012,
-      kick: {
-        distance: 0.045,
-        rise: { at: 0, duration: 0.012, ease: 'power2.out' },
-        settle: { at: 0.012, duration: 0.07, ease: 'sine.out' },
-      },
-      camera: { at: 0, duration: 1.55, ease: 'sine.inOut' },
+      lead: 0.15,
+      layerLength: 0.36,
+      move: { at: 0, duration: 0.36, ease: 'sine.inOut' },
+      stagger: 0.03,
+      camera: { at: 0, duration: 2.7, ease: 'sine.inOut' },
       flash: {
         rise: { at: 0, duration: 0.03, ease: 'power2.out' },
         fall: { at: 0.03, duration: 0.3, ease: 'power3.out' },
       },
-      hudOut: { at: 0.15, duration: 0.25, ease: 'power1.in' },
+      hudOut: { at: 0.15, duration: 0.3, ease: 'sine.inOut' },
       tail: 0.45,
     },
   },
   /**
-   * prefers-reduced-motion: no camera orbit, no fly-in, no click, no flash peak, no mouse
-   * orbit. The camera only dollies straight back from the hero view to frame the parts as
-   * the scroll starts and forward again at the end; the parts still follow the scroll.
+   * prefers-reduced-motion: no camera orbit, no close-ups, no fly-in, no flash peak, no
+   * mouse orbit. The camera only dollies straight back from the hero view to frame the parts
+   * as the scroll starts and forward again at the end; the parts still follow the scroll.
    */
   reduced: {
     heroFade: { at: 0, duration: 0.25, ease: 'none' },
     hudIn: { at: 0.1, duration: 0.25, ease: 'none' },
     firstStep: 0.3,
-    stepLength: 0.2,
-    move: { at: 0, duration: 0.8, ease: 'power1.inOut' },
-    labelIn: { at: 0.2, duration: 0.3, ease: 'none' },
-    labelOut: { at: 0, duration: 0.2, ease: 'none' },
+    step: {
+      length: 0.2,
+      move: { at: 0, duration: 0.8, ease: 'power1.inOut' },
+      labelIn: { at: 0.2, duration: 0.3, ease: 'none' },
+      labelOut: { at: 0, duration: 0.2, ease: 'none' },
+    },
+    layerSteps: {},
+    layerGaps: {},
     cameras: null,
     cameraLead: 0.25,
     cameraSteps: {},
     cameraEase: 'sine.inOut',
+    shots: null,
     focus: {},
     wheelTurn: {},
     exploded: {
@@ -319,7 +374,6 @@ export const DISASSEMBLY_CONFIG = {
       layerLength: 0.22,
       move: { at: 0, duration: 0.16, ease: 'power1.inOut' },
       stagger: 0.012,
-      kick: null,
       camera: { at: 0, duration: 1.55, ease: 'sine.inOut' },
       flash: null,
       hudOut: { at: 0.15, duration: 0.25, ease: 'none' },

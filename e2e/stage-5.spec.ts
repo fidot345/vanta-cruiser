@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SCROLL_PLANS, explodedShare, holdShare, reassemblyShare } from './scroll-plan.ts';
 import { DESKTOP_FRAME, HERO_FRAME, READY_TIMEOUT, openWorkbench, saveSheet } from './stills.ts';
 
 /**
@@ -39,7 +40,9 @@ test('the wheel takes the bike apart with callouts and the list; scrolling up sh
   await expect(title).toBeVisible();
 
   await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
-  await page.mouse.wheel(0, 500);
+  /* To the front wheel's callout: a screen of scroll is a screen of the scene. */
+  const wheel = SCROLL_PLANS.full.steps[0]?.hold ?? 0;
+  await page.mouse.wheel(0, Math.round(wheel * DESKTOP_FRAME.height));
   await expect.poll(() => phase(page)).toBe('disassembly');
   await expect.poll(() => part(page)).toBe('wheel-front');
   await expect(list).toBeVisible();
@@ -114,7 +117,7 @@ test('the overlay is painted unseen under the loader and removed once loaded', a
 
 test('the exploded view turns with a drag and springs back on release', async ({ page }) => {
   await page.setViewportSize(DESKTOP_FRAME);
-  await openStill(page, 0.74);
+  await openStill(page, explodedShare(SCROLL_PLANS.full));
   await expect(html(page)).toHaveAttribute('data-phase', 'exploded');
   await expect(html(page)).toHaveAttribute('data-orbit', 'on');
   await expect(page.locator('.orbit-hint')).toBeVisible();
@@ -176,30 +179,31 @@ test('the exploded view turns with a drag and springs back on release', async ({
 test('reduced motion: a straight dolly, no mouse orbit', async ({ browser }) => {
   const context = await browser.newContext({ reducedMotion: 'reduce', viewport: DESKTOP_FRAME });
   const page = await context.newPage();
-  await openStill(page, 0.74);
+  await openStill(page, explodedShare(SCROLL_PLANS.reduced));
   await expect(html(page)).toHaveAttribute('data-phase', 'exploded');
   await expect(html(page)).toHaveAttribute('data-orbit', 'off');
   await expect(page.locator('.orbit-hint')).toBeHidden();
   await page.screenshot({ path: still('reduced-exploded') });
-  await openStill(page, 0.53);
+  await openStill(page, holdShare(SCROLL_PLANS.reduced, 'cylinder-heads'));
   await expect(html(page)).toHaveAttribute('data-phase', 'disassembly');
   await page.screenshot({ path: still('reduced-engine') });
   await context.close();
 });
 
-/** Stills of the scroll scene: name and share of the scroll. */
+/** Stills of the scroll scene: name and share of the scroll (the parts of stage 5's stills). */
+const FULL = SCROLL_PLANS.full;
 const STILLS = [
   ['hero', 0],
-  ['wheels', 0.04],
-  ['tank', 0.0933],
-  ['handlebar', 0.1644],
-  ['exhaust', 0.271],
-  ['fork', 0.3066],
-  ['chassis', 0.3954],
-  ['engine-in', 0.5376],
-  ['engine', 0.5731],
-  ['exploded', 0.74],
-  ['reassembly', 0.86],
+  ['wheels', holdShare(FULL, 'wheel-front')],
+  ['tank', holdShare(FULL, 'tank')],
+  ['handlebar', holdShare(FULL, 'handlebar')],
+  ['exhaust', holdShare(FULL, 'exhaust-headers')],
+  ['fork', holdShare(FULL, 'fork')],
+  ['chassis', holdShare(FULL, 'fender-rear')],
+  ['engine-in', holdShare(FULL, 'cylinder-heads')],
+  ['engine', holdShare(FULL, 'starter')],
+  ['exploded', explodedShare(FULL)],
+  ['reassembly', reassemblyShare(FULL)],
   ['assembled', 1],
 ] as const;
 function still(name: string): string {
