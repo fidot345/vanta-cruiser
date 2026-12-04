@@ -5,7 +5,7 @@ import type { ObjectId } from '../bike/object-ids.ts';
  * a title and 2–3 facts each, in the format of BRIEF section 3. Values are real figures
  * for the big-twin cruiser class (45° V-twin, 1,868 cc), no brand names; sizes that
  * describe this custom build (bar, mirrors, nacelle, fairing) are taken from the model
- * itself. Facts are shown in stage 5.
+ * itself. Shown as callouts during the disassembly (src/ui/labels.ts).
  */
 export interface ObjectSpec {
   title: string;
@@ -87,7 +87,7 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   mufflers: {
     title: 'Mufflers',
-    facts: ['Twin stacked shotgun mufflers', 'Catalyst in muffler', 'Matte black ceramic coat'],
+    facts: ['Twin stacked shotgun mufflers', 'Catalyst in each muffler', 'Gloss black finish'],
   },
   fork: {
     title: 'Fork',

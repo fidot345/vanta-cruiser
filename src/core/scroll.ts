@@ -1,3 +1,5 @@
+import Lenis from 'lenis';
+
 export interface ScrollLock {
   lock: () => void;
   unlock: () => void;
@@ -40,4 +42,73 @@ export function createScrollTrack(parent: HTMLElement, screens: number): HTMLEle
   track.style.height = `${screens * 100}vh`;
   parent.appendChild(track);
   return track;
+}
+
+/** Where the scroll scene reads the page scroll from. */
+export interface ScrollSource {
+  /** Advances the smoothed scroll; called by the render loop before each frame. */
+  raf: (timeMs: number) => void;
+  /** Scroll position as a share of the page's scroll range, 0 … 1. */
+  readonly progress: number;
+  /** Scrolls to a share of the range. */
+  scrollTo: (progress: number) => void;
+  start: () => void;
+  dispose: () => void;
+}
+
+export interface SmoothScrollOptions {
+  lerp: number;
+  wheelMultiplier: number;
+  /** Length of a scrollTo, s. */
+  jumpSeconds: number;
+}
+
+/**
+ * Smoothed page scroll (Lenis) driven by the render loop, so the scroll, the master timeline
+ * and the frame move together. It starts stopped: the drive-in keeps the scroll locked.
+ */
+export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
+  const lenis = new Lenis({
+    autoRaf: false,
+    lerp: options.lerp,
+    wheelMultiplier: options.wheelMultiplier,
+    smoothWheel: true,
+  });
+  lenis.stop();
+  return {
+    raf: (timeMs) => {
+      lenis.raf(timeMs);
+    },
+    get progress() {
+      const limit = lenis.limit;
+      return limit > 0 ? Math.min(Math.max(lenis.scroll / limit, 0), 1) : 0;
+    },
+    scrollTo: (progress) => {
+      lenis.scrollTo(progress * lenis.limit, { duration: options.jumpSeconds });
+    },
+    start: () => {
+      lenis.start();
+    },
+    dispose: () => {
+      lenis.destroy();
+    },
+  };
+}
+
+/** A still of the scroll scene at a fixed share of its length (?scrollAt=, previews). */
+export function frozenScroll(progress: number): ScrollSource {
+  return {
+    raf: () => undefined,
+    progress,
+    scrollTo: () => undefined,
+    start: () => undefined,
+    dispose: () => undefined,
+  };
+}
+
+/** Reads `?scrollAt=<0…1>`: a still of the scroll scene; null when absent or invalid. */
+export function parseScrollAt(search: string): number | null {
+  const value = new URLSearchParams(search).get('scrollAt');
+  const at = value === null || value.trim() === '' ? Number.NaN : Number(value);
+  return Number.isFinite(at) && at >= 0 && at <= 1 ? at : null;
 }

@@ -12,6 +12,24 @@ export const COPY = {
     byline: '{{NICKNAME}}',
     hint: 'Scroll to disassemble',
   },
+  /** Parts list on the right during the scroll scene; the layer names head its callouts. */
+  parts: {
+    label: 'Parts of the bike',
+    heading: 'Disassembly',
+  },
+  layers: {
+    wheels: 'Wheels',
+    tankSeat: 'Tank & seat',
+    handlebarsHeadlight: 'Handlebars & headlight',
+    exhaust: 'Exhaust',
+    forkBrakes: 'Fork & brakes',
+    chassis: 'Chassis',
+    engine: 'Engine',
+  },
+  /** Under the exploded view, while the mouse can turn it. */
+  exploded: {
+    hint: 'Drag to orbit',
+  },
   gate: {
     title: 'Vanta Cruiser',
     text: 'This experience is built for desktop. Please open it on a laptop or PC.',

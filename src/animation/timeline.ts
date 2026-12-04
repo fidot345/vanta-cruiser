@@ -1,2 +1,323 @@
-/** Master GSAP timeline with ScrollTrigger scrub (stages 4–5). */
-export {};
+import { gsap } from 'gsap';
+import type { ObjectId } from '../bike/object-ids.ts';
+import { CAMERA_CONFIG, type CameraViewId } from '../config/camera.ts';
+import {
+  DISASSEMBLY_LAYERS,
+  type FocusKey,
+  type LayerId,
+  type OrbitKey,
+  type ScrollPlan,
+  type Span,
+} from '../config/disassembly.ts';
+import type { EaseName } from '../config/intro.ts';
+
+/** One tween of a track: from the track's previous value to `to`, in screens of scroll. */
+export interface TrackStep {
+  to: number;
+  at: number;
+  duration: number;
+  ease: EaseName;
+}
+
+/** A scalar of the scroll scene: its value before the first step and its steps in order. */
+export interface Track {
+  from: number;
+  steps: TrackStep[];
+}
+
+export const CAMERA_TRACKS = [
+  'azimuth',
+  'elevation',
+  'distance',
+  'targetX',
+  'targetY',
+  'targetZ',
+  'fov',
+] as const;
+export type CameraTrack = (typeof CAMERA_TRACKS)[number];
+
+/** Scene-wide tracks; every object adds `amount:<id>` (0 on the bike … 1 off) and `label:<id>`. */
+export type SceneTrack =
+  | CameraTrack
+  | 'focusRange'
+  | 'bokehScale'
+  /** Hero text shown, 1 … 0. */
+  | 'hero'
+  /** Parts list shown, 0 … 1. */
+  | 'hud'
+  /** Mouse orbit of the exploded view enabled, 0 … 1. */
+  | 'orbit'
+  /** Camera click towards the bike, 0 … 1 of the kick distance. */
+  | 'kick'
+  /** Headlight flash envelope, 0 … 1 of the tier's peak. */
+  | 'flash';
+
+export type TrackId = SceneTrack | `amount:${ObjectId}` | `label:${ObjectId}`;
+
+export const amountTrack = (id: ObjectId): TrackId => `amount:${id}`;
+export const labelTrack = (id: ObjectId): TrackId => `label:${id}`;
+
+export type ScrollPhase = 'hero' | 'disassembly' | 'exploded' | 'reassembly' | 'assembled';
+
+/** One object's step of the disassembly: when it comes off and its label is up. */
+export interface ObjectStep {
+  id: ObjectId;
+  layer: LayerId;
+  /** 0-based position in the disassembly order. */
+  index: number;
+  /** Start of the step, screens. */
+  start: number;
+  /** Middle of the label's hold: where the parts list jumps to. */
+  hold: number;
+}
+
+export interface ScrollTimelinePlan {
+  /** Length of the scroll scene, screens. */
+  duration: number;
+  tracks: Record<TrackId, Track>;
+  steps: readonly ObjectStep[];
+  /** Phase boundaries, screens. */
+  phases: {
+    firstStep: number;
+    explodedStart: number;
+    holdStart: number;
+    reassemblyStart: number;
+    reassemblyEnd: number;
+  };
+}
+
+/** Where the scroll scene starts and ends: the hero view as an orbit. */
+export function orbitOfView(view: CameraViewId): OrbitKey {
+  const settings = CAMERA_CONFIG.views[view];
+  const dx = settings.position.x - settings.target.x;
+  const dy = settings.position.y - settings.target.y;
+  const dz = settings.position.z - settings.target.z;
+  const distance = Math.hypot(dx, dy, dz);
+  const toDeg = 180 / Math.PI;
+  return {
+    azimuth: Math.atan2(dz, dx) * toDeg,
+    elevation: Math.asin(dy / distance) * toDeg,
+    distance,
+    target: { ...settings.target },
+    fov: 'fov' in settings ? settings.fov : CAMERA_CONFIG.fov,
+  };
+}
+
+const cameraValues = (key: OrbitKey): Record<CameraTrack, number> => ({
+  azimuth: key.azimuth,
+  elevation: key.elevation,
+  distance: key.distance,
+  targetX: key.target.x,
+  targetY: key.target.y,
+  targetZ: key.target.z,
+  fov: key.fov,
+});
+
+export interface ScrollTimelineInput {
+  plan: ScrollPlan;
+  /** The hero view as an orbit (orbitOfView). */
+  hero: OrbitKey;
+  /** Depth of field at rest (POSTFX_CONFIG.dof). */
+  restFocus: FocusKey;
+  /** Reduced motion: the hero line of sight pulled back to this distance and look-at point. */
+  overview: { distance: number; target: OrbitKey['target'] };
+}
+
+/**
+ * Builds the tracks of the scroll scene from its plan: every object's step, the camera
+ * keys per layer, the exploded view, the reassembly with its clicks and the flash. Pure:
+ * the tests read the same tracks the scene plays.
+ */
+export function buildScrollPlan({
+  plan,
+  hero,
+  restFocus,
+  overview,
+}: ScrollTimelineInput): ScrollTimelinePlan {
+  const tracks = {} as Record<TrackId, Track>;
+  const track = (id: TrackId, from: number): Track => {
+    const created: Track = { from, steps: [] };
+    tracks[id] = created;
+    return created;
+  };
+  /** Adds a tween to `to`, skipped when the track already holds that value. */
+  const tween = (id: TrackId, to: number, at: number, span: Omit<Span, 'at'>): void => {
+    const current = tracks[id];
+    const last = current.steps.at(-1)?.to ?? current.from;
+    if (Math.abs(last - to) > 1e-9) {
+      current.steps.push({ to, at, duration: span.duration, ease: span.ease });
+    }
+  };
+
+  const L = plan.stepLength;
+  const objects = DISASSEMBLY_LAYERS.flatMap((layer) =>
+    layer.objects.map((id) => ({ id, layer: layer.id })),
+  );
+  const steps: ObjectStep[] = objects.map(({ id, layer }, index) => {
+    const start = plan.firstStep + index * L;
+    const labelUp = start + (plan.labelIn.at + plan.labelIn.duration) * L;
+    return { id, layer, index, start, hold: (labelUp + start + L) / 2 };
+  });
+  const explodedStart = plan.firstStep + objects.length * L;
+  const holdStart = explodedStart + plan.exploded.pullBack.at + plan.exploded.pullBack.duration;
+  const reassemblyStart = holdStart + plan.exploded.hold;
+
+  track('hero', 1);
+  tween('hero', 0, plan.heroFade.at, plan.heroFade);
+  track('hud', 0);
+  tween('hud', 1, plan.hudIn.at, plan.hudIn);
+
+  /* Objects: out one step at a time, labels up while their step lasts. */
+  for (const step of steps) {
+    track(amountTrack(step.id), 0);
+    tween(amountTrack(step.id), 1, step.start + plan.move.at * L, {
+      duration: plan.move.duration * L,
+      ease: plan.move.ease,
+    });
+    track(labelTrack(step.id), 0);
+    tween(labelTrack(step.id), 1, step.start + plan.labelIn.at * L, {
+      duration: plan.labelIn.duration * L,
+      ease: plan.labelIn.ease,
+    });
+    tween(labelTrack(step.id), 0, step.start + L + plan.labelOut.at * L, {
+      duration: plan.labelOut.duration * L,
+      ease: plan.labelOut.ease,
+    });
+  }
+
+  /* Camera: hero → each layer's key → exploded view → hero. */
+  const overviewKey: OrbitKey = {
+    ...hero,
+    distance: overview.distance,
+    target: { ...overview.target },
+  };
+  for (const [id, value] of Object.entries(cameraValues(hero)) as [CameraTrack, number][]) {
+    track(id, value);
+  }
+  track('focusRange', restFocus.focusRange);
+  track('bokehScale', restFocus.bokehScale);
+  const moveCamera = (key: OrbitKey, focus: FocusKey, at: number, span: Omit<Span, 'at'>) => {
+    for (const [id, value] of Object.entries(cameraValues(key)) as [CameraTrack, number][]) {
+      tween(id, value, at, span);
+    }
+    tween('focusRange', focus.focusRange, at, span);
+    tween('bokehScale', focus.bokehScale, at, span);
+  };
+  for (const layer of DISASSEMBLY_LAYERS) {
+    const first = steps.find((step) => step.layer === layer.id);
+    if (first === undefined) {
+      continue;
+    }
+    const length = (plan.cameraSteps[layer.id] ?? layer.objects.length) * L;
+    const key = plan.cameras === null ? overviewKey : plan.cameras[layer.id];
+    const at = Math.max(first.start - plan.cameraLead, 0);
+    moveCamera(key, plan.focus[layer.id] ?? restFocus, at, {
+      duration: first.start + length - plan.cameraLead - at,
+      ease: plan.cameraEase,
+    });
+  }
+  moveCamera(
+    plan.exploded.camera ?? overviewKey,
+    restFocus,
+    explodedStart + plan.exploded.pullBack.at,
+    plan.exploded.pullBack,
+  );
+
+  track('orbit', 0);
+  const fade = plan.exploded.orbitFade;
+  if (fade !== null) {
+    tween('orbit', 1, holdStart - fade, { duration: fade, ease: 'sine.inOut' });
+    tween('orbit', 0, reassemblyStart, { duration: fade, ease: 'sine.inOut' });
+  }
+
+  /* Reassembly: layers in reverse order, each snapping home with a click of the camera. */
+  const { reassembly } = plan;
+  track('kick', 0);
+  track('flash', 0);
+  let lastLanding = reassemblyStart;
+  for (const [j, layer] of [...DISASSEMBLY_LAYERS].reverse().entries()) {
+    const start = reassemblyStart + reassembly.lead + j * reassembly.layerLength;
+    for (const [k, id] of layer.objects.entries()) {
+      tween(
+        amountTrack(id),
+        0,
+        start + reassembly.move.at + k * reassembly.stagger,
+        reassembly.move,
+      );
+    }
+    const landing =
+      start +
+      reassembly.move.at +
+      (layer.objects.length - 1) * reassembly.stagger +
+      reassembly.move.duration;
+    if (reassembly.kick !== null) {
+      tween('kick', 1, landing + reassembly.kick.rise.at, reassembly.kick.rise);
+      tween('kick', 0, landing + reassembly.kick.settle.at, reassembly.kick.settle);
+    }
+    lastLanding = Math.max(lastLanding, landing);
+  }
+  moveCamera(hero, restFocus, reassemblyStart + reassembly.camera.at, reassembly.camera);
+  let reassemblyEnd = lastLanding + reassembly.hudOut.at + reassembly.hudOut.duration;
+  tween('hud', 0, lastLanding + reassembly.hudOut.at, reassembly.hudOut);
+  if (reassembly.flash !== null) {
+    const { rise, fall } = reassembly.flash;
+    tween('flash', 1, lastLanding + rise.at, rise);
+    tween('flash', 0, lastLanding + fall.at, fall);
+    reassemblyEnd = Math.max(reassemblyEnd, lastLanding + fall.at + fall.duration);
+  }
+  for (const id of Object.keys(tracks) as TrackId[]) {
+    for (const step of tracks[id].steps) {
+      reassemblyEnd = Math.max(reassemblyEnd, step.at + step.duration);
+    }
+  }
+
+  return {
+    duration: reassemblyEnd + reassembly.tail,
+    tracks,
+    steps,
+    phases: { firstStep: plan.firstStep, explodedStart, holdStart, reassemblyStart, reassemblyEnd },
+  };
+}
+
+/** Phase of the scroll scene at a time, screens. */
+export function phaseAt(phases: ScrollTimelinePlan['phases'], time: number): ScrollPhase {
+  if (time < phases.firstStep) {
+    return 'hero';
+  }
+  if (time < phases.explodedStart) {
+    return 'disassembly';
+  }
+  if (time < phases.reassemblyStart) {
+    return 'exploded';
+  }
+  return time < phases.reassemblyEnd ? 'reassembly' : 'assembled';
+}
+
+export type TrackState = Record<TrackId, number>;
+
+/**
+ * The master timeline: one GSAP tween per step of every track, on a plain state object.
+ * Steps tween from explicit start values, so the timeline can be scrubbed or sought in any
+ * order and always shows the same frame for the same time. Time is in screens of scroll.
+ */
+export function buildTrackTimeline(tracks: Readonly<Record<TrackId, Track>>): {
+  timeline: gsap.core.Timeline;
+  state: TrackState;
+} {
+  const ids = Object.keys(tracks) as TrackId[];
+  const state = Object.fromEntries(ids.map((id) => [id, tracks[id].from])) as TrackState;
+  const timeline = gsap.timeline({ paused: true });
+  for (const id of ids) {
+    let start = tracks[id].from;
+    for (const step of tracks[id].steps) {
+      timeline.fromTo(
+        state,
+        { [id]: start },
+        { [id]: step.to, duration: step.duration, ease: step.ease, immediateRender: false },
+        step.at,
+      );
+      start = step.to;
+    }
+  }
+  return { timeline, state };
+}

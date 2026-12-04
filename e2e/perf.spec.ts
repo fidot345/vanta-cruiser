@@ -149,3 +149,105 @@ test('fps per quality tier at DPR 1 and 2', async ({ browser }) => {
   await test.info().attach('fps', { body: report, contentType: 'text/plain' });
   console.log(report);
 });
+
+/** Rate and longest frame of the frames inside [from, to], ms of the page clock. */
+interface Rate {
+  fps: number;
+  worstMs: number;
+}
+
+/**
+ * The scroll scene, high at DPR 1: the wheel runs through the whole disassembly, the
+ * exploded view and the reassembly while every frame is recorded; then the scene stands
+ * still at its heaviest frames (the engine close-up with its shallow focus, the exploded
+ * view with every part apart), measured like the tiers.
+ */
+test('fps while scrolling the disassembly and at its heaviest frames, high at DPR 1', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  await page.goto('/?quality=high');
+  await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  });
+  await page.waitForTimeout(SETTLE_MS);
+  await page.mouse.move(720, 450);
+  await page.evaluate(() => {
+    const frames: number[] = [];
+    Object.assign(window, { scrollFrames: frames });
+    const tick = (now: number): void => {
+      frames.push(now);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const from = await page.evaluate(() => performance.now());
+  const started = Date.now();
+  while (
+    (await page.locator('html').getAttribute('data-phase')) !== 'assembled' &&
+    Date.now() - started < 20_000
+  ) {
+    await page.mouse.wheel(0, 250);
+    await page.waitForTimeout(40);
+  }
+  const reached = await page.locator('html').getAttribute('data-phase');
+  const scroll = await page.evaluate((start): Rate & { seconds: number } => {
+    const frames = (window as unknown as { scrollFrames: number[] }).scrollFrames.filter(
+      (time) => time >= start,
+    );
+    let worst = 0;
+    for (let index = 1; index < frames.length; index += 1) {
+      worst = Math.max(worst, (frames[index] ?? 0) - (frames[index - 1] ?? 0));
+    }
+    const span = (frames.at(-1) ?? start) - (frames[0] ?? start);
+    return {
+      fps: ((frames.length - 1) * 1000) / Math.max(span, 1),
+      worstMs: worst,
+      seconds: span / 1000,
+    };
+  }, from);
+
+  const still: string[] = [];
+  for (const [name, at] of [
+    ['engine close-up', 0.5731],
+    ['exploded view', 0.74],
+  ] as const) {
+    await page.goto(`/?quality=high&scrollAt=${String(at)}`);
+    await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
+      timeout: 45_000,
+    });
+    await page.waitForTimeout(SETTLE_MS);
+    const fps = await page.evaluate(
+      (duration) =>
+        new Promise<number>((resolve) => {
+          let frames = 0;
+          const start = performance.now();
+          const tick = (now: number): void => {
+            frames += 1;
+            if (now - start < duration) {
+              requestAnimationFrame(tick);
+            } else {
+              resolve((frames * 1000) / (now - start));
+            }
+          };
+          requestAnimationFrame(tick);
+        }),
+      MEASURE_MS,
+    );
+    still.push(`${name}: ${fps.toFixed(1)} FPS`);
+  }
+  const report =
+    `scroll scene (${scroll.seconds.toFixed(1)} s to ${reached ?? '?'}) high, DPR 1: ` +
+    `${scroll.fps.toFixed(1)} FPS, longest frame ${scroll.worstMs.toFixed(1)} ms\n` +
+    still.join('\n');
+  await test.info().attach('fps scroll scene', { body: report, contentType: 'text/plain' });
+  console.log(report);
+  expect(reached).toBe('assembled');
+  expect(scroll.fps).toBeGreaterThan(0);
+  await context.close();
+});

@@ -208,6 +208,258 @@ html[data-scroll='free'] {
   }
 }
 
+/* Scroll scene: callouts (src/ui/labels.ts), parts list and orbit hint (src/ui/progress.ts) */
+
+.callouts {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.callouts__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.callouts__leader polyline {
+  fill: none;
+  stroke: var(--color-copper);
+  stroke-width: var(--line-thin);
+}
+
+.callouts__leader circle {
+  fill: var(--color-black);
+  stroke: var(--color-copper-light);
+  stroke-width: 1.5px;
+}
+
+.callout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  text-shadow:
+    0 0 2px var(--color-scrim),
+    0 0 14px var(--color-scrim);
+  will-change: transform, opacity;
+}
+
+.callout[data-side='left'] {
+  text-align: right;
+}
+
+.callout__meta {
+  margin: 0 0 0.4rem;
+  white-space: nowrap;
+  font-size: 0.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-copper-light);
+}
+
+.callout__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.callout__facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.parts {
+  position: fixed;
+  top: 50%;
+  right: clamp(1.5rem, 3vw, 3.5rem);
+  z-index: 6;
+  width: 13.5rem;
+  transform: translateY(-50%);
+}
+
+/* A soft shade behind the list, so parts flying behind it do not cut into the text. */
+.parts::before {
+  content: '';
+  position: absolute;
+  inset: -4rem -3rem -4rem -4rem;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The shade's gradient, also painted unseen while the page loads (below). */
+.parts::before,
+.raster-prime__shade {
+  background: radial-gradient(closest-side, var(--color-scrim) 55%, transparent);
+}
+
+/*
+ * Drawings of the scroll scene's overlay painted once over the loader while the scene
+ * loads (src/ui/raster-prime.ts): the browser builds their GPU pipelines then, not on the
+ * first scroll. The shade over the loader's black and the line in it are that same black.
+ */
+.raster-prime {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 11;
+  display: flex;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.raster-prime__shade {
+  width: 64px;
+  height: 64px;
+}
+
+/* Edges between device pixels at any pixel ratio: drawn antialiased, as the list's shade. */
+.raster-prime__shade--between {
+  transform: translate(0.3px, 0.3px);
+}
+
+.raster-prime__line {
+  width: 20px;
+  height: 10px;
+}
+
+.raster-prime__line polyline {
+  fill: none;
+  stroke: var(--color-black);
+  stroke-width: var(--line-thin);
+}
+
+.parts__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 0.8rem;
+  padding-bottom: 0.6rem;
+  border-bottom: var(--line-thin) solid var(--color-graphite);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.parts__counter {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  color: var(--color-copper-light);
+}
+
+.parts__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parts__item[data-layer-start] {
+  margin-top: 0.55rem;
+}
+
+.parts__button {
+  display: grid;
+  grid-template-columns: 1rem 1.4rem 1fr;
+  align-items: baseline;
+  width: 100%;
+  padding: 0.1rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-align: left;
+  color: var(--color-text-dim);
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+
+/* Copper tick before the active part. */
+.parts__button::before {
+  content: '';
+  align-self: center;
+  width: 0.65rem;
+  height: var(--line-thin);
+  background: transparent;
+}
+
+.parts__number {
+  font-size: 0.5625rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.parts__item[data-state='done'] .parts__button {
+  color: var(--color-text-muted);
+}
+
+.parts__item[data-state='active'] .parts__button {
+  color: var(--color-copper-light);
+}
+
+.parts__item[data-state='active'] .parts__button::before {
+  background: var(--color-copper);
+}
+
+.parts__button:hover {
+  color: var(--color-text);
+}
+
+.parts__button:focus-visible {
+  outline: var(--line-thin) solid var(--color-copper);
+  outline-offset: 2px;
+}
+
+@media (max-height: 820px) {
+  .parts__button {
+    padding: 0.04rem 0;
+    font-size: 0.625rem;
+  }
+
+  .parts__item[data-layer-start] {
+    margin-top: 0.35rem;
+  }
+}
+
+.orbit-hint {
+  position: fixed;
+  bottom: 4vh;
+  left: 50%;
+  z-index: 6;
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-copper-light);
+  pointer-events: none;
+}
+
+/* The exploded view turns with a mouse drag (src/animation/drag-orbit.ts). */
+html[data-orbit='on'] #stage {
+  cursor: grab;
+}
+
+html[data-orbit='drag'] #stage {
+  cursor: grabbing;
+}
+
 /* Desktop-only gate */
 
 .gate {
@@ -259,5 +511,9 @@ html[data-scroll='free'] {
 
   .hero__hint-pulse {
     animation: none;
+  }
+
+  .parts__button {
+    transition: none;
   }
 }

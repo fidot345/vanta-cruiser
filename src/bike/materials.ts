@@ -21,7 +21,7 @@ import { tyreSection } from './tyre.ts';
  * gloss lacquer with clear coat (and its softer variant for thin tubes), the deep gloss
  * black of the clamps, mufflers, forward pegs, lower fairing, crankcase and gearbox side
  * cover, gloss black powder coat, gloss black cast covers and cases of the lower engine,
- * black cast metal with a procedural sand-cast grain, matte black, the gloss ceramic of the headers, black chrome,
+ * black cast metal with a procedural sand-cast grain, matte black, black chrome,
  * copper, steel, tyre rubber with a procedural tread, grip rubber, leather with a pebbled
  * grain, black seat thread, headlight glass, reflector, LED emitters and the red tail-light
  * lens. Colours come from tokens.css.
@@ -34,7 +34,6 @@ export const BIKE_MATERIAL_IDS = [
   'cast',
   'satin',
   'matte',
-  'ceramic',
   'darkChrome',
   'copper',
   'steel',
@@ -98,7 +97,6 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
       roughnessMap: cast.occlusionRoughness,
     }),
     matte: new MeshPhysicalMaterial({ color: colors.black, ...config.matte }),
-    ceramic: new MeshPhysicalMaterial({ color: colors.black, ...config.ceramic }),
     darkChrome: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.darkChrome }),
     copper: new MeshPhysicalMaterial({ color: colors.copper, ...config.copper }),
     steel: new MeshPhysicalMaterial({ color: colors.steel, ...config.steel }),
