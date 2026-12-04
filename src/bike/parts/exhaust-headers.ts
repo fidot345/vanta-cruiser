@@ -221,9 +221,9 @@ function header(
  * Front and rear headers of the 2-into-2 exhaust on the right, as in the photo: 45 mm
  * black pipes leave the port bosses on the heads through two-stud flanges with a retaining
  * ring and heat rings, bend down past the engine and run back into the muffler inlets under
- * heat shields with rolled lips and band clamps. The front header, the slanted tube by the
- * forward peg in the hero view, is in the gloss black of the tank paint with its shield; the
- * rear one keeps the ceramic coat. Bike space.
+ * heat shields with rolled lips and band clamps. Both headers, the front one being the
+ * slanted tube by the forward peg in the hero view, are in the gloss black of the tank
+ * paint with their shields. Bike space.
  */
 export function createExhaustHeaders(materials: BikeMaterials): Group {
   const group = new Group();
@@ -247,7 +247,7 @@ export function createExhaustHeaders(materials: BikeMaterials): Group {
     d.rearHeader,
     vec(d.upperMuffler.from),
     d.shield.rear,
-    materials.ceramic,
+    materials.paint,
     group,
     parts,
   );

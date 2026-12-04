@@ -2395,18 +2395,6 @@ export const BIKE_MATERIAL_CONFIG = {
   },
   /** Matte black: gaskets, seams, rubber-coated brackets. */
   matte: { roughness: 0.62, metalness: 0, specularIntensity: 0.6 },
-  /**
-   * Gloss black ceramic coat on the rear exhaust header and its heat shield: a smooth,
-   * weak base specular under a hard clear coat, so the pipes read black with long crisp
-   * highlights rather than grey.
-   */
-  ceramic: {
-    roughness: 0.2,
-    metalness: 0,
-    specularIntensity: 0.3,
-    clearcoat: 1,
-    clearcoatRoughness: 0.04,
-  },
   /** Black chrome: fork tubes, axle nuts, bolts, levers, mirror backs. */
   darkChrome: { roughness: 0.09, metalness: 1 },
   /** Polished copper: wheel inserts, pin stripes, pushrod tubes, accents. */
@@ -2456,7 +2444,7 @@ export const BIKE_MATERIAL_CONFIG = {
  * environment map directly, so these per-surface levels apply (three.js ignores
  * envMapIntensity for materials lit only through scene.environment).
  *
- * The engine bay (cast, satin, ceramic rear header, gloss covers and frame) and the deep gloss
+ * The engine bay (cast, satin, gloss covers and frame) and the deep gloss
  * parts mirror it weakly: a broad face then reflects the dim room and the floor glow as
  * black, while the bright strips still draw crisp highlights, so these parts read deep
  * black and glossy rather than grey.
@@ -2469,7 +2457,6 @@ export const BIKE_REFLECTIONS = {
   cast: 0.2,
   satin: 0.3,
   matte: 0.3,
-  ceramic: 0.3,
   darkChrome: 1,
   copper: 1.1,
   steel: 0.9,

@@ -12,6 +12,10 @@ import { HERO_FRAME, openWorkbench, saveSheet, type Rect } from './stills.ts';
  * strips along the whole tube, so the third column shows, for the customer's choice, the
  * same tube in the deep gloss of the rocker boxes (stage-5-tube-variant-threeQuarter.png,
  * rendered once with that material; not in the code).
+ *
+ * Session 17, by the customer's choice: the tank paint stays on the front header, and the
+ * rear header with its shield takes it too. Before | after of the exhaust close-up and of
+ * the exploded view, from stills kept in docs/previews (stage-5-rear-header-*.png).
  */
 
 /** The tube with the forward peg, the pushrods and the rocker box behind it. */
@@ -33,5 +37,32 @@ test('before | after | variant of the slanted tube by the forward peg in the her
     page,
     [{ sources, frame: HERO_FRAME, crop: TUBE }],
     'docs/previews/stage-5-tube.png',
+  );
+});
+
+/** Both headers in the exhaust close-up (?view=closeExhaust) and in the exploded view. */
+const HEADERS_CLOSE: Rect = [880, 240, 700, 540];
+const HEADERS_EXPLODED: Rect = [360, 620, 620, 300];
+
+test('before | after of the rear exhaust header in the tank paint', async ({ page }) => {
+  const still = (when: string, view: string): string =>
+    `docs/previews/stage-5-rear-header-${when}-${view}.png`;
+  await openWorkbench(page, {
+    'close-before.png': still('before', 'closeExhaust'),
+    'close-after.png': still('after', 'closeExhaust'),
+    'exploded-before.png': still('before', 'exploded'),
+    'exploded-after.png': still('after', 'exploded'),
+  });
+  await saveSheet(
+    page,
+    [
+      { sources: ['close-before.png', 'close-after.png'], frame: HERO_FRAME, crop: HEADERS_CLOSE },
+      {
+        sources: ['exploded-before.png', 'exploded-after.png'],
+        frame: HERO_FRAME,
+        crop: HEADERS_EXPLODED,
+      },
+    ],
+    'docs/previews/stage-5-rear-header.png',
   );
 });
