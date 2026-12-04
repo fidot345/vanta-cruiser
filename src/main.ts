@@ -26,6 +26,7 @@ import { createHeroUi } from './ui/hero.ts';
 import { createCallouts } from './ui/labels.ts';
 import { createOrbitHint, createPartsList } from './ui/progress.ts';
 import { createLoader } from './ui/loader.ts';
+import { createRasterPrime } from './ui/raster-prime.ts';
 import { createGate } from './ui/mobile-gate.ts';
 
 /** `intro`: the drive-in plays with the scroll locked; `ready`: the scroll is free. */
@@ -127,6 +128,8 @@ async function boot(container: HTMLElement): Promise<void> {
     }
   };
   const scrollUi = source === null ? null : createScrollUi(document.body, scrollTimeline, jumpTo);
+  /* What the scroll scene's overlay draws, painted unseen under cover of the loader. */
+  const prime = scrollUi === null ? null : createRasterPrime(document.body);
 
   const loader = createLoader(document.body);
   const app: App = await createApp({
@@ -140,6 +143,7 @@ async function boot(container: HTMLElement): Promise<void> {
         ? null
         : { timeline: scrollTimeline, plan: scrollPlan, source, ui: scrollUi },
   });
+  prime?.dispose();
   appRef = app;
   app.start();
 

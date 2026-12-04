@@ -295,8 +295,49 @@ html[data-scroll='free'] {
   position: absolute;
   inset: -4rem -3rem -4rem -4rem;
   z-index: -1;
-  background: radial-gradient(closest-side, var(--color-scrim) 55%, transparent);
   pointer-events: none;
+}
+
+/* The shade's gradient, also painted unseen while the page loads (below). */
+.parts::before,
+.raster-prime__shade {
+  background: radial-gradient(closest-side, var(--color-scrim) 55%, transparent);
+}
+
+/*
+ * Drawings of the scroll scene's overlay painted once over the loader while the scene
+ * loads (src/ui/raster-prime.ts): the browser builds their GPU pipelines then, not on the
+ * first scroll. The shade over the loader's black and the line in it are that same black.
+ */
+.raster-prime {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 11;
+  display: flex;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.raster-prime__shade {
+  width: 64px;
+  height: 64px;
+}
+
+/* Edges between device pixels at any pixel ratio: drawn antialiased, as the list's shade. */
+.raster-prime__shade--between {
+  transform: translate(0.3px, 0.3px);
+}
+
+.raster-prime__line {
+  width: 20px;
+  height: 10px;
+}
+
+.raster-prime__line polyline {
+  fill: none;
+  stroke: var(--color-black);
+  stroke-width: var(--line-thin);
 }
 
 .parts__header {
