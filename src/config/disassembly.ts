@@ -142,9 +142,46 @@ export interface ScrollPlan {
     flash: { rise: Span; fall: Span } | null;
     /** The parts list fades out after the last landing. */
     hudOut: Span;
-    /** Still time at the end of the track. */
+    /** Still time at the end of the track, after the final screen. */
     tail: number;
   };
+  /** Final screen once the bike is whole and the headlight has flashed. */
+  final: FinalPlan;
+}
+
+/** A move there (`in`, screens from the start of its window) and back (`out`). */
+export interface InOut {
+  in: Span;
+  out: Span;
+}
+
+/**
+ * Final screen (BRIEF section 1 item 5), after the reassembly and its flash: the camera
+ * turns to the bike in profile, the light dims and the call to action fades in over the
+ * frame; it holds, then all of it goes back to the hero scene, where the ride-off starts.
+ * The in-moves are timed from the end of the reassembly, the out-moves from the end of the
+ * hold; screens.
+ */
+export interface FinalPlan {
+  /**
+   * The camera's move there and back: to a view of its own (the profile), or a dolly along
+   * the hero line of sight to a distance and look-at point (reduced motion: no orbit).
+   */
+  camera: InOut & ({ key: OrbitKey } | { dolly: { distance: number; target: Point3 } });
+  /** The light dims to DISASSEMBLY_CONFIG.finalLight and comes back up. */
+  dim: InOut;
+  /** The text and the buttons of the final screen. */
+  text: InOut;
+  /** Still screens from the end of the in-moves, the text up. */
+  hold: number;
+}
+
+/** Light of the final screen: shares of the rest intensities (lighting.ts) at full dim. */
+export interface FinalLight {
+  /** Every spot light of the studio. */
+  lights: number;
+  /** Reflections of the studio environment on the bike and the floor (envMapIntensity). */
+  reflections: number;
 }
 
 /** Callout: copper leader line from the part to its label, CSS pixels. */
@@ -165,6 +202,9 @@ export interface CalloutLayout {
 }
 
 const FOV = 32;
+
+/** DISASSEMBLY_CONFIG.reducedOverview; the reduced final screen dollies to its distance. */
+const REDUCED_OVERVIEW = { distance: 6.3, target: { x: 0.05, y: 0.95, z: 0 } } as const;
 
 /**
  * Disassembly order (BRIEF section 1 item 2, section 7): wheels; tank and seat; handlebars
@@ -338,6 +378,26 @@ export const DISASSEMBLY_CONFIG = {
       hudOut: { at: 0.15, duration: 0.3, ease: 'sine.inOut' },
       tail: 0.45,
     },
+    /*
+     * The camera swings round to the right-hand profile and pulls back above the bike, so
+     * the bike sits low in the frame and the text has the studio above it.
+     */
+    final: {
+      camera: {
+        key: { azimuth: 90, elevation: 4, distance: 6, target: { x: 0, y: 1.3, z: 0 }, fov: FOV },
+        in: { at: 0, duration: 1.2, ease: 'sine.inOut' },
+        out: { at: 0, duration: 1.1, ease: 'sine.inOut' },
+      },
+      dim: {
+        in: { at: 0.2, duration: 0.9, ease: 'sine.inOut' },
+        out: { at: 0.1, duration: 0.8, ease: 'sine.inOut' },
+      },
+      text: {
+        in: { at: 0.85, duration: 0.35, ease: 'sine.out' },
+        out: { at: 0, duration: 0.25, ease: 'sine.in' },
+      },
+      hold: 1,
+    },
   },
   /**
    * prefers-reduced-motion: no camera orbit, no close-ups, no fly-in, no flash peak, no
@@ -379,12 +439,33 @@ export const DISASSEMBLY_CONFIG = {
       hudOut: { at: 0.15, duration: 0.25, ease: 'none' },
       tail: 0.45,
     },
+    /*
+     * No orbit to the profile: the camera dollies back along the hero line of sight to the
+     * overview distance and rises with its look-at point, so the bike sits low in the frame,
+     * under the text.
+     */
+    final: {
+      camera: {
+        dolly: { distance: REDUCED_OVERVIEW.distance, target: { x: 0.05, y: 1.45, z: 0 } },
+        in: { at: 0, duration: 0.6, ease: 'sine.inOut' },
+        out: { at: 0, duration: 0.6, ease: 'sine.inOut' },
+      },
+      dim: {
+        in: { at: 0, duration: 0.5, ease: 'none' },
+        out: { at: 0, duration: 0.4, ease: 'none' },
+      },
+      text: {
+        in: { at: 0.3, duration: 0.3, ease: 'none' },
+        out: { at: 0, duration: 0.2, ease: 'none' },
+      },
+      hold: 1,
+    },
   },
   /**
    * Reduced motion: the hero azimuth and elevation, pulled back along the line of sight to
    * this distance and look-at point, which frames every part.
    */
-  reducedOverview: { distance: 6.3, target: { x: 0.05, y: 0.95, z: 0 } },
+  reducedOverview: REDUCED_OVERVIEW,
   /** The view the scroll scene starts from and returns to: where the drive-in stops. */
   heroView: 'threeQuarter',
   flash: {
@@ -392,6 +473,12 @@ export const DISASSEMBLY_CONFIG = {
     medium: { ledPeak: 160, bloomPeak: 2.2 },
     low: { ledPeak: 90, bloomPeak: 1.4 },
   },
+  /*
+   * The final screen's dimmed light. The backdrop, the fog and the floor's own glow are not
+   * lit (src/scene/stage.ts), so the studio keeps its tone; the bike, its reflections and the
+   * light spot on the floor go darker.
+   */
+  finalLight: { lights: 0.35, reflections: 0.45 },
   orbit: {
     maxAzimuth: 28,
     maxElevation: 12,
@@ -422,6 +509,7 @@ export const DISASSEMBLY_CONFIG = {
   reducedOverview: { distance: number; target: Point3 };
   heroView: CameraViewId;
   flash: Readonly<Record<QualityTier, ReassemblyFlash>>;
+  finalLight: FinalLight;
   orbit: DragOrbitConfig;
   callout: CalloutLayout;
   lensShift: number;

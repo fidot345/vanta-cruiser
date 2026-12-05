@@ -49,14 +49,19 @@ export type SceneTrack =
   /** Mouse orbit of the exploded view enabled, 0 … 1. */
   | 'orbit'
   /** Headlight flash envelope, 0 … 1 of the tier's peak. */
-  | 'flash';
+  | 'flash'
+  /** Final screen's text and buttons shown, 0 … 1. */
+  | 'cta'
+  /** Final screen's dimmed light, 0 rest … 1 at DISASSEMBLY_CONFIG.finalLight. */
+  | 'dim';
 
 export type TrackId = SceneTrack | `amount:${ObjectId}` | `label:${ObjectId}`;
 
 export const amountTrack = (id: ObjectId): TrackId => `amount:${id}`;
 export const labelTrack = (id: ObjectId): TrackId => `label:${id}`;
 
-export type ScrollPhase = 'hero' | 'disassembly' | 'exploded' | 'reassembly' | 'assembled';
+export type ScrollPhase =
+  'hero' | 'disassembly' | 'exploded' | 'reassembly' | 'final' | 'assembled';
 
 /** One object's step of the disassembly: when it comes off and its label is up. */
 export interface ObjectStep {
@@ -82,7 +87,13 @@ export interface ScrollTimelinePlan {
     explodedStart: number;
     holdStart: number;
     reassemblyStart: number;
+    /** The bike is whole and the flash is over: the final screen starts. */
     reassemblyEnd: number;
+    /** The final screen's text is fully up from finalHold to finalHoldEnd. */
+    finalHold: number;
+    finalHoldEnd: number;
+    /** Everything is back at the hero scene: the ride-off starts. */
+    finalEnd: number;
   };
 }
 
@@ -123,10 +134,12 @@ export interface ScrollTimelineInput {
   overview: { distance: number; target: OrbitKey['target'] };
 }
 
+const spanEnd = (span: Span): number => span.at + span.duration;
+
 /**
  * Builds the tracks of the scroll scene from its plan: every object's step, the camera's
- * close-up of each part or its key per layer, the exploded view, the reassembly and the
- * flash. Pure: the tests read the same tracks the scene plays.
+ * close-up of each part or its key per layer, the exploded view, the reassembly, the flash
+ * and the final screen. Pure: the tests read the same tracks the scene plays.
  */
 export function buildScrollPlan({
   plan,
@@ -304,11 +317,44 @@ export function buildScrollPlan({
     }
   }
 
+  /*
+   * Final screen: the camera turns to the profile, the light dims and the text fades in;
+   * after the hold all of it returns to the hero scene, the one the ride-off starts from.
+   */
+  const { final } = plan;
+  const { camera } = final;
+  const finalKey: OrbitKey =
+    'key' in camera
+      ? camera.key
+      : { ...hero, distance: camera.dolly.distance, target: { ...camera.dolly.target } };
+  track('cta', 0);
+  track('dim', 0);
+  tween('dim', 1, reassemblyEnd + final.dim.in.at, final.dim.in);
+  tween('cta', 1, reassemblyEnd + final.text.in.at, final.text.in);
+  moveCamera(finalKey, restFocus, reassemblyEnd + camera.in.at, camera.in);
+  const finalHold =
+    reassemblyEnd + Math.max(...[final.dim.in, final.text.in, camera.in].map(spanEnd));
+  const finalHoldEnd = finalHold + final.hold;
+  tween('cta', 0, finalHoldEnd + final.text.out.at, final.text.out);
+  tween('dim', 0, finalHoldEnd + final.dim.out.at, final.dim.out);
+  moveCamera(hero, restFocus, finalHoldEnd + camera.out.at, camera.out);
+  const finalEnd =
+    finalHoldEnd + Math.max(...[final.dim.out, final.text.out, camera.out].map(spanEnd));
+
   return {
-    duration: reassemblyEnd + reassembly.tail,
+    duration: finalEnd + reassembly.tail,
     tracks,
     steps,
-    phases: { firstStep: plan.firstStep, explodedStart, holdStart, reassemblyStart, reassemblyEnd },
+    phases: {
+      firstStep: plan.firstStep,
+      explodedStart,
+      holdStart,
+      reassemblyStart,
+      reassemblyEnd,
+      finalHold,
+      finalHoldEnd,
+      finalEnd,
+    },
   };
 }
 
@@ -323,7 +369,10 @@ export function phaseAt(phases: ScrollTimelinePlan['phases'], time: number): Scr
   if (time < phases.reassemblyStart) {
     return 'exploded';
   }
-  return time < phases.reassemblyEnd ? 'reassembly' : 'assembled';
+  if (time < phases.reassemblyEnd) {
+    return 'reassembly';
+  }
+  return time < phases.finalEnd ? 'final' : 'assembled';
 }
 
 export type TrackState = Record<TrackId, number>;

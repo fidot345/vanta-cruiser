@@ -463,6 +463,105 @@ html[data-scroll='free'] {
   pointer-events: none;
 }
 
+/*
+ * Final screen (src/ui/final.ts): the call to action over the dimmed bike in profile. The
+ * block's lower edge stays above the bike, which the final camera sets low in the frame
+ * (src/config/disassembly.ts); centred by layout, not by translateX(-50%). Solid lines and
+ * fills only: a new kind of drawing (a gradient, a blur) is compiled by the GPU process the
+ * first time it is drawn, as the screen appears.
+ */
+.final {
+  position: fixed;
+  right: 0;
+  bottom: 57vh;
+  left: 0;
+  z-index: 7;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  opacity: var(--reveal, 0);
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(calc((1 - var(--reveal, 0)) * 0.75rem));
+}
+
+.final__title {
+  margin: 0;
+  font-size: clamp(2.25rem, 3.9vw, 4.75rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.final__rule {
+  width: 3rem;
+  height: var(--line-thin);
+  margin: 1.6rem 0 1rem;
+  border: 0;
+  background: var(--color-copper);
+}
+
+.final__byline {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.final__contacts {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  margin-top: 1.9rem;
+  font-style: normal;
+}
+
+.final[data-active='on'] a {
+  pointer-events: auto;
+}
+
+.final__email {
+  padding-bottom: 0.2rem;
+  border-bottom: var(--line-thin) solid var(--color-graphite);
+  font-size: 0.9375rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+  text-decoration: none;
+  transition: border-color 200ms ease;
+}
+
+.final__email:hover {
+  border-bottom-color: var(--color-copper);
+}
+
+.final__button {
+  padding: 0.95rem 1.9rem;
+  border: var(--line-thin) solid var(--color-copper);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-copper-light);
+  text-decoration: none;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.final__button:hover {
+  background-color: var(--color-copper);
+  color: var(--color-black);
+}
+
+.final__email:focus-visible,
+.final__button:focus-visible {
+  outline: var(--line-thin) solid var(--color-copper-light);
+  outline-offset: 4px;
+}
+
 /* The exploded view turns with a mouse drag (src/animation/drag-orbit.ts). */
 html[data-orbit='on'] #stage {
   cursor: grab;
@@ -525,7 +624,13 @@ html[data-orbit='drag'] #stage {
     animation: none;
   }
 
-  .parts__button {
+  .parts__button,
+  .final__email,
+  .final__button {
     transition: none;
+  }
+
+  .final {
+    transform: none;
   }
 }

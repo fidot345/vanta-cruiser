@@ -69,6 +69,14 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** Every string in a piece of copy, however deep it is nested. */
+function stringsOf(value: unknown): string[] {
+  if (typeof value === 'string') {
+    return [value];
+  }
+  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(stringsOf) : [];
+}
+
 /** Words, their hyphen parts and neighbouring word pairs of a text, lower case. */
 function brandCandidates(text: string): string[] {
   const words = text.toLowerCase().match(/[\p{L}\d&]+(?:-[\p{L}\d&]+)*/gu) ?? [];
@@ -132,9 +140,7 @@ describe('object registry (BRIEF section 7)', () => {
   it('names no brand in the labels or the page copy', async () => {
     const texts = [
       ...Object.values(OBJECT_SPECS).flatMap((spec) => [spec.title, ...spec.facts]),
-      ...Object.values(COPY).flatMap((entry) =>
-        typeof entry === 'string' ? [entry] : Object.values(entry),
-      ),
+      ...stringsOf(COPY),
     ];
     expect(await brandHits(texts)).toEqual([]);
     /* The check itself works: the digest is standard SHA-256 and the list is loaded. */

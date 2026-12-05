@@ -24,6 +24,7 @@ import {
 import type { ObjectId } from './bike/object-ids.ts';
 import { COPY } from './data/copy.ts';
 import { OBJECT_SPECS } from './data/specs.ts';
+import { createFinalUi } from './ui/final.ts';
 import { createHeroUi } from './ui/hero.ts';
 import { createCallouts } from './ui/labels.ts';
 import { createOrbitHint, createPartsList } from './ui/progress.ts';
@@ -74,7 +75,8 @@ function createScrollUi(
     onSelect,
   );
   const hint = createOrbitHint(parent, COPY.exploded.hint);
-  return { callouts, parts, hint };
+  const final = createFinalUi(parent, COPY.final);
+  return { callouts, parts, hint, final };
 }
 
 async function boot(container: HTMLElement): Promise<void> {

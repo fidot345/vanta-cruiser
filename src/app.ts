@@ -4,6 +4,7 @@ import { createDriveOut, type DriveOut } from './animation/drive-out.ts';
 import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
 import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
+import { BIKE_MATERIAL_IDS } from './bike/materials.ts';
 import { CAMERA_CONFIG, type CameraViewId } from './config/camera.ts';
 import { DISASSEMBLY_CONFIG, type ScrollPlan } from './config/disassembly.ts';
 import type { DriveOutPlan } from './config/drive-out.ts';
@@ -25,6 +26,7 @@ import { createEnvironment } from './scene/environment.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
+import type { FinalUi } from './ui/final.ts';
 import type { HeroUi } from './ui/hero.ts';
 import type { Callouts } from './ui/labels.ts';
 import type { OrbitHint, PartsList } from './ui/progress.ts';
@@ -73,7 +75,7 @@ export interface AppOptions {
     timeline: ScrollTimelinePlan;
     plan: ScrollPlan;
     source: ScrollSource;
-    ui: { callouts: Callouts; parts: PartsList; hint: OrbitHint };
+    ui: { callouts: Callouts; parts: PartsList; hint: OrbitHint; final: FinalUi };
     /** The ride-off after the reassembly (the full or the reduced-motion plan). */
     driveOut: DriveOutPlan;
     /** The page's side of the chain at the end of the scroll; null for stills (no chain). */
@@ -189,6 +191,13 @@ export async function createApp({
             target,
             dof: postFx.dof,
             bloom: postFx.bloom,
+            dimmed: {
+              lights: lights.spots,
+              reflective: [
+                ...BIKE_MATERIAL_IDS.map((id) => bike.materials[id]),
+                studio.floor.material,
+              ],
+            },
             element: container,
             ui: { hero: introOptions.ui, ...scrollOptions.ui },
           },
@@ -197,6 +206,7 @@ export async function createApp({
             plan: scrollOptions.plan,
             flash: DISASSEMBLY_CONFIG.flash[quality.current.tier],
             orbit: DISASSEMBLY_CONFIG.orbit,
+            finalLight: DISASSEMBLY_CONFIG.finalLight,
           },
         );
 

@@ -1,4 +1,11 @@
-import { Box3, MathUtils, Vector3, type PerspectiveCamera } from 'three';
+import {
+  Box3,
+  MathUtils,
+  Vector3,
+  type MeshStandardMaterial,
+  type PerspectiveCamera,
+  type SpotLight,
+} from 'three';
 import type { BloomEffect, DepthOfFieldEffect } from 'postprocessing';
 import { explodeObject } from '../bike/assembly.ts';
 import type { Bike } from '../bike/bike.ts';
@@ -8,9 +15,11 @@ import {
   DISASSEMBLY_CONFIG,
   type CalloutLayout,
   type DragOrbitConfig,
+  type FinalLight,
   type ReassemblyFlash,
   type ScrollPlan,
 } from '../config/disassembly.ts';
+import type { FinalUi } from '../ui/final.ts';
 import type { HeroUi } from '../ui/hero.ts';
 import type { CalloutAnchor, CalloutFrame, Callouts, Point2 } from '../ui/labels.ts';
 import type { OrbitHint, PartState, PartsList } from '../ui/progress.ts';
@@ -32,6 +41,14 @@ export interface ScrollSceneTargets {
   target: Vector3;
   dof: DepthOfFieldEffect;
   bloom: BloomEffect;
+  /**
+   * What the final screen dims: the studio's spot lights and the materials that reflect the
+   * studio environment (the bike's and the floor's), at rest when the scene is made.
+   */
+  dimmed: {
+    lights: readonly SpotLight[];
+    reflective: readonly MeshStandardMaterial[];
+  };
   /** The scene's element: its size frames the callouts, a drag on it turns the exploded view. */
   element: HTMLElement;
   ui: {
@@ -39,6 +56,7 @@ export interface ScrollSceneTargets {
     callouts: Callouts;
     parts: PartsList;
     hint: OrbitHint;
+    final: FinalUi;
   };
 }
 
@@ -47,6 +65,8 @@ export interface ScrollSceneOptions {
   plan: ScrollPlan;
   flash: ReassemblyFlash;
   orbit: DragOrbitConfig;
+  /** The final screen's light at full dim. */
+  finalLight: FinalLight;
 }
 
 export interface ScrollScene {
@@ -103,21 +123,36 @@ function shapeOf(node: Bike['objects'][ObjectId]): PartShape {
 }
 
 /**
- * Disassembly, exploded view and reassembly of stage 5, on the master timeline scrubbed by
- * the page scroll: each object slides along its explode vector (src/bike/assembly.ts) with
- * its callout up while the camera flies to it, the exploded view can be turned with the
- * mouse, and the reassembly glides the layers home and flashes the headlight.
+ * Disassembly, exploded view, reassembly and final screen on the master timeline scrubbed
+ * by the page scroll: each object slides along its explode vector (src/bike/assembly.ts)
+ * with its callout up while the camera flies to it, the exploded view can be turned with
+ * the mouse, the reassembly glides the layers home and flashes the headlight, and the final
+ * screen shows the bike in profile under a dimmed light with the call to action.
  */
 export function createScrollScene(
   scene: ScrollSceneTargets,
   options: ScrollSceneOptions,
 ): ScrollScene {
-  const { bike, camera, target, dof, bloom, element, ui } = scene;
+  const { bike, camera, target, dof, bloom, dimmed, element, ui } = scene;
   const { timeline: plan } = options;
   const { timeline, state } = buildTrackTimeline(plan.tracks);
   const rest = {
     led: bike.materials.led.emissiveIntensity,
     bloom: bloom.intensity,
+    lights: dimmed.lights.map((light) => light.intensity),
+    reflections: dimmed.reflective.map((material) => material.envMapIntensity),
+  };
+  /* Written only when the dim changes: at 0 the lights keep what the dev GUI sets. */
+  let dim = 0;
+  const applyDim = (value: number): void => {
+    dim = value;
+    const { lights, reflections } = options.finalLight;
+    dimmed.lights.forEach((light, i) => {
+      light.intensity = (rest.lights[i] ?? 0) * (1 - value * (1 - lights));
+    });
+    dimmed.reflective.forEach((material, i) => {
+      material.envMapIntensity = (rest.reflections[i] ?? 0) * (1 - value * (1 - reflections));
+    });
   };
   const turns = new Map<ObjectId, number>(
     Object.entries(options.plan.wheelTurn).map(([id, deg]) => [id as ObjectId, deg * DEG]),
@@ -218,6 +253,10 @@ export function createScrollScene(
     ui.hero?.reveal({ title: state.hero, byline: state.hero, hint: state.hero });
     ui.parts.setOpacity(state.hud);
     ui.hint.setOpacity(state.orbit);
+    ui.final.reveal(state.cta);
+    if (state.dim !== dim) {
+      applyDim(state.dim);
+    }
 
     const centre = project(world.copy(target));
     frame.centre.x = centre?.x ?? frame.width / 2;
@@ -284,6 +323,7 @@ export function createScrollScene(
     dispose: () => {
       drag.dispose();
       timeline.kill();
+      applyDim(0);
       camera.filmOffset = 0;
       camera.updateProjectionMatrix();
       delete root.dataset.phase;
