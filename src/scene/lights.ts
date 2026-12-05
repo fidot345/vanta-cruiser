@@ -11,6 +11,9 @@ export interface StudioLights {
   fillLeft: SpotLight;
   kicker: SpotLight;
   rimRight: SpotLight;
+  /** Neutral accent lights on the left that outline the parts from behind. */
+  accentLeftRear: SpotLight;
+  accentLeftFront: SpotLight;
   /** Shadow map size and the top light's shadow for the quality tier. */
   applyQuality: (preset: QualityPreset) => void;
   dispose: () => void;
@@ -43,7 +46,8 @@ function castShadow(light: SpotLight, config: ShadowConfig): void {
 /**
  * Soft neutral overhead key with shadows and a big soft top light straight over the bike
  * (with shadows on the tiers that afford them); neutral fills low on both sides and a
- * kicker behind (no shadows), plus a light-copper back light for the silhouette.
+ * kicker behind (no shadows), plus a light-copper back light for the silhouette and two
+ * neutral accent lights on the left (no shadows) that outline the parts in every view.
  */
 export function createLights(colors: SceneColors): StudioLights {
   const group = new Group();
@@ -58,8 +62,10 @@ export function createLights(colors: SceneColors): StudioLights {
   const fillLeft = createSpot('fill-left', white, LIGHTING_CONFIG.fillLeft);
   const kicker = createSpot('kicker', white, LIGHTING_CONFIG.kicker);
   const rimRight = createSpot('rim-right', colors.copperLight.getHex(), LIGHTING_CONFIG.rimRight);
+  const accentLeftRear = createSpot('accent-left-rear', white, LIGHTING_CONFIG.accentLeftRear);
+  const accentLeftFront = createSpot('accent-left-front', white, LIGHTING_CONFIG.accentLeftFront);
 
-  const spots = [key, top, fillRight, fillLeft, kicker, rimRight];
+  const spots = [key, top, fillRight, fillLeft, kicker, rimRight, accentLeftRear, accentLeftFront];
   for (const spot of spots) {
     group.add(spot, spot.target);
   }
@@ -93,6 +99,8 @@ export function createLights(colors: SceneColors): StudioLights {
     fillLeft,
     kicker,
     rimRight,
+    accentLeftRear,
+    accentLeftFront,
     applyQuality,
     dispose: () => {
       for (const spot of spots) {

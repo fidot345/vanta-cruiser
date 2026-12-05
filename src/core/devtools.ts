@@ -53,6 +53,8 @@ export function mountDevtools(app: App): () => void {
   lightFolder.add(lights.fillLeft, 'intensity', 0, 80, 0.1).name('fill left');
   lightFolder.add(lights.kicker, 'intensity', 0, 120, 0.1).name('kicker');
   lightFolder.add(lights.rimRight, 'intensity', 0, 80, 0.1).name('rim right (copper)');
+  lightFolder.add(lights.accentLeftRear, 'intensity', 0, 80, 0.1).name('accent left rear');
+  lightFolder.add(lights.accentLeftFront, 'intensity', 0, 80, 0.1).name('accent left front');
 
   const fxFolder = gui.addFolder('Post-processing');
   fxFolder.add(postFx.ao.configuration, 'intensity', 0, 8, 0.01).name('AO intensity');

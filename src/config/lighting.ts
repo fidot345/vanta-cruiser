@@ -3,8 +3,10 @@
  * softboxes draw crisp highlights along the forms, a soft overhead key spot from the front
  * right, a big soft top light straight over the bike that leaves a round pool of light on
  * the floor under it, fill lights low on both sides that reach under the tank into the
- * engine bay, a neutral kicker behind for clean edges, and a light-copper rim light behind
- * right that traces the fork, headlight and front wheel.
+ * engine bay, a neutral kicker behind for clean edges, a light-copper rim light behind
+ * right that traces the fork, headlight and front wheel, and two neutral accent lights on
+ * the left at the height of the parts that outline them from behind in every view of the
+ * scroll scene.
  * Colours come from tokens.css; only intensities and placement live here.
  */
 export interface Softbox {
@@ -65,7 +67,7 @@ export const LIGHTING_CONFIG = {
        */
       {
         color: 'text',
-        intensity: 2.5,
+        intensity: 2.8,
         size: [3.6, 2.2],
         position: [0.5, 5.6, -0.2],
         aim: [0.5, 0, -0.2],
@@ -76,7 +78,7 @@ export const LIGHTING_CONFIG = {
        */
       {
         color: 'text',
-        intensity: 0.12,
+        intensity: 0.135,
         size: [2.4, 2],
         position: [0.2, -0.395, 0],
         aim: [0.2, 1, 0],
@@ -196,9 +198,10 @@ export const LIGHTING_CONFIG = {
    * the tank top, fenders, seat, bar, headlight, fork, engine and tyres from above and
    * leaves a soft round pool on the floor under the bike that fades into the dark. Its
    * shadow (the bike standing in the pool) is left out on the low tier only (quality.ts).
+   * Raised by an eighth in session 19, with its panel and its pool in the environment above.
    */
   top: {
-    intensity: 100,
+    intensity: 112,
     distance: 9,
     decay: 2,
     angle: 0.55,
@@ -251,8 +254,9 @@ export const LIGHTING_CONFIG = {
   },
   /**
    * Light-copper back light behind-right, outlining the fork, headlight and front wheel. It
-   * is the only rim light: a copper one behind-left cast no shadow, so it shone through the
-   * tank onto the rocker boxes and lit the far end of the bar into out-of-focus beads.
+   * is the only copper rim light: a copper one behind-left cast no shadow, so it shone
+   * through the tank onto the rocker boxes and lit the far end of the bar into out-of-focus
+   * beads.
    */
   rimRight: {
     intensity: 18,
@@ -262,6 +266,38 @@ export const LIGHTING_CONFIG = {
     penumbra: 0.75,
     position: { x: 1.9, y: 1.85, z: -2.4 },
     target: { x: 0.45, y: 1.3, z: 0 },
+  },
+  /**
+   * Neutral accent lights on the left, no shadows, outlining the parts against the black in
+   * the disassembly, the exploded view and its orbit. Every camera of the scroll scene is on
+   * the right, between 22° and 118° from the front (src/config/disassembly.ts), so lights on
+   * the left stay behind the parts in every view: the one at 231° (rear left) is the back
+   * light of the front three-quarter views, the one at 300° (front left) that of the rear
+   * ones, and each grazes the parts from the side in the other views. A light on the right
+   * turned into a front light in some of the views: flat faces and highlights blown into
+   * stars on the chrome and the rear fender (session 19).
+   * They hang at the height of the parts with the beam slightly up, so the floor only gets
+   * grazing light and the dark studio round the pool stays dark; higher up, the wide beam
+   * washed the floor grey behind the parts. Their beams cross over the bike and together
+   * reach both ends of the exploded view.
+   */
+  accentLeftRear: {
+    intensity: 24,
+    distance: 12,
+    decay: 2,
+    angle: 0.5,
+    penumbra: 1,
+    position: { x: -2.9, y: 1.1, z: -3.55 },
+    target: { x: 0, y: 1.2, z: 0 },
+  },
+  accentLeftFront: {
+    intensity: 19,
+    distance: 12,
+    decay: 2,
+    angle: 0.5,
+    penumbra: 1,
+    position: { x: 2.3, y: 1.1, z: -4 },
+    target: { x: 0, y: 1.2, z: 0 },
   },
   floor: {
     size: 40,
