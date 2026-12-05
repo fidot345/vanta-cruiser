@@ -58,6 +58,8 @@ export interface Tones {
   dark: number;
   /** Luma above 200: highlights. */
   bright: number;
+  /** Luma above 250: blown out. */
+  clip: number;
   /** Local luma range above 30 in a 3×3 neighbourhood: crisp edges and highlights. */
   edge: number;
   mean: number;
@@ -90,6 +92,7 @@ export async function tones(page: Page, src: string, rect: Rect): Promise<Tones>
       const values: number[] = [];
       let dark = 0;
       let bright = 0;
+      let clip = 0;
       let edge = 0;
       let sum = 0;
       for (let j = 1; j <= h; j += 1) {
@@ -108,6 +111,7 @@ export async function tones(page: Page, src: string, rect: Rect): Promise<Tones>
           sum += value;
           dark += value < 14 ? 1 : 0;
           bright += value > 200 ? 1 : 0;
+          clip += value > 250 ? 1 : 0;
           edge += high - low > 30 ? 1 : 0;
         }
       }
@@ -116,6 +120,7 @@ export async function tones(page: Page, src: string, rect: Rect): Promise<Tones>
       return {
         dark: dark / count,
         bright: bright / count,
+        clip: clip / count,
         edge: edge / count,
         mean: sum / count,
         low: values[Math.floor(count / 10)] ?? 0,
