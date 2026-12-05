@@ -2,6 +2,7 @@ import { gsap } from 'gsap';
 import { InstancedMesh, Matrix4, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createBike } from '../bike/bike.ts';
+import { LAYOUT } from '../bike/layout.ts';
 import { TEST_COLORS } from '../bike/test-utils.ts';
 import { BIKE_MATERIAL_CONFIG } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
@@ -352,5 +353,51 @@ describe('drive-in rig on the bike', () => {
     expect(find(bike.objects['brake-front'], 'brake-front-caliper-outer').rotation.z).toBe(0);
     expect(find(bike.objects['belt-drive'], 'wheel-rear-pulley').rotation.z).toBeCloseTo(-2.3, 12);
     rig.rest();
+  });
+
+  it('runs the belt teeth round the loop with the rear pulley, the same after a whole turn', () => {
+    const teeth = find(bike.objects['belt-drive'], 'engine-belt-teeth');
+    if (!(teeth instanceof InstancedMesh)) {
+      throw new Error('belt teeth are instanced');
+    }
+    /* Instance matrices are in the belt module's frame, which is bike space. */
+    const positions = (): Vector3[] => {
+      const matrix = new Matrix4();
+      return Array.from({ length: teeth.count }, (_, index) => {
+        teeth.getMatrixAt(index, matrix);
+        return new Vector3().setFromMatrixPosition(matrix);
+      });
+    };
+    const axle = LAYOUT.rearAxle;
+    rig.rest();
+    const rest = positions();
+    const angle = -0.05;
+    rig.apply({ ...REST_POSE, rearWheelAngle: angle });
+    const moved = positions();
+    /* Teeth on the back of the pulley, clear of where the runs leave it. */
+    let onPulley = 0;
+    rest.forEach((point, index) => {
+      const dx = point.x - axle.x;
+      const dy = point.y - axle.y;
+      if (Math.hypot(dx, dy) < 0.16 && dx < -0.06) {
+        onPulley += 1;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const expected = new Vector3(
+          axle.x + dx * cos - dy * sin,
+          axle.y + dx * sin + dy * cos,
+          point.z,
+        );
+        /* They move 7.4 mm with the pulley's rim; backwards would put them 15 mm off. */
+        expect(moved[index]?.distanceTo(expected), `tooth ${String(index)}`).toBeLessThan(0.0005);
+      }
+    });
+    expect(onPulley).toBeGreaterThan(10);
+    rig.apply({ ...REST_POSE, rearWheelAngle: angle + Math.PI * 2 });
+    positions().forEach((point, index) => {
+      expect(point.distanceTo(moved[index] ?? point), `tooth ${String(index)}`).toBeLessThan(1e-5);
+    });
+    rig.rest();
+    expect(positions()).toEqual(rest);
   });
 });

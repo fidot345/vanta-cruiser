@@ -3,11 +3,11 @@ import {
   Group,
   Matrix4,
   Path,
-  Quaternion,
   Shape,
   Vector2,
   Vector3,
   type BufferGeometry,
+  type InstancedMesh,
 } from 'three';
 import { ENGINE_DIMENSIONS, WHEEL_DIMENSIONS, type Pair } from '../../config/bike.ts';
 import {
@@ -74,48 +74,87 @@ function beltLoop(): BeltLoop {
   };
 }
 
+/** Teeth of the belt, placed round its loop; the drive rig runs them with the rear wheel. */
+export interface BeltTeeth {
+  /** Number of teeth: a whole number round the loop, so the belt runs on without a seam. */
+  readonly count: number;
+  /**
+   * Belt travel per radian of the rear pulley, metres: one turn of the pulley moves the belt
+   * a whole number of teeth, so a wheel angle wrapped to one turn places them the same.
+   */
+  readonly pitchRadius: number;
+  /** Writes the teeth into the mesh, the belt run on by `travel` metres along its loop. */
+  place: (mesh: InstancedMesh, travel: number) => void;
+}
+
 /**
- * Teeth on the inner face of the belt loop, one transform per tooth at the belt pitch:
- * each tooth runs across the belt and stands in towards the inside of the loop.
+ * Teeth on the inner face of the belt loop, one per pitch: each tooth runs across the belt
+ * and stands in towards the inside of the loop. The pitch is the config's, shortened or
+ * stretched a little to fit the loop a whole number of times; between the loop's points the
+ * teeth turn smoothly with it.
  */
-function toothTransforms(points: readonly Vector3[]): Matrix4[] {
+export function createBeltTeeth(): BeltTeeth {
   const t = belt.teeth;
+  const { points } = beltLoop();
   const loop = [...points, at(points, 0)];
   let area = 0;
+  const lengths = [0];
   for (let i = 1; i < loop.length; i += 1) {
     const a = at(loop, i - 1);
     const b = at(loop, i);
     area += a.x * b.y - b.x * a.y;
+    lengths.push(at(lengths, i - 1) + a.distanceTo(b));
   }
   /* Counter-clockwise loops have the inside on the left of the direction of travel. */
   const side = area > 0 ? 1 : -1;
-  const transforms: Matrix4[] = [];
-  let travelled = 0;
-  let next = 0;
-  for (let i = 1; i < loop.length; i += 1) {
-    const a = at(loop, i - 1);
-    const b = at(loop, i);
-    const step = a.distanceTo(b);
-    const along = b.clone().sub(a).normalize();
-    const inward = new Vector3(-along.y, along.x, 0).multiplyScalar(side);
-    while (next <= travelled + step) {
-      const point = a.clone().lerp(b, (next - travelled) / step);
-      const center = point.addScaledVector(inward, belt.halfThickness + t.height / 2 - 0.0004);
-      const rotation = new Quaternion().setFromRotationMatrix(
-        new Matrix4().makeBasis(along, inward, new Vector3(0, 0, 1)),
-      );
-      transforms.push(
-        new Matrix4().compose(
-          center,
-          rotation,
-          new Vector3(t.length, t.height, belt.halfWidth * 1.9),
-        ),
-      );
-      next += t.pitch;
+  const total = at(lengths, -1);
+  const count = Math.round(total / t.pitch);
+  const pitch = total / count;
+  const teethPerTurn = Math.round((Math.PI * 2 * (pulley.tip + belt.halfThickness)) / pitch);
+  /* Direction of the loop at each of its points: the mean of the segments on either side. */
+  const segment = (i: number): Vector3 =>
+    at(loop, i + 1)
+      .clone()
+      .sub(at(loop, i))
+      .normalize();
+  const tangents = points.map((_, i) =>
+    segment(i)
+      .add(segment(i === 0 ? points.length - 1 : i - 1))
+      .normalize(),
+  );
+  tangents.push(at(tangents, 0));
+
+  const point = new Vector3();
+  const along = new Vector3();
+  const inward = new Vector3();
+  const across = new Vector3(0, 0, belt.halfWidth * 1.9);
+  const matrix = new Matrix4();
+  const lift = belt.halfThickness + t.height / 2 - 0.0004;
+
+  const place = (mesh: InstancedMesh, travel: number): void => {
+    const shift = ((travel % pitch) + pitch) % pitch;
+    let i = 0;
+    for (let k = 0; k < count; k += 1) {
+      const s = k * pitch + shift;
+      while (i < loop.length - 2 && at(lengths, i + 1) <= s) {
+        i += 1;
+      }
+      const f = (s - at(lengths, i)) / (at(lengths, i + 1) - at(lengths, i));
+      point.copy(at(loop, i)).lerp(at(loop, i + 1), f);
+      along
+        .copy(at(tangents, i))
+        .lerp(at(tangents, i + 1), f)
+        .normalize();
+      inward.set(-along.y, along.x, 0).multiplyScalar(side);
+      point.addScaledVector(inward, lift);
+      matrix.makeBasis(along.multiplyScalar(t.length), inward.multiplyScalar(t.height), across);
+      matrix.setPosition(point);
+      mesh.setMatrixAt(k, matrix);
     }
-    travelled += step;
-  }
-  return transforms;
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  return { count, pitchRadius: (teethPerTurn * pitch) / (Math.PI * 2), place };
 }
 
 /** Toothed belt pulley with lightening windows, on the rear wheel's left face. */
@@ -184,13 +223,16 @@ export function createBeltDrive(materials: BikeMaterials): Group {
     materials.grip,
     group,
   );
-  instanced(
+  const teeth = createBeltTeeth();
+  const teethMesh = instanced(
     'engine-belt-teeth',
     new BoxGeometry(1, 1, 1),
     materials.grip,
-    toothTransforms(loop.points),
+    Array.from({ length: teeth.count }, () => new Matrix4()),
     group,
   );
+  teeth.place(teethMesh, 0);
+  teethMesh.computeBoundingSphere();
 
   const wheelPulley = mesh('wheel-rear-pulley', pulleyGeometry(), materials.gloss, group);
   wheelPulley.position.copy(LAYOUT.rearAxle);

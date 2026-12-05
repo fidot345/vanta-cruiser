@@ -2,6 +2,7 @@ import { InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D } from 'thre
 import type { Bike } from '../bike/bike.ts';
 import { LAYOUT } from '../bike/layout.ts';
 import { OBJECT_IDS, type ObjectId } from '../bike/object-ids.ts';
+import { createBeltTeeth } from '../bike/parts/belt-drive.ts';
 import type { DriveGeometry, DrivePose } from './drive.ts';
 
 /** The bike's side-plane geometry for the drive-in (src/bike/layout.ts). */
@@ -35,6 +36,8 @@ const PART_NAMES = {
   rearPulley: ['wheel-rear-pulley', 'belt-pulley-bolts'],
   /** Hub seals of all four wheel faces, one instanced draw; the front pair shifts. */
   hubSeals: 'hub-seals',
+  /** Teeth of the belt, one instanced draw: they run round the loop with the rear pulley. */
+  beltTeeth: 'engine-belt-teeth',
 } as const;
 
 interface Base {
@@ -88,6 +91,9 @@ function named(root: Object3D, names: readonly string[]): Base[] {
   return found.map(capture);
 }
 
+const isInstanced = (object: Object3D | undefined): object is InstancedMesh =>
+  object instanceof InstancedMesh;
+
 /** The part module inside an object node (src/bike/assembly.ts placeObject). */
 function moduleOf(node: Object3D): Object3D {
   const [module] = node.children;
@@ -100,9 +106,10 @@ function moduleOf(node: Object3D): Object3D {
 /**
  * Binds drive-in poses to the bike's nodes: travel of the whole bike, pitch of the sprung
  * objects about the rear axle, fork lowers sliding on the stanchions, the front unsprung
- * parts following the front axle, and the wheels, disc rotors and rear pulley turning
- * with the road. It only sets transforms; geometry, materials and the assembly points of
- * src/bike/assembly.ts are untouched, and `rest` restores the transforms exactly.
+ * parts following the front axle, the wheels, disc rotors and rear pulley turning with the
+ * road, and the belt's teeth running round its loop with the pulley. It only sets
+ * transforms; geometry, materials and the assembly points of src/bike/assembly.ts are
+ * untouched, and `rest` restores the transforms exactly.
  */
 export function createBikeRig(bike: Bike): BikeRig {
   const { objects } = bike;
@@ -134,6 +141,11 @@ export function createBikeRig(bike: Bike): BikeRig {
       frontSeals.push({ index, matrix });
     }
   }
+  const [teethMesh] = objects['belt-drive'].getObjectsByProperty('name', PART_NAMES.beltTeeth);
+  if (!isInstanced(teethMesh)) {
+    throw new Error(`Drive-in rig: part "${PART_NAMES.beltTeeth}" is missing`);
+  }
+  const teeth = createBeltTeeth();
   const shifted = new Matrix4();
   const shift = new Matrix4();
   /* At rest the stored matrices go back as they were, not multiplied by an identity. */
@@ -173,6 +185,8 @@ export function createBikeRig(bike: Bike): BikeRig {
       for (const base of rearPulley) {
         rotateAboutZ(base, rearAxle, pose.rearWheelAngle);
       }
+      /* The wheel turns clockwise seen from the right as the bike rolls forward (angle < 0). */
+      teeth.place(teethMesh, -pose.rearWheelAngle * teeth.pitchRadius);
     },
     rest: () => {
       const all = [
@@ -191,6 +205,7 @@ export function createBikeRig(bike: Bike): BikeRig {
         restore(base);
       }
       placeSeals(null);
+      teeth.place(teethMesh, 0);
     },
   };
 }
