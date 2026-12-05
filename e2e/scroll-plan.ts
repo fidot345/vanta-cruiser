@@ -42,3 +42,8 @@ export function explodedShare(plan: ScrollTimelinePlan): number {
 export function reassemblyShare(plan: ScrollTimelinePlan): number {
   return (plan.phases.reassemblyStart + plan.phases.reassemblyEnd) / 2 / plan.duration;
 }
+
+/** Share of the scroll in the middle of the final screen's hold, its text fully up. */
+export function finalShare(plan: ScrollTimelinePlan): number {
+  return (plan.phases.finalHold + plan.phases.finalHoldEnd) / 2 / plan.duration;
+}

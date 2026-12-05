@@ -15,8 +15,8 @@ export interface FinalUi {
 /**
  * Final screen over the scene once the bike is whole (BRIEF section 1 item 5): the call to
  * action in the middle of the frame, the author's name, the email and the Upwork button.
- * Hidden (and out of the tab order) until the scroll scene reveals it; its links take
- * clicks only once it is mostly shown.
+ * Hidden until the scroll scene reveals it; its links take clicks and focus only once it is
+ * mostly shown (inert below half, as the parts list).
  */
 export function createFinalUi(parent: HTMLElement, copy: FinalCopy): FinalUi {
   const root = document.createElement('section');
@@ -56,14 +56,15 @@ export function createFinalUi(parent: HTMLElement, copy: FinalCopy): FinalUi {
   parent.appendChild(root);
 
   let shown = -1;
-  const reveal = (value: number): void => {
+  const reveal = (amount: number): void => {
+    const value = Math.round(amount * 1000) / 1000;
     if (value === shown) {
       return;
     }
     shown = value;
     root.style.setProperty('--reveal', String(value));
     root.style.visibility = value > 0 ? 'visible' : 'hidden';
-    root.dataset.active = value >= 0.5 ? 'on' : 'off';
+    root.inert = value < 0.5;
   };
   reveal(0);
 

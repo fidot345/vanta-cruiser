@@ -519,7 +519,7 @@ html[data-scroll='free'] {
   font-style: normal;
 }
 
-.final[data-active='on'] a {
+.final a {
   pointer-events: auto;
 }
 
