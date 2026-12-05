@@ -15,11 +15,12 @@ import {
 /**
  * Stage 3f (lighting) check, kept as a guard against lighting regressions. The big soft top
  * light over the bike, its reflection and its pool on the floor make the bike read. The base
- * is the end of session 15 (docs/previews/stage-5a-after-*.png): the copper rim light behind
- * left is gone, the copper studio strip starts higher and the zone under the tank is deep
- * gloss, which added up to 1.5 points of near-black and took up to a seventh of the
- * highlights, more than the margins, so the end of session 11 (stage-3g-shape-after-*.png)
- * could no longer serve. In every view of the scenario the bike must not turn darker or
+ * is the end of session 19 (docs/previews/stage-5c-after-*.png): the accent lights on the left
+ * face the camera of the left close-up, fill its shadows and light up the grille of the side
+ * cover, which took 1.2 points of crisp edges there, more than the margin, while the near-black
+ * share of the bike fell by 3 to 22 points, so the end of session 15 (stage-5a-after-*.png)
+ * could no longer serve. That base had replaced the end of session 11 when the copper rim
+ * light behind left went. In every view of the scenario the bike must not turn darker or
  * duller than there, the lacquer keeps its deep black, the background stays black and the pool
  * under the bike stays lit and fades into the dark at the edges. The stage 3f previews
  * (3e | 3f) are final and are no longer rewritten.
@@ -91,10 +92,13 @@ const TOLERANCE = {
 } as const;
 
 const now = (shot: Shot): string => `test-results/stage-3f-${shot}.png`;
+/* The hero still of stage 5c is the three-quarter view in the same frame. */
+const baseOf = (shot: Shot): string =>
+  `docs/previews/stage-5c-after-${shot === 'threeQuarter' ? 'hero' : shot}.png`;
 
 const FIXTURES: Readonly<Record<string, string>> = Object.fromEntries(
   SHOT_IDS.flatMap((shot) => [
-    [`base-${shot}.png`, `docs/previews/stage-5a-after-${shot}.png`],
+    [`base-${shot}.png`, baseOf(shot)],
     [`now-${shot}.png`, now(shot)],
   ]),
 );
