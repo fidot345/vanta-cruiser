@@ -10,6 +10,7 @@ import type { DriveOutPlan } from './config/drive-out.ts';
 import { EXPLODE_CONFIG } from './config/explode.ts';
 import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
+import { POSTFX_CONFIG } from './config/postfx.ts';
 import type { QualityTier } from './config/quality.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
 import { Loop } from './core/loop.ts';
@@ -19,6 +20,7 @@ import { createRenderer } from './core/renderer.ts';
 import { measure, observeDevicePixelRatio, observeResize } from './core/resize.ts';
 import type { ScrollSource } from './core/scroll.ts';
 import { readSceneColors } from './core/tokens.ts';
+import { createBackdrop, type Backdrop } from './scene/backdrop.ts';
 import { createEnvironment } from './scene/environment.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
@@ -44,6 +46,7 @@ export interface App {
     camera: PerspectiveCamera;
     target: Vector3;
     lights: StudioLights;
+    backdrop: Backdrop;
     postFx: PostFx;
     quality: AdaptiveQuality;
     bike: Bike;
@@ -144,7 +147,8 @@ export async function createApp({
   const lights = createLights(colors);
   scene.add(lights.group);
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
-  const postFx = createPostFx(renderer, scene, camera, target, size);
+  const backdrop = createBackdrop(studio, camera, colors, POSTFX_CONFIG.toneMapping.exposure);
+  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect);
   await done('scene');
 
   const bike = createBike(colors, environment.texture);
@@ -311,6 +315,17 @@ export async function createApp({
     intro,
     scroll,
     driveOut,
-    debug: { renderer, scene, camera, target, lights, postFx, quality, bike, applyQualityState },
+    debug: {
+      renderer,
+      scene,
+      camera,
+      target,
+      lights,
+      backdrop,
+      postFx,
+      quality,
+      bike,
+      applyQualityState,
+    },
   };
 }

@@ -18,14 +18,18 @@ import {
   VignetteEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import type { QualityPreset } from '../config/quality.ts';
+import type { BackdropGlowEffect } from './backdrop.ts';
 
 export interface PostFx {
   composer: EffectComposer;
   ao: N8AOPostPass;
   bloom: BloomEffect;
   dof: DepthOfFieldEffect;
+  /** The last pass, to the screen: bloom, tone mapping, vignette, noise and dithering. */
+  output: EffectPass;
   applyQuality: (preset: QualityPreset) => void;
   setSize: (width: number, height: number) => void;
   render: (deltaSeconds: number) => void;
@@ -33,8 +37,10 @@ export interface PostFx {
 }
 
 /**
- * Chain: scene → N8AO → depth of field → bloom + AgX tone mapping + vignette + film noise.
- * DOF is a convolution effect, so it gets its own EffectPass; the rest merge into one shader.
+ * Chain: scene → N8AO → backdrop glow → depth of field → bloom + AgX tone mapping + vignette
+ * + film noise, dithered on output. The glow has its own pass ahead of the DOF, so the blur
+ * takes it along with the studio; DOF is a convolution effect, so it gets its own EffectPass;
+ * the rest merge into one shader.
  */
 export function createPostFx(
   renderer: WebGLRenderer,
@@ -42,6 +48,7 @@ export function createPostFx(
   camera: PerspectiveCamera,
   focusTarget: Vector3,
   size: { width: number; height: number },
+  backdrop: BackdropGlowEffect,
 ): PostFx {
   const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
@@ -53,6 +60,7 @@ export function createPostFx(
   ao.autosetGamma = false;
   ao.configuration.gammaCorrection = false;
   composer.addPass(ao);
+  composer.addPass(new EffectPass(camera, backdrop));
 
   const dof = new DepthOfFieldEffect(camera, {
     focusRange: POSTFX_CONFIG.dof.focusRange,
@@ -80,7 +88,9 @@ export function createPostFx(
   });
   const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
   noise.blendMode.opacity.value = POSTFX_CONFIG.noise.opacity;
-  composer.addPass(new EffectPass(camera, bloom, toneMapping, vignette, noise));
+  const output = new EffectPass(camera, bloom, toneMapping, vignette, noise);
+  output.dithering = BACKDROP_CONFIG.dithering;
+  composer.addPass(output);
 
   const applyQuality = (preset: QualityPreset): void => {
     composer.multisampling = preset.multisampling;
@@ -99,6 +109,7 @@ export function createPostFx(
     ao,
     bloom,
     dof,
+    output,
     applyQuality,
     setSize: (width, height) => {
       composer.setSize(width, height, false);

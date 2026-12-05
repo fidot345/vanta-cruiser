@@ -1,6 +1,7 @@
 import tokensCss from '../styles/tokens.css?raw';
 import { describe, expect, it } from 'vitest';
 import { GROUP_IDS, MAX_OBJECTS, OBJECT_IDS } from '../bike/object-ids.ts';
+import { TEST_COLORS } from '../bike/test-utils.ts';
 import { parseTokenColor, SCENE_COLOR_TOKENS } from '../core/tokens.ts';
 import { COPY } from '../data/copy.ts';
 import { OBJECT_SPECS } from '../data/specs.ts';
@@ -41,6 +42,35 @@ describe('design tokens', () => {
     expect(value('--color-black')).toBe('#050505');
     expect(value('--color-copper')).toBe('#b87333');
     expect(value('--color-copper-light')).toBe('#e0a070');
+  });
+
+  it('give the studio a deep, cold obsidian tone near the brief, the glow a step lighter', () => {
+    const channels = (token: string): number[] => {
+      const match = new RegExp(`${token}:\\s*#([0-9a-f]{6});`).exec(tokensCss);
+      const hex = match?.[1] ?? '';
+      return [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+    };
+    const near = (actual: number[], brief: readonly number[]): void => {
+      actual.forEach((value, index) => {
+        expect(Math.abs(value - (brief[index] ?? 0))).toBeLessThanOrEqual(2);
+      });
+    };
+    const base = channels('--color-obsidian');
+    const glow = channels('--color-obsidian-glow');
+    /* The brief: about #070b10, a soft gradient to about #101a24 behind the bike. */
+    near(base, [0x07, 0x0b, 0x10]);
+    near(glow, [0x10, 0x1a, 0x24]);
+    for (const [r = 0, g = 0, b = 0] of [base, glow]) {
+      expect(b).toBeGreaterThan(g);
+      expect(g).toBeGreaterThan(r);
+    }
+    expect(glow.every((value, index) => value > (base[index] ?? 0))).toBe(true);
+    expect(`#${TEST_COLORS.obsidian.getHexString()}`).toBe(
+      `#${base.map((v) => v.toString(16).padStart(2, '0')).join('')}`,
+    );
+    expect(`#${TEST_COLORS.obsidianGlow.getHexString()}`).toBe(
+      `#${glow.map((v) => v.toString(16).padStart(2, '0')).join('')}`,
+    );
   });
 
   it('serve the font from our own domain', () => {

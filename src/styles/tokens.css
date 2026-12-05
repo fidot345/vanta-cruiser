@@ -14,14 +14,24 @@
 :root {
   --color-black: #050505;
   --color-graphite: #1a1a1a;
+  /*
+   * Obsidian studio: the main tone of the backdrop and the soft glow behind the bike, as they
+   * show on screen. Hue sampled from a photo of obsidian (its dark body and its polished steel
+   * faces), brightness kept to the deep tone of the brief.
+   */
+  --color-obsidian: #080b10;
+  --color-obsidian-glow: #111a23;
   --color-copper: #b87333;
   --color-copper-light: #e0a070;
   --color-text: #f2f2f2;
   --color-text-muted: rgb(242 242 242 / 0.55);
   /* Parts still on the bike in the parts list. */
   --color-text-dim: rgb(242 242 242 / 0.3);
-  /* Shade behind the text over the scene: the parts list and the callouts. */
-  --color-scrim: rgb(5 5 5 / 0.72);
+  /*
+   * Shade behind the text over the scene: the parts list and the callouts. In the studio's
+   * tone, so over the empty studio it does not show as a grey patch.
+   */
+  --color-scrim: color-mix(in srgb, var(--color-obsidian) 72%, transparent);
 
   /* Metals of the WebGL scene: brake disc steel and black chrome. */
   --color-steel: #8c9096;

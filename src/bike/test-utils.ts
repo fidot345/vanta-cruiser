@@ -14,6 +14,8 @@ import type { SceneColors } from '../core/tokens.ts';
 export const TEST_COLORS: SceneColors = {
   black: new Color(0x050505),
   graphite: new Color(0x1a1a1a),
+  obsidian: new Color(0x080b10),
+  obsidianGlow: new Color(0x111a23),
   copper: new Color(0xb87333),
   copperLight: new Color(0xe0a070),
   text: new Color(0xf2f2f2),

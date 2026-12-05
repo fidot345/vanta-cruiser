@@ -1,14 +1,17 @@
 import GUI from 'lil-gui';
 import Stats from 'stats.js';
+import { Color } from 'three';
 import type { App } from '../app.ts';
+import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { QUALITY_TIERS, type QualityTier } from '../config/quality.ts';
+import { SCENE_COLOR_TOKENS, type SceneColorName } from './tokens.ts';
 
 /**
  * Dev-only tooling (stats panel + lil-gui). Loaded through a dynamic import guarded by
  * import.meta.env.DEV, so it never reaches the production bundle.
  */
 export function mountDevtools(app: App): () => void {
-  const { renderer, lights, postFx, quality, applyQualityState, bike } = app.debug;
+  const { renderer, lights, postFx, quality, applyQualityState, bike, backdrop } = app.debug;
 
   const stats = new Stats();
   stats.showPanel(0);
@@ -55,6 +58,31 @@ export function mountDevtools(app: App): () => void {
   lightFolder.add(lights.rimRight, 'intensity', 0, 80, 0.1).name('rim right (copper)');
   lightFolder.add(lights.accentLeftRear, 'intensity', 0, 80, 0.1).name('accent left rear');
   lightFolder.add(lights.accentLeftFront, 'intensity', 0, 80, 0.1).name('accent left front');
+
+  /*
+   * The obsidian studio: the tones as they show on screen (the scene takes their pre-images
+   * through AgX, and the shade behind the text follows the main tone), the glow's anchor and
+   * size, and the output dithering.
+   */
+  const root = document.documentElement;
+  const tokenOf = (name: SceneColorName): string => SCENE_COLOR_TOKENS[name];
+  const tones = {
+    base: getComputedStyle(root).getPropertyValue(tokenOf(BACKDROP_CONFIG.tones.base)).trim(),
+    glow: getComputedStyle(root).getPropertyValue(tokenOf(BACKDROP_CONFIG.tones.glow)).trim(),
+  };
+  const applyTones = (): void => {
+    backdrop.setTones(new Color(tones.base), new Color(tones.glow));
+    root.style.setProperty(tokenOf(BACKDROP_CONFIG.tones.base), tones.base);
+  };
+  const backdropFolder = gui.addFolder('Backdrop');
+  backdropFolder.addColor(tones, 'base').name('main tone').onChange(applyTones);
+  backdropFolder.addColor(tones, 'glow').name('glow').onChange(applyTones);
+  backdropFolder.add(backdrop.effect.anchor, 'x', -3, 3, 0.05).name('glow anchor x');
+  backdropFolder.add(backdrop.effect.anchor, 'y', 0, 3, 0.05).name('glow anchor y');
+  backdropFolder.add(backdrop.effect.anchor, 'z', -3, 3, 0.05).name('glow anchor z');
+  backdropFolder.add(backdrop.effect.radius, 'x', 0.1, 2, 0.01).name('glow half-width');
+  backdropFolder.add(backdrop.effect.radius, 'y', 0.1, 2, 0.01).name('glow half-height');
+  backdropFolder.add(postFx.output, 'dithering').name('dithering');
 
   const fxFolder = gui.addFolder('Post-processing');
   fxFolder.add(postFx.ao.configuration, 'intensity', 0, 8, 0.01).name('AO intensity');
