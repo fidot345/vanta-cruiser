@@ -3,10 +3,16 @@ import {
   DESKTOP_FRAME,
   HERO_FRAME,
   PHOTO_FRAME,
+  expectStudio,
+  luma,
+  meanColour,
   note,
   openWorkbench,
   percent,
+  pixels,
   renderView,
+  rgbText,
+  tokenColour,
   tones,
   type Frame,
   type Rect,
@@ -15,15 +21,18 @@ import {
 /**
  * Stage 3f (lighting) check, kept as a guard against lighting regressions. The big soft top
  * light over the bike, its reflection and its pool on the floor make the bike read. The base
- * is the end of session 19 (docs/previews/stage-5c-after-*.png): the accent lights on the left
- * face the camera of the left close-up, fill its shadows and light up the grille of the side
- * cover, which took 1.2 points of crisp edges there, more than the margin, while the near-black
- * share of the bike fell by 3 to 22 points, so the end of session 15 (stage-5a-after-*.png)
- * could no longer serve. That base had replaced the end of session 11 when the copper rim
+ * is the end of session 20 (docs/previews/stage-5d-after-*.png): the studio turned from black
+ * to obsidian, and the rects round the bike take in some of it, so a base with a black studio
+ * no longer measures the bike alone (in the hero view the darkest tenth of the tank rect is
+ * the studio by the tank top, 13 → 24 of luma, while the lacquer inside is 24 on both). The
+ * end of session 19 (stage-5c-after-*.png) had replaced the end of session 15 when the accent
+ * lights on the left lit the grille of the side cover in the left close-up (1.2 points of
+ * crisp edges, more than the margin), and that one the end of session 11 when the copper rim
  * light behind left went. In every view of the scenario the bike must not turn darker or
- * duller than there, the lacquer keeps its deep black, the background stays black and the pool
- * under the bike stays lit and fades into the dark at the edges. The stage 3f previews
- * (3e | 3f) are final and are no longer rewritten.
+ * duller than there, the lacquer keeps its deep black, the studio stays dark and the pool
+ * under the bike stays lit and fades into the dark at the edges. Since session 20 the studio
+ * is obsidian, not black (stage-5d.spec.ts): light must not lift it above its main tone. The
+ * stage 3f previews (3e | 3f) are final and are no longer rewritten.
  */
 
 const SHOTS = {
@@ -47,7 +56,7 @@ const BIKE: Readonly<Record<Shot, Rect>> = {
   exploded: [300, 100, 900, 720],
 };
 
-/** Empty studio above the bike: it must stay black. */
+/** Empty studio above the bike: it must stay at its obsidian tone, unlit. */
 const BACKGROUND: Readonly<Partial<Record<Shot, Rect>>> = {
   reference: [800, 0, 280, 300],
   threeQuarter: [0, 0, 400, 400],
@@ -89,12 +98,17 @@ const TOLERANCE = {
   edge: 0.01,
   /** Mean luma of the floor pool may drop by at most 5 of 255. */
   pool: 5,
+  /**
+   * Darkest tenth of the tank rect may rise by at most 3 of 255. It was below 20 of luma with
+   * a black studio in the rect; with the obsidian studio it is 14 and 24, set by the studio.
+   */
+  lacquer: 3,
 } as const;
 
 const now = (shot: Shot): string => `test-results/stage-3f-${shot}.png`;
-/* The hero still of stage 5c is the three-quarter view in the same frame. */
+/* The hero still of stage 5d is the three-quarter view in the same frame. */
 const baseOf = (shot: Shot): string =>
-  `docs/previews/stage-5c-after-${shot === 'threeQuarter' ? 'hero' : shot}.png`;
+  `docs/previews/stage-5d-after-${shot === 'threeQuarter' ? 'hero' : shot}.png`;
 
 const FIXTURES: Readonly<Record<string, string>> = Object.fromEntries(
   SHOT_IDS.flatMap((shot) => [
@@ -110,6 +124,7 @@ test('the top light brightens the bike and keeps the black gloss and the dark st
   for (const shot of SHOT_IDS) {
     await renderView(page, shot, SHOTS[shot], now(shot));
   }
+  const mainTone = await tokenColour(page, '--color-obsidian');
   await openWorkbench(page, FIXTURES);
   for (const shot of SHOT_IDS) {
     const base = await tones(page, `base-${shot}.png`, BIKE[shot]);
@@ -127,9 +142,9 @@ test('the top light brightens the bike and keeps the black gloss and the dark st
   for (const shot of SHOT_IDS) {
     const rect = BACKGROUND[shot];
     if (rect !== undefined) {
-      const current = await tones(page, `now-${shot}.png`, rect);
-      await note(`background, ${shot}`, `mean luma ${current.mean.toFixed(1)}`);
-      expect(current.mean).toBeLessThan(3);
+      const studio = meanColour(await pixels(page, `now-${shot}.png`, rect));
+      await note(`background, ${shot}`, `mean ${rgbText(studio)}, luma ${luma(studio).toFixed(1)}`);
+      expectStudio(studio, mainTone, shot);
     }
   }
   for (const shot of SHOT_IDS) {
@@ -142,7 +157,7 @@ test('the top light brightens the bike and keeps the black gloss and the dark st
         `darkest tenth below luma ${current.low.toFixed(0)} (base ${base.low.toFixed(0)}); ` +
           `highlights base ${percent(base.bright)}, now ${percent(current.bright)}`,
       );
-      expect(current.low).toBeLessThan(20);
+      expect(current.low).toBeLessThanOrEqual(base.low + TOLERANCE.lacquer);
       expect(current.bright).toBeGreaterThanOrEqual(base.bright * TOLERANCE.bright);
     }
   }

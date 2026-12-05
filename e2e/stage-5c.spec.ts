@@ -3,11 +3,17 @@ import { SCROLL_PLANS, explodedShare, holdShare } from './scroll-plan.ts';
 import {
   HERO_FRAME,
   READY_TIMEOUT,
+  expectStudio,
+  luma,
+  meanColour,
   note,
   openWorkbench,
   percent,
+  pixels,
   renderView,
+  rgbText,
   saveSheet,
+  tokenColour,
   tones,
   type Rect,
 } from './stills.ts';
@@ -19,7 +25,8 @@ import {
  * not rewrite them: before is main at the start of the session (stage 5b), after is the end
  * of session 19. The second test renders the four angles again and checks them against the
  * before stills: the parts read (less near-black), nothing new is blown out, the outlines
- * are crisper, the floor away from the pool stays as dark and the studio stays black.
+ * are crisper, the floor away from the pool stays as dark and the studio stays dark (since
+ * session 20 at its obsidian tone, not black: stage-5d.spec.ts).
  */
 
 const FULL = SCROLL_PLANS.full;
@@ -49,7 +56,12 @@ const ANGLES = {
 type AngleId = keyof typeof ANGLES;
 const ANGLE_IDS = Object.keys(ANGLES) as AngleId[];
 
-/** Floor away from the pool in the orbit view: the lower corners. */
+/**
+ * Floor away from the pool in the orbit view: the lower corners. Their base is the end of
+ * session 20 (stage-5d-after-orbit.png): the unlit floor took the studio's obsidian tone and
+ * the corners rose 23.7 → 30.2 of luma against the stage 5b still, more than the margin.
+ */
+const FLOOR_BASE = 'docs/previews/stage-5d-after-orbit.png';
 const FLOOR: readonly Rect[] = [
   [0, 820, 350, 260],
   [1300, 900, 300, 180],
@@ -132,13 +144,14 @@ test('the accent lights outline the parts without blowing them out or lighting t
   for (const angle of ANGLE_IDS) {
     await renderAngle(page, angle, now(angle));
   }
+  const mainTone = await tokenColour(page, '--color-obsidian');
   const fixtures = Object.fromEntries(
     ANGLE_IDS.flatMap((angle) => [
       [`before-${angle}.png`, before(angle)],
       [`now-${angle}.png`, now(angle)],
     ]),
   );
-  await openWorkbench(page, fixtures);
+  await openWorkbench(page, { ...fixtures, 'floor-base-orbit.png': FLOOR_BASE });
   for (const angle of ANGLE_IDS) {
     const { scene } = ANGLES[angle];
     const base = await tones(page, `before-${angle}.png`, scene);
@@ -156,7 +169,7 @@ test('the accent lights outline the parts without blowing them out or lighting t
     expect(current.edge).toBeGreaterThanOrEqual(base.edge - edgeMargin);
   }
   for (const [index, rect] of FLOOR.entries()) {
-    const base = await tones(page, 'before-orbit.png', rect);
+    const base = await tones(page, 'floor-base-orbit.png', rect);
     const current = await tones(page, 'now-orbit.png', rect);
     await note(
       `floor corner ${String(index + 1)}, orbit`,
@@ -164,7 +177,10 @@ test('the accent lights outline the parts without blowing them out or lighting t
     );
     expect(current.mean).toBeLessThanOrEqual(base.mean + MARGIN.floor);
   }
-  const background = await tones(page, 'now-hero.png', BACKGROUND);
-  await note('background, hero', `mean luma ${background.mean.toFixed(1)}`);
-  expect(background.mean).toBeLessThan(3);
+  const background = meanColour(await pixels(page, 'now-hero.png', BACKGROUND));
+  await note(
+    'background, hero',
+    `mean ${rgbText(background)}, luma ${luma(background).toFixed(1)}`,
+  );
+  expectStudio(background, mainTone, 'hero');
 });

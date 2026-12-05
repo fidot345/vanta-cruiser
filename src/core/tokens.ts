@@ -4,6 +4,8 @@ import { Color } from 'three';
 export const SCENE_COLOR_TOKENS = {
   black: '--color-black',
   graphite: '--color-graphite',
+  obsidian: '--color-obsidian',
+  obsidianGlow: '--color-obsidian-glow',
   copper: '--color-copper',
   copperLight: '--color-copper-light',
   text: '--color-text',

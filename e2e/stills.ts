@@ -130,6 +130,72 @@ export async function tones(page: Page, src: string, rect: Rect): Promise<Tones>
   );
 }
 
+/** Raw RGBA bytes of a rect of a fixture image, row by row. */
+export async function pixels(page: Page, src: string, rect: Rect): Promise<number[]> {
+  return page.evaluate(
+    async ({ src, rect }) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (context === null) {
+        throw new Error('2d canvas unavailable');
+      }
+      context.drawImage(image, 0, 0);
+      const [x, y, w, h] = rect;
+      return Array.from(context.getImageData(x, y, w, h).data);
+    },
+    { src, rect },
+  );
+}
+
+export type Rgb = readonly [number, number, number];
+
+/** Mean colour of RGBA bytes. */
+export function meanColour(bytes: readonly number[]): Rgb {
+  const sum = [0, 0, 0];
+  for (let k = 0; k < bytes.length; k += 4) {
+    sum[0] = (sum[0] ?? 0) + (bytes[k] ?? 0);
+    sum[1] = (sum[1] ?? 0) + (bytes[k + 1] ?? 0);
+    sum[2] = (sum[2] ?? 0) + (bytes[k + 2] ?? 0);
+  }
+  const count = bytes.length / 4;
+  return [(sum[0] ?? 0) / count, (sum[1] ?? 0) / count, (sum[2] ?? 0) / count];
+}
+
+export const luma = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+export const rgbText = (colour: Rgb): string => colour.map((value) => value.toFixed(1)).join(', ');
+
+/** A `#rrggbb` token of tokens.css as 0–255 channels, read from an open page of the site. */
+export async function tokenColour(page: Page, token: string): Promise<Rgb> {
+  const value = await page.evaluate(
+    (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
+    token,
+  );
+  const hex = /^#([0-9a-f]{6})$/i.exec(value)?.[1];
+  if (hex === undefined) {
+    throw new Error(`${token} is not a #rrggbb colour: "${value}"`);
+  }
+  const channel = (at: number): number => Number.parseInt(hex.slice(at, at + 2), 16);
+  return [channel(0), channel(2), channel(4)];
+}
+
+/**
+ * The obsidian studio on screen (session 20): a cold blue-black no lighter than its main tone
+ * (`--color-obsidian`, see tokenColour), which the vignette only darkens towards the corners.
+ * Light from the rig must not reach it.
+ */
+export function expectStudio(colour: Rgb, mainTone: Rgb, where: string): void {
+  const [r, g, b] = colour;
+  expect(luma(colour), where).toBeLessThan(luma(mainTone) + 1.5);
+  expect(b, where).toBeGreaterThan(r);
+  expect(b, where).toBeGreaterThanOrEqual(g);
+}
+
 export const percent = (value: number): string => `${(value * 100).toFixed(1)} %`;
 
 /** Attaches a measurement to the test report. */
