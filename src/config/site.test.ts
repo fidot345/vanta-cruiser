@@ -50,6 +50,15 @@ describe('site files for the deploy', () => {
     }
   });
 
+  it('keep the site out of frames on other pages', () => {
+    const headers = headersFor('/(.*)');
+    const directives = (headers['Content-Security-Policy'] ?? '')
+      .split(';')
+      .map((directive) => directive.trim().split(/\s+/));
+    expect(directives).toContainEqual(['frame-ancestors', "'none'"]);
+    expect(headers['X-Frame-Options']).toBe('DENY');
+  });
+
   it('build into dist and keep the hashed assets cached for good', () => {
     expect(vercel.outputDirectory).toBe('dist');
     expect(vercel.buildCommand).toBe('npm run build');

@@ -49,6 +49,8 @@ test('the build is served with the site headers, its meta tags and icon', async 
     expect(headers[key.toLowerCase()], key).toBe(value);
   }
   expect(headers['content-security-policy']).toContain("default-src 'self'");
+  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(headers['x-frame-options']).toBe('DENY');
 
   await expect(page).toHaveTitle(COPY.siteTitle);
   const content = (selector: string) => page.locator(selector).getAttribute('content');
