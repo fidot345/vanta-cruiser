@@ -14,6 +14,8 @@ export interface StudioLights {
   /** Neutral accent lights on the left that outline the parts from behind. */
   accentLeftRear: SpotLight;
   accentLeftFront: SpotLight;
+  /** Every light above, for what dims them all (the final screen). */
+  spots: readonly SpotLight[];
   /** Shadow map size and the top light's shadow for the quality tier. */
   applyQuality: (preset: QualityPreset) => void;
   dispose: () => void;
@@ -101,6 +103,7 @@ export function createLights(colors: SceneColors): StudioLights {
     rimRight,
     accentLeftRear,
     accentLeftFront,
+    spots,
     applyQuality,
     dispose: () => {
       for (const spot of spots) {

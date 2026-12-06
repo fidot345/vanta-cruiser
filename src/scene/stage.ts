@@ -5,7 +5,7 @@ import type { SceneColors } from '../core/tokens.ts';
 
 export interface Studio {
   scene: Scene;
-  floor: Mesh;
+  floor: Mesh<PlaneGeometry, MeshPhysicalMaterial>;
   /**
    * Sets the studio's tone in linear scene light (the backdrop, src/scene/backdrop.ts): the
    * background, the fog and the floor's own faint glow, so the unlit floor and the far floor

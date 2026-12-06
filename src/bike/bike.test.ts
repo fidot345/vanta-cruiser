@@ -8,6 +8,7 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   Raycaster,
+  Texture,
   Vector2,
   Vector3,
   type BufferGeometry,
@@ -728,23 +729,40 @@ describe('bike model (stage 3e lower engine)', () => {
     disposable.dispose();
   });
 
-  it('frees every geometry and material on dispose', () => {
+  it('frees every geometry, material and texture on dispose', () => {
     const disposable = createBike(TEST_COLORS);
-    const geometries = new Set<BufferGeometry>(meshes(disposable.group).map((m) => m.geometry));
+    const all = meshes(disposable.group);
+    const geometries = new Set<BufferGeometry>(all.map((m) => m.geometry));
     let freed = 0;
     for (const geometry of geometries) {
       geometry.addEventListener('dispose', () => {
         freed += 1;
       });
     }
+    /* Every mesh draws with a material of the library, which the bike frees as a whole. */
+    const library = new Set<unknown>(BIKE_MATERIAL_IDS.map((id) => disposable.materials[id]));
+    expect(all.flatMap((m) => [m.material].flat()).filter((m) => !library.has(m))).toEqual([]);
     let materialsFreed = 0;
     for (const id of BIKE_MATERIAL_IDS) {
       disposable.materials[id].addEventListener('dispose', () => {
         materialsFreed += 1;
       });
     }
+    const textures = new Set<Texture>(
+      BIKE_MATERIAL_IDS.flatMap((id) =>
+        Object.values(disposable.materials[id]).filter((value) => value instanceof Texture),
+      ),
+    );
+    expect(textures.size).toBeGreaterThan(0);
+    const texturesFreed = new Set<Texture>();
+    for (const texture of textures) {
+      texture.addEventListener('dispose', () => {
+        texturesFreed.add(texture);
+      });
+    }
     disposable.dispose();
     expect(freed).toBe(geometries.size);
     expect(materialsFreed).toBe(BIKE_MATERIAL_IDS.length);
+    expect(texturesFreed.size).toBe(textures.size);
   });
 });

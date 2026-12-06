@@ -125,11 +125,18 @@ describe('scroll plan', () => {
       expect(explodedStart).toBeLessThan(holdStart);
       expect(holdStart).toBeLessThan(reassemblyStart);
       expect(reassemblyStart).toBeLessThan(reassemblyEnd);
-      expect(reassemblyEnd).toBeLessThan(plan.duration);
+      const { finalHold, finalHoldEnd, finalEnd } = plan.phases;
+      expect(reassemblyEnd).toBeLessThan(finalHold);
+      expect(finalHold).toBeLessThan(finalHoldEnd);
+      expect(finalHoldEnd).toBeLessThan(finalEnd);
+      expect(finalEnd).toBeLessThan(plan.duration);
       expect(phaseAt(plan.phases, 0)).toBe('hero');
       expect(phaseAt(plan.phases, firstStep)).toBe('disassembly');
       expect(phaseAt(plan.phases, explodedStart)).toBe('exploded');
       expect(phaseAt(plan.phases, reassemblyStart)).toBe('reassembly');
+      expect(phaseAt(plan.phases, reassemblyEnd)).toBe('final');
+      expect(phaseAt(plan.phases, finalEnd - 1e-9)).toBe('final');
+      expect(phaseAt(plan.phases, finalEnd)).toBe('assembled');
       expect(phaseAt(plan.phases, plan.duration)).toBe('assembled');
     }
   });
@@ -345,6 +352,64 @@ describe('scroll plan', () => {
     expect((fall?.at ?? 0) + (fall?.duration ?? 0)).toBeLessThanOrEqual(
       plan.phases.reassemblyEnd + 1e-9,
     );
+  });
+
+  it('shows the final screen after the flash: the bike in profile, the light dimmed, the text up', () => {
+    const profile = CAMERA_CONFIG.views.profile;
+    const { key } = DISASSEMBLY_CONFIG.full.final.camera;
+    /* The right-hand profile of the stills (?view=profile): straight from the side. */
+    expect(profile.position.x).toBe(profile.target.x);
+    expect(profile.position.z).toBeGreaterThan(0);
+    expect(key.azimuth).toBe(90);
+    expect(Math.abs(key.elevation)).toBeLessThanOrEqual(5);
+    for (const [name, plan] of Object.entries(PLANS)) {
+      const at = player(plan);
+      const { reassemblyEnd, finalHold, finalHoldEnd, finalEnd } = plan.phases;
+      const flash = plan.tracks.flash.steps.at(-1);
+      const firstDim = plan.tracks.dim.steps[0];
+      expect(firstDim?.at ?? 0, name).toBeGreaterThanOrEqual(
+        (flash?.at ?? 0) + (flash?.duration ?? 0) - 1e-9,
+      );
+      for (const time of samples(plan)) {
+        const state = at(time);
+        const inside = time > reassemblyEnd && time < finalEnd;
+        if (!inside) {
+          expect(state.cta, `${name} t = ${time.toFixed(3)}`).toBe(0);
+          expect(state.dim, `${name} t = ${time.toFixed(3)}`).toBe(0);
+        }
+      }
+      for (const time of [finalHold, (finalHold + finalHoldEnd) / 2, finalHoldEnd]) {
+        const state = at(time);
+        expect(state.cta, name).toBe(1);
+        expect(state.dim, name).toBe(1);
+        expect(state.hud, name).toBe(0);
+        expect(state.hero, name).toBe(0);
+        expect(state.orbit, name).toBe(0);
+        for (const id of OBJECT_IDS) {
+          expect(state[amountTrack(id)], `${name} ${id}`).toBe(0);
+          expect(state[labelTrack(id)], `${name} ${id}`).toBe(0);
+        }
+        expect(state.focusRange, name).toBe(POSTFX_CONFIG.dof.focusRange);
+      }
+      /* Back at the hero scene where the ride-off starts (GSAP rounds tweened values to 1e-6). */
+      const end = at(finalEnd);
+      expect(end.azimuth, name).toBeCloseTo(HERO.azimuth, 5);
+      expect(end.distance, name).toBeCloseTo(HERO.distance, 5);
+      expect(end.targetY, name).toBeCloseTo(HERO.target.y, 5);
+    }
+    const hold = player(PLANS.full)(
+      (PLANS.full.phases.finalHold + PLANS.full.phases.finalHoldEnd) / 2,
+    );
+    expect(hold.azimuth).toBe(key.azimuth);
+    expect(hold.elevation).toBe(key.elevation);
+    expect(hold.distance).toBe(key.distance);
+    expect(hold.targetY).toBe(key.target.y);
+    /* The light dims, it does not go out. */
+    const { lights, reflections } = DISASSEMBLY_CONFIG.finalLight;
+    for (const share of [lights, reflections]) {
+      expect(share).toBeGreaterThan(0.2);
+      expect(share).toBeLessThan(0.6);
+    }
   });
 
   it('keeps the reduced variant to a straight dolly: no orbit, close-up, flash or drag', () => {

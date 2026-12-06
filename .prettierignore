@@ -5,5 +5,4 @@ test-results/
 playwright-report/
 package-lock.json
 public/fonts/
-docs/
 AGENTS.md

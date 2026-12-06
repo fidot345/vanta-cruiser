@@ -47,7 +47,7 @@ export interface IntroTracks {
   roll: IntroTrack;
   /** Camera move from its start offset to the hero view; rest 1. */
   camera: IntroTrack;
-  /** Copper rim lights as a share of their intensity in lighting.ts; rest 1. */
+  /** The copper rim light (rim-right) as a share of its intensity in lighting.ts; rest 1. */
   rims: IntroTrack;
   /** Reveal of the title, the byline and the scroll hint, 0 hidden … 1 shown; rest 1. */
   title: IntroTrack;
@@ -107,8 +107,8 @@ export interface SuspensionConfig {
  * moment the loader starts to fade out: darkness, the round headlight flashes on and the
  * bloom washes softly over the frame, the studio comes up while the bike rolls in from the
  * depth with its wheels turning with the road speed and the front dipping under braking;
- * it stops in the low 3/4 hero view, the copper rim lights swell over the tank and the bar,
- * then the title, the byline and the scroll hint appear.
+ * it stops in the low 3/4 hero view, the copper rim light swells over the fork, the headlight
+ * and the front wheel, then the title, the byline and the scroll hint appear.
  */
 export const INTRO_CONFIG = {
   full: {

@@ -1,3 +1,13 @@
+/**
+ * The author's details, the one place to fill them in before the launch: the hero byline
+ * and the final screen read them from here. Until then they stay placeholders.
+ */
+export const AUTHOR = {
+  nickname: '{{NICKNAME}}',
+  email: '{{EMAIL}}',
+  upworkUrl: '{{UPWORK_URL}}',
+} as const;
+
 /** All interface text. Site copy is English only (AGENTS.md rule 5). */
 export const COPY = {
   siteTitle: 'Vanta Cruiser',
@@ -5,11 +15,11 @@ export const COPY = {
     label: 'Ignition',
     progressLabel: 'Loading the scene',
   },
-  /** Hero text after the drive-in; the author's name is filled in by the customer later. */
+  /** Hero text after the drive-in. */
   hero: {
     /** Set one word per line. */
     title: 'Vanta Cruiser',
-    byline: '{{NICKNAME}}',
+    byline: AUTHOR.nickname,
     hint: 'Scroll to disassemble',
   },
   /** Parts list on the right during the scroll scene; the layer names head its callouts. */
@@ -29,6 +39,17 @@ export const COPY = {
   /** Under the exploded view, while the mouse can turn it. */
   exploded: {
     hint: 'Drag to orbit',
+  },
+  /** Final screen after the reassembly: the call to action and the contacts. */
+  final: {
+    title: "Let's build something",
+    byline: AUTHOR.nickname,
+    contactsLabel: 'Contacts',
+    email: AUTHOR.email,
+    upwork: {
+      label: 'Hire me on Upwork',
+      href: AUTHOR.upworkUrl,
+    },
   },
   gate: {
     title: 'Vanta Cruiser',

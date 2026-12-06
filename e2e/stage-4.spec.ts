@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { COPY } from '../src/data/copy.ts';
 import { DESKTOP_FRAME, HERO_FRAME, READY_TIMEOUT, openWorkbench, saveSheet } from './stills.ts';
 
 /**
@@ -42,7 +43,10 @@ test('the scroll is locked during the drive-in and free after it; the hint appea
   await expect(hint).toHaveCSS('opacity', '1');
   await expect(page.locator('.hero__hint-pulse')).toHaveCSS('animation-name', 'hero-hint-pulse');
   await expect(title).toBeVisible();
-  await expect(page.getByText('{{NICKNAME}}')).toBeVisible();
+  /* The hero's byline: the final screen carries the author's name too, hidden until then. */
+  const byline = page.locator('.hero__author');
+  await expect(byline).toBeVisible();
+  await expect(byline).toHaveText(COPY.hero.byline);
 
   await page.mouse.wheel(0, 1600);
   await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
