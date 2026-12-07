@@ -71,29 +71,51 @@ test('the wheel takes the bike apart with callouts and the list; scrolling up sh
  * src/ui/raster-prime.ts: the list's shade and a leader line are drawn over the loader while
  * the scene loads, so the browser builds their GPU pipelines before the first scroll. They
  * must not show: the corner they sit in stays the loader's black, and they are gone after.
+ *
+ * The loading is held while the shot is taken: the scene waits for the font before it builds
+ * (src/app.ts), and the font is served only after the shot, so the overlay is still there
+ * however fast the rest loads. Playwright's own screenshot waits for the fonts, so the shot
+ * comes from the DevTools protocol.
  */
 test('the overlay is painted unseen under the loader and removed once loaded', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize(DESKTOP_FRAME);
-  await page.goto('/?quality=high');
+  let releaseFont: () => void = () => undefined;
+  const fontHeld = new Promise<void>((resolve) => {
+    releaseFont = resolve;
+  });
+  await page.route('**/fonts/InterVariable.woff2', async (route) => {
+    await fontHeld;
+    await route.continue();
+  });
+  await page.goto('/?quality=high', { waitUntil: 'domcontentloaded' });
   const prime = page.locator('.raster-prime');
-  await expect(prime).toBeAttached();
+  await expect(prime).toBeAttached({ timeout: READY_TIMEOUT });
   await expect(html(page)).toHaveAttribute('data-state', 'loading');
-  const shot = test.info().outputPath('loading.png');
   const box = await prime.boundingBox();
   expect(box).not.toBeNull();
-  await page.screenshot({
-    path: shot,
-    clip: { x: 0, y: 0, width: (box?.width ?? 0) + 8, height: (box?.height ?? 0) + 8 },
+  /* Two frames for the overlay to be painted. */
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  const cdp = await page.context().newCDPSession(page);
+  const { data } = await cdp.send('Page.captureScreenshot', {
+    format: 'png',
+    clip: { x: 0, y: 0, width: (box?.width ?? 0) + 8, height: (box?.height ?? 0) + 8, scale: 1 },
   });
+  /* Still loading after the shot: it shows the overlay over the loader, not the scene. */
+  await expect(prime).toBeAttached();
+  await expect(page.locator('.loader')).toBeVisible();
+  await expect(html(page)).toHaveAttribute('data-state', 'loading');
+  releaseFont();
   await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: READY_AFTER_INTRO });
   await expect(prime).toHaveCount(0);
 
-  await openWorkbench(page, { 'loading.png': shot });
+  await openWorkbench(page, {});
   /* Largest difference of any channel from the loader's black, #050505. */
-  const spread = await page.evaluate(async () => {
+  const spread = await page.evaluate(async (png) => {
     const image = new Image();
-    image.src = '/__fixtures__/loading.png';
+    image.src = `data:image/png;base64,${png}`;
     await image.decode();
     const canvas = document.createElement('canvas');
     canvas.width = image.width;
@@ -111,7 +133,7 @@ test('the overlay is painted unseen under the loader and removed once loaded', a
       }
     }
     return worst;
-  });
+  }, data);
   expect(spread).toBeLessThanOrEqual(2);
 });
 

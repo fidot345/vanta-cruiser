@@ -57,6 +57,21 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
   },
 };
 
+/**
+ * The step down a tier: only after the frame rate has stayed low for a while, never for a
+ * short dip, one tier at a time and never back up.
+ */
+export interface TierDropConfig {
+  /** Frame rate below this counts as low. */
+  minFps: number;
+  /** Low for this long without a break, ms, drops the tier by one. */
+  sustainMs: number;
+  /** The frame rate is counted over spans of this length, ms. */
+  spanMs: number;
+  /** A gap between frames longer than this (a hidden tab, a stall) restarts the count, ms. */
+  maxGapMs: number;
+}
+
 export interface AdaptiveConfig {
   initialTier: QualityTier;
   sampleWindow: number;
@@ -67,9 +82,13 @@ export interface AdaptiveConfig {
   settleFrames: number;
   dprStep: number;
   maxDeltaMs: number;
+  tierDrop: TierDropConfig;
 }
 
-/** Adaptive controller: watches average frame time and trades DPR first, then the tier. */
+/**
+ * Adaptive controller: watches the frame time and trades the pixel ratio inside the tier
+ * (up and down); the tier itself only steps down, after a long stretch of low frame rate.
+ */
 export const ADAPTIVE_CONFIG: Readonly<AdaptiveConfig> = {
   initialTier: 'high',
   /** Frames per measurement window. */
@@ -88,6 +107,23 @@ export const ADAPTIVE_CONFIG: Readonly<AdaptiveConfig> = {
   /** Frames ignored after any change, so the new settings can settle. */
   settleFrames: 30,
   dprStep: 0.25,
-  /** Frame deltas above this (tab switch, GC pause) are discarded. */
+  /** Frame deltas above this (tab switch, GC pause) are discarded by the pixel ratio windows. */
   maxDeltaMs: 250,
+  /* Below 50 FPS for 10 s in a row: one tier down. Shorter dips are let go. */
+  tierDrop: {
+    minFps: 50,
+    sustainMs: 10_000,
+    spanMs: 1000,
+    maxGapMs: 1000,
+  },
 };
+
+/**
+ * A tier stepped down to is remembered on this device (localStorage, with the date) and the
+ * next visits start there; after maxAgeDays the record is dropped and the measuring starts
+ * again from the top tier.
+ */
+export const QUALITY_MEMORY_CONFIG = {
+  key: 'vanta-cruiser:quality',
+  maxAgeDays: 7,
+} as const;

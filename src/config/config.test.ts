@@ -73,6 +73,43 @@ describe('design tokens', () => {
     );
   });
 
+  it('keep the parts list readable: 4.5 : 1 on the studio (WCAG AA), done brighter than idle', () => {
+    const hex = (token: string): number[] => {
+      const digits = new RegExp(`${token}:\\s*#([0-9a-f]{6});`).exec(tokensCss)?.[1] ?? '';
+      return [0, 2, 4].map((at) => Number.parseInt(digits.slice(at, at + 2), 16));
+    };
+    /* `rgb(r g b / alpha)` tokens: the text colour and its alpha. */
+    const translucent = (token: string): { rgb: number[]; alpha: number } => {
+      const match = new RegExp(`${token}:\\s*rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\);`).exec(
+        tokensCss,
+      );
+      return {
+        rgb: [match?.[1], match?.[2], match?.[3]].map(Number),
+        alpha: Number(match?.[4]),
+      };
+    };
+    const linear = (value: number): number => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r = 0, g = 0, b = 0]: number[]): number =>
+      0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const contrast = (token: string, background: number[]): number => {
+      const { rgb, alpha } = translucent(token);
+      const shown = rgb.map(
+        (value, index) => value * alpha + (background[index] ?? 0) * (1 - alpha),
+      );
+      const [high, low] = [luminance(shown), luminance(background)].sort((a, b) => b - a);
+      return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+    };
+    for (const studio of ['--color-obsidian', '--color-obsidian-glow']) {
+      expect(contrast('--color-text-dim', hex(studio)), studio).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(translucent('--color-text-done').alpha).toBeGreaterThan(
+      translucent('--color-text-dim').alpha,
+    );
+  });
+
   it('serve the font from our own domain', () => {
     expect(tokensCss).toContain("url('/fonts/InterVariable.woff2')");
     expect(tokensCss).not.toMatch(/https?:\/\//);

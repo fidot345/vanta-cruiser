@@ -50,8 +50,11 @@ export interface ScrollSource {
   raf: (timeMs: number) => void;
   /** Scroll position as a share of the page's scroll range, 0 … 1. */
   readonly progress: number;
-  /** Scrolls to a share of the range. */
-  scrollTo: (progress: number) => void;
+  /**
+   * Scrolls to a share of the range; with `lock` the wheel and the keys cannot take the
+   * scroll elsewhere until it gets there.
+   */
+  scrollTo: (progress: number, options?: { lock?: boolean }) => void;
   /** Puts the page at a share of the range at once, also while stopped. */
   jump: (progress: number) => void;
   start: () => void;
@@ -87,8 +90,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
       const limit = lenis.limit;
       return limit > 0 ? Math.min(Math.max(lenis.scroll / limit, 0), 1) : 0;
     },
-    scrollTo: (progress) => {
-      lenis.scrollTo(progress * lenis.limit, { duration: options.jumpSeconds });
+    scrollTo: (progress, { lock = false } = {}) => {
+      lenis.scrollTo(progress * lenis.limit, { duration: options.jumpSeconds, lock });
     },
     jump: (progress) => {
       lenis.scrollTo(progress * lenis.limit, { immediate: true, force: true });

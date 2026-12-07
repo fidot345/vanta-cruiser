@@ -1,6 +1,8 @@
 import { loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import vercel from './vercel.json' with { type: 'json' };
+import { unfilledAuthorFields } from './src/data/author-check.ts';
+import { AUTHOR } from './src/data/copy.ts';
 
 /**
  * Headers Vercel sends with every page (vercel.json). The preview server sends them too, so
@@ -37,8 +39,34 @@ function socialImage(mode: string): Plugin {
   };
 }
 
+/** Vercel's system variable, "1" on its builds. */
+const ON_VERCEL = 'VERCEL';
+
+/**
+ * A build on Vercel stops while the author's details (AUTHOR in src/data/copy.ts) still hold
+ * placeholders: the page would show them and its Upwork button would lead to a 404. Local
+ * builds, the dev server and the tests keep working with the placeholders.
+ */
+function authorDetails(mode: string): Plugin {
+  const onVercel = loadEnv(mode, '.', ON_VERCEL)[ON_VERCEL] === '1';
+  return {
+    name: 'author-details',
+    apply: 'build',
+    buildStart() {
+      const unfilled = unfilledAuthorFields(AUTHOR);
+      if (onVercel && unfilled.length > 0) {
+        this.error(
+          `The author's details are not filled in: ${unfilled.join(', ')} in AUTHOR, ` +
+            'src/data/copy.ts, still hold placeholders. Fill them in before deploying ' +
+            '(README.md, "Before launch").',
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [socialImage(mode)],
+  plugins: [authorDetails(mode), socialImage(mode)],
   server: {
     port: 5173,
     strictPort: true,

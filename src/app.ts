@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { createScrollScene, type ScrollScene } from './animation/disassembly.ts';
 import { createDriveOut, type DriveOut } from './animation/drive-out.ts';
+import { createFinalGuard } from './animation/final-guard.ts';
 import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
 import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
@@ -12,11 +13,12 @@ import { EXPLODE_CONFIG } from './config/explode.ts';
 import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
-import type { QualityTier } from './config/quality.ts';
+import { ADAPTIVE_CONFIG, type QualityTier } from './config/quality.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
 import { Loop } from './core/loop.ts';
 import { ProgressTracker } from './core/progress.ts';
 import { AdaptiveQuality, type QualityState } from './core/quality.ts';
+import { browserStorage, createQualityMemory } from './core/quality-memory.ts';
 import { createRenderer } from './core/renderer.ts';
 import { measure, observeDevicePixelRatio, observeResize } from './core/resize.ts';
 import type { ScrollSource } from './core/scroll.ts';
@@ -34,6 +36,8 @@ import type { OrbitHint, PartsList } from './ui/progress.ts';
 export interface App {
   start: () => void;
   stop: () => void;
+  /** Starts measuring the frame rate for the adaptive quality: the drive-in has started. */
+  watchQuality: () => void;
   dispose: () => void;
   /** Drive-in of the hero scene; at rest from the start for ?view= stills. */
   intro: Intro;
@@ -131,15 +135,19 @@ export async function createApp({
   const colors = readSceneColors();
   const renderer = createRenderer(container);
   const size = measure(container);
+  /* The tier this device stepped down to on a recent visit; none under ?quality=. */
+  const memory = qualityOverride === null ? createQualityMemory(browserStorage()) : null;
+  const remembered = memory?.read(Date.now()) ?? null;
   const quality = new AdaptiveQuality({
     deviceDpr: window.devicePixelRatio,
-    ...(qualityOverride === null ? {} : { initialTier: qualityOverride, locked: true }),
+    initialTier: qualityOverride ?? remembered ?? ADAPTIVE_CONFIG.initialTier,
+    locked: qualityOverride !== null,
   });
   renderer.setPixelRatio(quality.current.dpr);
   renderer.setSize(size.width, size.height, false);
   await done('renderer');
 
-  const environment = createEnvironment(renderer, colors);
+  let environment = createEnvironment(renderer, colors);
   await done('environment');
 
   const studio = createStudio(colors, environment.texture);
@@ -160,7 +168,9 @@ export async function createApp({
   scene.add(bike.group);
   await done('model');
 
+  let publishedTier: QualityTier = quality.current.tier;
   const applyQualityState = (state: QualityState): void => {
+    publishedTier = state.tier;
     const preset = quality.preset;
     renderer.setPixelRatio(state.dpr);
     lights.applyQuality(preset);
@@ -256,6 +266,14 @@ export async function createApp({
   });
   const scrollSource = scrollOptions?.source ?? null;
   const finale = scrollOptions?.finale ?? null;
+  /* The final screen cannot be skipped on the way to the ride-off. */
+  const finalGuard =
+    scrollOptions === null || finale === null
+      ? null
+      : createFinalGuard(scrollOptions.timeline, {
+          minShownMs: DISASSEMBLY_CONFIG.finalMinShownMs,
+          maxFrameMs: DISASSEMBLY_CONFIG.maxFrameStepMs,
+        });
 
   /*
    * End of the scroll: the bike rides off, then the drive-in plays again from black. The
@@ -265,6 +283,7 @@ export async function createApp({
   let finaleRunning = false;
   const runFinale = async (hooks: FinaleHooks, ride: DriveOut): Promise<void> => {
     finaleRunning = true;
+    finalGuard?.reset();
     hooks.onDriveOut();
     await ride.play();
     hooks.onDriveIn();
@@ -276,19 +295,74 @@ export async function createApp({
   const loop = new Loop(renderer, (deltaMs, timeMs) => {
     const change = quality.sample(deltaMs);
     if (change !== null) {
+      /* Only a step down changes the tier: remember it for the next visits. */
+      if (change.tier !== publishedTier) {
+        memory?.write(change.tier, Date.now());
+      }
       applyQualityState(change);
     }
     scrollSource?.raf(timeMs);
     intro.update(deltaMs);
     if (scroll !== null && scrollSource !== null && introDone && !finaleRunning) {
       scroll.update(deltaMs, scrollSource.progress);
-      if (finale !== null && driveOut !== null && scroll.phase === 'assembled') {
-        void runFinale(finale, driveOut);
+      if (finale !== null && driveOut !== null && finalGuard !== null) {
+        const verdict = finalGuard.update(deltaMs, scroll.time, scroll.phase);
+        if (verdict === 'driveOut') {
+          void runFinale(finale, driveOut);
+        } else if (verdict === 'backToFinal') {
+          scrollSource.scrollTo(finalGuard.holdProgress, { lock: true });
+        }
       }
     }
     driveOut?.update(deltaMs);
     postFx.render(deltaMs / 1000);
   });
+
+  /*
+   * The loop runs while the page wants it (start / stop: the desktop-only notice) and the
+   * WebGL context is there. A lost context (a driver reset, a GPU switch, video memory
+   * running out) stops it; three.js keeps the context restorable and re-creates its GPU
+   * objects from the scene on the next frames, but not what was only ever drawn once: the
+   * studio environment, rendered into a texture through PMREM. It is made again here and
+   * given back to the scene and to every surface that reflects it.
+   */
+  let wanted = false;
+  let contextLost = false;
+  const syncLoop = (): void => {
+    if (wanted && !contextLost) {
+      loop.start();
+    } else {
+      loop.stop();
+    }
+  };
+  const reflective = [...BIKE_MATERIAL_IDS.map((id) => bike.materials[id]), studio.floor.material];
+  const onContextLost = (): void => {
+    if (contextLost) {
+      return;
+    }
+    contextLost = true;
+    syncLoop();
+    /* Its texture went with the context; freed now, while GL calls are no-ops. */
+    environment.dispose();
+  };
+  const onContextRestored = (): void => {
+    if (!contextLost) {
+      return;
+    }
+    const lost = environment.texture;
+    environment = createEnvironment(renderer, colors);
+    scene.environment = environment.texture;
+    for (const material of reflective) {
+      if (material.envMap === lost) {
+        material.envMap = environment.texture;
+      }
+    }
+    contextLost = false;
+    syncLoop();
+  };
+  const canvas = renderer.domElement;
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   const stopResize = observeResize(container, ({ width, height }) => {
     updateCameraAspect(camera, width, height);
@@ -302,13 +376,21 @@ export async function createApp({
 
   return {
     start: () => {
-      loop.start();
+      wanted = true;
+      syncLoop();
     },
     stop: () => {
-      loop.stop();
+      wanted = false;
+      syncLoop();
+    },
+    watchQuality: () => {
+      quality.watch();
     },
     dispose: () => {
+      wanted = false;
       loop.stop();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       intro.dispose();
       driveOut?.dispose();
       scroll?.dispose();

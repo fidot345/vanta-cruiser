@@ -59,4 +59,9 @@ export const COPY = {
     title: 'Vanta Cruiser',
     text: 'WebGL is unavailable in this browser. Please enable hardware acceleration or try another browser.',
   },
+  /** In place of the loader when the scene fails to load or to start. */
+  loadError: {
+    title: 'Vanta Cruiser',
+    text: 'The scene could not be loaded. Please reload the page or try another browser.',
+  },
 } as const;
