@@ -21,6 +21,17 @@ export default defineConfig({
         },
       },
     },
+    /* Firefox and WebKit (Safari's engine) run the smoke test only: no pixel checks. */
+    {
+      name: 'desktop-firefox',
+      testMatch: /smoke\.spec\.ts$/,
+      use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: 'desktop-webkit',
+      testMatch: /smoke\.spec\.ts$/,
+      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } },
+    },
   ],
   webServer: {
     command: 'npm run build && npm run preview',

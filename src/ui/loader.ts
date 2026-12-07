@@ -12,6 +12,8 @@ export interface Loader {
   finish: () => Promise<void>;
   /** Resolves once the loader has faded out and been removed. */
   readonly faded: Promise<void>;
+  /** Takes the loader down at once and stops its counter: the scene failed to load. */
+  dispose: () => void;
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -108,5 +110,10 @@ export function createLoader(parent: HTMLElement): Loader {
       }, fadeMs);
     },
     faded,
+    dispose: () => {
+      cancelAnimationFrame(frame);
+      onReachedFull = null;
+      root.remove();
+    },
   };
 }

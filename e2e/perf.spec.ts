@@ -198,9 +198,13 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
   });
   const from = await page.evaluate(() => performance.now());
   const started = Date.now();
+  /*
+   * On to the ride-off: the final screen holds the scroll until it has been up long enough
+   * (src/animation/final-guard.ts), so the wheel goes on until the ride-off starts.
+   */
   while (
-    (await page.locator('html').getAttribute('data-phase')) !== 'assembled' &&
-    Date.now() - started < 20_000
+    (await page.locator('html').getAttribute('data-state')) !== 'outro' &&
+    Date.now() - started < 40_000
   ) {
     await page.mouse.wheel(0, 250);
     await page.waitForTimeout(40);

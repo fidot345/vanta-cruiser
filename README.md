@@ -21,7 +21,8 @@ part, and goes back together.
 
 With `prefers-reduced-motion` the camera does not orbit and the sequence is shorter. Below
 1024 px wide, or on touch-only devices, WebGL is not started and a notice asks to open the
-page on a laptop or PC.
+page on a laptop or PC; the 3D scene is not even downloaded. A desktop window made wider
+starts the scene. If the scene fails to load, a notice says so instead of the loader.
 
 ## How it is built
 
@@ -31,10 +32,13 @@ page on a laptop or PC.
 - **Look.** `MeshPhysicalMaterial` surfaces, a procedural studio environment through PMREM,
   ambient occlusion, bloom, depth of field and AgX tone mapping (`postprocessing`).
 - **Motion.** One GSAP master timeline driven by the scroll (Lenis smoothing).
-- **Quality.** Three tiers (`high`, `medium`, `low`) with an adaptive pixel ratio.
+- **Quality.** Three tiers (`high`, `medium`, `low`) with an adaptive pixel ratio. A
+  frame rate below 50 FPS for 10 seconds in a row steps the tier down by one, never back up;
+  the device remembers the tier for 7 days, then measures again.
 - **Privacy.** The browser only talks to the site's own domain: the font and scripts are
   served from it, the studio environment is generated in code, a Content-Security-Policy
-  enforces it, and there is no analytics, no cookies and no sound.
+  enforces it, and there is no analytics, no cookies and no sound. The only thing stored is
+  the quality tier a slow device stepped down to, with its date, in `localStorage`.
 
 Stack: Vite, TypeScript (strict, no framework), Three.js, postprocessing, GSAP, Lenis;
 Vitest for logic and Playwright for screenshots of the scene.
@@ -59,8 +63,10 @@ npm run dev        # http://localhost:5173
 | `npm run test`      | Unit tests (Vitest)                                |
 | `npm run test:e2e`  | Builds, serves and runs the Playwright scene suite |
 
-The end-to-end suite needs a Chromium for Playwright (`npx playwright install chromium`) and
-runs best on a machine with a GPU; it writes its preview images to `docs/previews/`.
+The end-to-end suite needs Playwright's Chromium, Firefox and WebKit
+(`npx playwright install chromium firefox webkit`) and runs best on a machine with a GPU;
+Firefox and WebKit run the smoke test only (`e2e/smoke.spec.ts`). The suite writes its
+preview images to `docs/previews/`.
 
 ### URL parameters
 
@@ -98,6 +104,9 @@ Fill in the author's details in one place, `AUTHOR` at the top of `src/data/copy
 - `nickname`: shown under the hero title and on the final screen;
 - `email`: the address of the final screen's mail link;
 - `upworkUrl`: the profile the Upwork button opens.
+
+Until all three are filled in, a build on Vercel stops with an error that names the fields
+left; local builds, the dev server and the tests work with the placeholders.
 
 ## Deploy on Vercel
 

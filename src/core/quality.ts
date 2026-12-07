@@ -38,9 +38,14 @@ interface Probation {
 
 /**
  * Adaptive quality controller. Feed it frame deltas; it answers with a new state
- * when the renderer should change. Order of degradation: lower DPR inside the tier,
- * then drop to the next tier (which switches off heavy effects). Recovery only raises
- * DPR inside the current tier, so the tier never ping-pongs.
+ * when the renderer should change. It counts nothing until `watch()`: the frames under
+ * the loader say nothing about the scene.
+ *
+ * The pixel ratio moves inside the tier: down on slow windows of frames, back up after
+ * sustained fast ones. The tier (which switches heavy effects off) only steps down, one
+ * tier at a time, and only once the frame rate has stayed below ADAPTIVE_CONFIG.tierDrop
+ * for its whole stretch: a shorter dip changes nothing, and a machine that keeps up never
+ * changes its look.
  *
  * Every DPR raise is on probation for a few windows. If frames turn slow during that
  * time, the raise is remembered as failed and that DPR is never tried again in the tier,
@@ -52,6 +57,7 @@ export class AdaptiveQuality {
   private deviceDpr: number;
   private readonly locked: boolean;
   private readonly config: AdaptiveConfig;
+  private watching = false;
   private frameCount = 0;
   private frameSum = 0;
   private fastWindows = 0;
@@ -59,6 +65,10 @@ export class AdaptiveQuality {
   /** Lowest DPR per tier that already proved too slow after a raise. */
   private failedDpr: Partial<Record<QualityTier, number>> = {};
   private probation: Probation | null = null;
+  /** The span the frame rate is being counted over, and the low stretch so far, ms. */
+  private spanMs = 0;
+  private spanFrames = 0;
+  private lowMs = 0;
 
   constructor(options: {
     deviceDpr: number;
@@ -91,11 +101,22 @@ export class AdaptiveQuality {
     return this.failedDpr[tier] ?? null;
   }
 
+  /** Starts counting frames: the drive-in has started, the loader is going. */
+  watch(): void {
+    if (this.watching) {
+      return;
+    }
+    this.watching = true;
+    this.resetWindow();
+    this.resetTierCount();
+  }
+
   /** Forces a tier, e.g. from the dev GUI. DPR resets to the tier maximum. */
   setTier(tier: QualityTier): QualityState {
     this.state = { tier, dpr: dprBounds(QUALITY_PRESETS[tier], this.deviceDpr).max };
     this.probation = null;
     this.resetWindow();
+    this.resetTierCount();
     return this.current;
   }
 
@@ -110,13 +131,18 @@ export class AdaptiveQuality {
     this.failedDpr = {};
     this.probation = null;
     this.resetWindow();
+    this.resetTierCount();
     return this.current;
   }
 
   /** Returns the new state when settings must change, otherwise null. */
   sample(deltaMs: number): QualityState | null {
-    if (this.locked || deltaMs <= 0 || deltaMs > this.config.maxDeltaMs) {
+    if (this.locked || !this.watching || deltaMs <= 0) {
       return null;
+    }
+    const lowered = this.sampleTier(deltaMs);
+    if (lowered !== null || deltaMs > this.config.maxDeltaMs) {
+      return lowered;
     }
     if (this.settle > 0) {
       this.settle -= 1;
@@ -157,6 +183,50 @@ export class AdaptiveQuality {
     return null;
   }
 
+  /**
+   * Counts the frame rate span by span. Low spans in a row add up; a span at the rate or
+   * above, or a long gap between frames (a hidden tab), starts the count again. A stretch
+   * of ADAPTIVE_CONFIG.tierDrop.sustainMs drops the tier by one.
+   */
+  private sampleTier(deltaMs: number): QualityState | null {
+    const rule = this.config.tierDrop;
+    if (deltaMs > rule.maxGapMs) {
+      this.resetTierCount();
+      return null;
+    }
+    this.spanMs += deltaMs;
+    this.spanFrames += 1;
+    if (this.spanMs < rule.spanMs) {
+      return null;
+    }
+    const span = this.spanMs;
+    const fps = (this.spanFrames * 1000) / span;
+    this.spanMs = 0;
+    this.spanFrames = 0;
+    if (fps >= rule.minFps) {
+      this.lowMs = 0;
+      return null;
+    }
+    this.lowMs += span;
+    if (this.lowMs < rule.sustainMs) {
+      return null;
+    }
+    this.lowMs = 0;
+    const next = QUALITY_TIERS[QUALITY_TIERS.indexOf(this.state.tier) + 1];
+    if (next === undefined) {
+      return null;
+    }
+    const { min, max } = dprBounds(QUALITY_PRESETS[next], this.deviceDpr);
+    this.probation = null;
+    return this.commit({ tier: next, dpr: Math.min(Math.max(this.state.dpr, min), max) });
+  }
+
+  private resetTierCount(): void {
+    this.spanMs = 0;
+    this.spanFrames = 0;
+    this.lowMs = 0;
+  }
+
   /** A slow window right after a raise: remember that DPR as too expensive for the tier. */
   private failProbation(): void {
     const probation = this.probation;
@@ -179,18 +249,11 @@ export class AdaptiveQuality {
     }
   }
 
+  /** One DPR step down inside the tier; at its minimum the tier stays (sampleTier steps it). */
   private degraded(): QualityState {
     const { min } = dprBounds(this.preset, this.deviceDpr);
     const lowered = roundDpr(this.state.dpr - this.config.dprStep);
-    if (lowered >= min) {
-      return { tier: this.state.tier, dpr: lowered };
-    }
-    const nextTier = QUALITY_TIERS[QUALITY_TIERS.indexOf(this.state.tier) + 1];
-    if (nextTier === undefined) {
-      return this.state;
-    }
-    const { max } = dprBounds(QUALITY_PRESETS[nextTier], this.deviceDpr);
-    return { tier: nextTier, dpr: Math.min(this.state.dpr, max) };
+    return lowered >= min ? { tier: this.state.tier, dpr: lowered } : this.state;
   }
 
   private upgraded(): QualityState {

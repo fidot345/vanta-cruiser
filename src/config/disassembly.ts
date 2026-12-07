@@ -479,6 +479,12 @@ export const DISASSEMBLY_CONFIG = {
    * light spot on the floor go darker.
    */
   finalLight: { lights: 0.35, reflections: 0.45 },
+  /*
+   * The final screen cannot be skipped by the End key or a fling of the wheel: the ride-off
+   * starts once its text has been fully up this long in the pass, ms; arriving at the end of
+   * the scroll earlier glides the scroll back to it (src/animation/final-guard.ts).
+   */
+  finalMinShownMs: 1500,
   orbit: {
     maxAzimuth: 28,
     maxElevation: 12,
@@ -501,7 +507,10 @@ export const DISASSEMBLY_CONFIG = {
    * shift: the camera does not turn), so the bike sits in the free part of the frame.
    */
   lensShift: 0.5,
-  /** A longer frame (a hitch) advances the drag orbit by at most this much, ms. */
+  /**
+   * A longer frame (a hitch) advances the drag orbit, and counts towards the final screen's
+   * time up, by at most this much, ms.
+   */
   maxFrameStepMs: 50,
 } as const satisfies {
   full: ScrollPlan;
@@ -510,6 +519,7 @@ export const DISASSEMBLY_CONFIG = {
   heroView: CameraViewId;
   flash: Readonly<Record<QualityTier, ReassemblyFlash>>;
   finalLight: FinalLight;
+  finalMinShownMs: number;
   orbit: DragOrbitConfig;
   callout: CalloutLayout;
   lensShift: number;

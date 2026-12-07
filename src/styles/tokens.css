@@ -25,13 +25,19 @@
   --color-copper-light: #e0a070;
   --color-text: #f2f2f2;
   --color-text-muted: rgb(242 242 242 / 0.55);
-  /* Parts still on the bike in the parts list. */
-  --color-text-dim: rgb(242 242 242 / 0.3);
+  /*
+   * Parts list: parts still on the bike, at 4.5 : 1 on the studio (WCAG AA), and parts taken
+   * off, the same step of lightness (CIE L*) above them as before the contrast fix.
+   */
+  --color-text-dim: rgb(242 242 242 / 0.5);
+  --color-text-done: rgb(242 242 242 / 0.77);
   /*
    * Shade behind the text over the scene: the parts list and the callouts. In the studio's
    * tone, so over the empty studio it does not show as a grey patch.
    */
   --color-scrim: color-mix(in srgb, var(--color-obsidian) 72%, transparent);
+  /* The same shade in the loader's black: painted unseen over the loader (raster-prime.ts). */
+  --color-scrim-loader: color-mix(in srgb, var(--color-black) 72%, transparent);
 
   /* Metals of the WebGL scene: brake disc steel and black chrome. */
   --color-steel: #8c9096;

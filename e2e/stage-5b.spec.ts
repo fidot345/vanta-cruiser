@@ -162,11 +162,18 @@ async function recordStates(page: Page): Promise<void> {
 const readMarks = (page: Page): Promise<Record<string, Mark>> =>
   page.evaluate(() => (window as unknown as { stateMarks: Record<string, Mark> }).stateMarks);
 
-/** Scrolls to the end of the scroll scene: once the bike is whole the chain starts. */
+/**
+ * Scrolls to the end of the scroll scene: once the bike is whole the chain starts. The final
+ * screen holds the scroll until it has been up long enough (src/animation/final-guard.ts),
+ * so the wheel goes on until the ride-off has started.
+ */
 async function scrollToEnd(page: Page): Promise<void> {
   await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
   const started = Date.now();
-  while ((await phase(page)) !== 'assembled' && Date.now() - started < 90_000) {
+  while (
+    (await html(page).getAttribute('data-state')) !== 'outro' &&
+    Date.now() - started < 90_000
+  ) {
     await page.mouse.wheel(0, 1500);
     await page.waitForTimeout(60);
   }
