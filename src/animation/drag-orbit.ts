@@ -8,6 +8,9 @@ export interface OrbitOffset {
 
 const clamp = (value: number, limit: number): number => Math.min(Math.max(value, -limit), limit);
 
+/** The exploded camera itself: the orbit at rest. */
+const AT_REST: OrbitOffset = Object.freeze({ azimuth: 0, elevation: 0 });
+
 /**
  * One frame of the drag orbit: while dragging the offset follows the drag goal, after the
  * release it springs back to the exploded camera. Exponential smoothing, so the result
@@ -60,7 +63,7 @@ export function createDragOrbit(
   config: DragOrbitConfig,
   isEnabled: () => boolean,
 ): DragOrbit {
-  let offset: OrbitOffset = { azimuth: 0, elevation: 0 };
+  let offset: OrbitOffset = AT_REST;
   let goal: OrbitOffset | null = null;
   let press: { id: number; x: number; y: number; start: OrbitOffset } | null = null;
 
@@ -110,7 +113,16 @@ export function createDragOrbit(
       if (!enabled && press !== null) {
         release();
       }
-      offset = stepOrbit(offset, goal, deltaMs, config);
+      /* At rest with nothing to follow: no step, no new offset every frame. */
+      if (goal === null && offset === AT_REST) {
+        return;
+      }
+      const next = stepOrbit(offset, goal, deltaMs, config);
+      const settled =
+        goal === null &&
+        Math.abs(next.azimuth) < config.restDeg &&
+        Math.abs(next.elevation) < config.restDeg;
+      offset = settled ? AT_REST : next;
     },
     dispose: () => {
       release();

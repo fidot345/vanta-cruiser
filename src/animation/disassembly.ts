@@ -202,14 +202,24 @@ export function createScrollScene(
     camera.updateMatrixWorld();
   };
 
-  /** A point to CSS pixels of the scene, null behind the camera. Overwrites `point`. */
-  const project = (point: Vector3): Point2 | null => {
+  /**
+   * A point to CSS pixels of the scene, written into `out`; false behind the camera.
+   * Overwrites `point`. Every frame projects a few points: nothing new is made for them.
+   */
+  const project = (point: Vector3, out: Point2): boolean => {
     point.project(camera);
     if (point.z > 1) {
-      return null;
+      return false;
     }
-    return { x: ((point.x + 1) / 2) * frame.width, y: ((1 - point.y) / 2) * frame.height };
+    out.x = ((point.x + 1) / 2) * frame.width;
+    out.y = ((1 - point.y) / 2) * frame.height;
+    return true;
   };
+
+  /* The one anchor the callouts read as each is set, and a scratch point for the corners. */
+  const anchor: CalloutAnchor = { point: { x: 0, y: 0 }, top: 0, bottom: 0 };
+  const projected: Point2 = { x: 0, y: 0 };
+  const centre: Point2 = { x: 0, y: 0 };
 
   /** A part's callout anchor on screen, null when its dot is behind the camera. */
   const anchorOn = (id: ObjectId): CalloutAnchor | null => {
@@ -219,20 +229,31 @@ export function createScrollScene(
     }
     const node = bike.objects[id];
     node.updateWorldMatrix(true, false);
-    const point = project(node.localToWorld(world.copy(shape.anchor)));
-    if (point === null) {
+    if (!project(node.localToWorld(world.copy(shape.anchor)), anchor.point)) {
       return null;
     }
-    let top = point.y;
-    let bottom = point.y;
+    anchor.top = anchor.point.y;
+    anchor.bottom = anchor.point.y;
     for (const local of shape.corners) {
-      const projected = project(node.localToWorld(corner.copy(local)));
-      if (projected !== null) {
-        top = Math.min(top, projected.y);
-        bottom = Math.max(bottom, projected.y);
+      if (project(node.localToWorld(corner.copy(local)), projected)) {
+        anchor.top = Math.min(anchor.top, projected.y);
+        anchor.bottom = Math.max(anchor.bottom, projected.y);
       }
     }
-    return { point, top, bottom };
+    return anchor;
+  };
+
+  /* Written to the root only when they change: html[data-orbit] has rules in base.css. */
+  const published: Record<'phase' | 'part' | 'orbit', string | null> = {
+    phase: null,
+    part: null,
+    orbit: null,
+  };
+  const publish = (key: keyof typeof published, value: string): void => {
+    if (published[key] !== value) {
+      published[key] = value;
+      root.dataset[key] = value;
+    }
   };
 
   const apply = (): void => {
@@ -259,9 +280,9 @@ export function createScrollScene(
       applyDim(state.dim);
     }
 
-    const centre = project(world.copy(target));
-    frame.centre.x = centre?.x ?? frame.width / 2;
-    frame.centre.y = centre?.y ?? frame.height / 2;
+    const onScreen = project(world.copy(target), centre);
+    frame.centre.x = onScreen ? centre.x : frame.width / 2;
+    frame.centre.y = onScreen ? centre.y : frame.height / 2;
     let active: ObjectId | null = null;
     let count = 0;
     for (const step of plan.steps) {
@@ -277,9 +298,9 @@ export function createScrollScene(
       count += amount >= 0.5 ? 1 : 0;
     }
     ui.parts.setStates(states, count);
-    root.dataset.phase = phase;
-    root.dataset.part = active ?? '';
-    root.dataset.orbit = state.orbit > 0.5 ? (drag.dragging ? 'drag' : 'on') : 'off';
+    publish('phase', phase);
+    publish('part', active ?? '');
+    publish('orbit', state.orbit > 0.5 ? (drag.dragging ? 'drag' : 'on') : 'off');
   };
 
   const maxStep = DISASSEMBLY_CONFIG.maxFrameStepMs;
@@ -331,6 +352,9 @@ export function createScrollScene(
       delete root.dataset.phase;
       delete root.dataset.part;
       delete root.dataset.orbit;
+      published.phase = null;
+      published.part = null;
+      published.orbit = null;
     },
   };
 }

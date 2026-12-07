@@ -148,6 +148,19 @@ export function createBikeRig(bike: Bike): BikeRig {
   const teeth = createBeltTeeth();
   const shifted = new Matrix4();
   const shift = new Matrix4();
+  /* Made once: the rig runs every frame of the drive-in and the ride-off. */
+  const frontShifted = [...frontUnsprung, ...frontAxleParts];
+  const all = [
+    travel,
+    ...sprung,
+    ...frontShifted,
+    ...forkLowers,
+    frontWheel,
+    rearWheel,
+    ...frontDisc,
+    ...rearDisc,
+    ...rearPulley,
+  ];
   /* At rest the stored matrices go back as they were, not multiplied by an identity. */
   const placeSeals = (dx: number | null): void => {
     for (const { index, matrix } of frontSeals) {
@@ -167,7 +180,7 @@ export function createBikeRig(bike: Bike): BikeRig {
       for (const base of sprung) {
         rotateAboutZ(base, rearAxle, pose.pitch);
       }
-      for (const base of [...frontUnsprung, ...frontAxleParts]) {
+      for (const base of frontShifted) {
         translate(base, pose.frontShift, 0);
       }
       for (const base of forkLowers) {
@@ -189,18 +202,6 @@ export function createBikeRig(bike: Bike): BikeRig {
       teeth.place(teethMesh, -pose.rearWheelAngle * teeth.pitchRadius);
     },
     rest: () => {
-      const all = [
-        travel,
-        ...sprung,
-        ...frontUnsprung,
-        ...frontAxleParts,
-        ...forkLowers,
-        frontWheel,
-        rearWheel,
-        ...frontDisc,
-        ...rearDisc,
-        ...rearPulley,
-      ];
       for (const base of all) {
         restore(base);
       }

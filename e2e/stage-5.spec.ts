@@ -84,7 +84,7 @@ test('the overlay is painted unseen under the loader and removed once loaded', a
   const fontHeld = new Promise<void>((resolve) => {
     releaseFont = resolve;
   });
-  await page.route('**/fonts/InterVariable.woff2', async (route) => {
+  await page.route('**/fonts/InterVariable-latin.woff2', async (route) => {
     await fontHeld;
     await route.continue();
   });
