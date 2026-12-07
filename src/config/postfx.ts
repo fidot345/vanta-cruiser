@@ -36,4 +36,9 @@ export const POSTFX_CONFIG = {
     offset: 0.32,
     darkness: 0.72,
   },
+  /**
+   * The drawing buffers take a new size of the window once it has held this long, ms: not on
+   * every frame while the edge of the window is dragged (src/app.ts).
+   */
+  resizeSettleMs: 120,
 } as const;

@@ -63,7 +63,8 @@ export interface ScrollSceneTargets {
 export interface ScrollSceneOptions {
   timeline: ScrollTimelinePlan;
   plan: ScrollPlan;
-  flash: ReassemblyFlash;
+  /** The headlight flash of the reassembly for the quality tier the scene is at now. */
+  flash: () => ReassemblyFlash;
   orbit: DragOrbitConfig;
   /** The final screen's light at full dim. */
   finalLight: FinalLight;
@@ -79,7 +80,7 @@ export interface ScrollScene {
   update: (deltaMs: number, progress: number) => void;
   /** Share of the scroll at which a part's label holds (the parts list jumps there). */
   progressOf: (id: ObjectId) => number;
-  /** Size of the scene element, CSS pixels: frames the callouts. */
+  /** Size of the scene element, CSS pixels: frames the callouts, which are measured again. */
   resize: (width: number, height: number) => void;
   dispose: () => void;
 }
@@ -247,9 +248,9 @@ export function createScrollScene(
     placeCamera();
     dof.cocMaterial.focusRange = state.focusRange;
     dof.bokehScale = state.bokehScale;
-    bike.materials.led.emissiveIntensity =
-      rest.led + state.flash * (options.flash.ledPeak - rest.led);
-    bloom.intensity = rest.bloom + state.flash * (options.flash.bloomPeak - rest.bloom);
+    const flash = options.flash();
+    bike.materials.led.emissiveIntensity = rest.led + state.flash * (flash.ledPeak - rest.led);
+    bloom.intensity = rest.bloom + state.flash * (flash.bloomPeak - rest.bloom);
     ui.hero?.reveal({ title: state.hero, byline: state.hero, hint: state.hero });
     ui.parts.setOpacity(state.hud);
     ui.hint.setOpacity(state.orbit);
@@ -316,6 +317,7 @@ export function createScrollScene(
     resize: (width, height) => {
       frame.width = width;
       frame.height = height;
+      ui.callouts.remeasure();
       if (time >= 0) {
         apply();
       }

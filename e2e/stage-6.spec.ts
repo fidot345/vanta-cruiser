@@ -63,6 +63,8 @@ async function openStill(
   frame: Frame,
   reducedMotion: 'reduce' | 'no-preference' = 'no-preference',
 ): Promise<void> {
+  /* A new motion setting reloads an open page of the site (src/main.ts): set it on a blank one. */
+  await page.goto('about:blank');
   await page.emulateMedia({ reducedMotion });
   await page.setViewportSize(frame);
   await page.goto(`/?quality=high&${query}`);

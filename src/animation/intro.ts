@@ -83,15 +83,19 @@ export interface IntroScene {
   /** The view the bike stops in. */
   view: CameraViewId;
   lights: StudioLights;
-  bloom: BloomEffect;
+  bloom: Pick<BloomEffect, 'intensity'> & { mipmapBlurPass: { radius: number } };
   /** Its tone mapping exposure is read by the AgX pass. */
-  renderer: WebGLRenderer;
+  renderer: Pick<WebGLRenderer, 'toneMappingExposure'>;
   ui: HeroUi | null;
 }
 
 export interface IntroOptions {
   plan: IntroPlan;
-  flash: FlashProfile;
+  /**
+   * The headlight flash for the quality tier the scene is at; read as each drive-in starts,
+   * since the adaptive quality can step down between the first one and a replay.
+   */
+  flash: () => FlashProfile;
 }
 
 export interface Intro {
@@ -122,7 +126,8 @@ export interface Intro {
  * GSAP ticker, so the scene and the timeline move in the same frame; a long frame advances
  * it by at most INTRO_CONFIG.maxFrameStepMs.
  */
-export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): Intro {
+export function createIntro(scene: IntroScene, options: IntroOptions): Intro {
+  const { plan } = options;
   const { bike, camera, target, lights, bloom, renderer, ui } = scene;
   const view: CameraView = CAMERA_CONFIG.views[scene.view];
   const rest = {
@@ -135,6 +140,7 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
   const { timeline, state } = buildIntroTimeline(plan);
   const drive: Drive = createDrive(plan, INTRO_CONFIG.suspension, BIKE_DRIVE_GEOMETRY);
   const rig = createBikeRig(bike);
+  let flash = options.flash();
 
   let time = 0;
   let playing = false;
@@ -203,6 +209,7 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
 
   const seek = (at: number): void => {
     playing = false;
+    flash = options.flash();
     time = Math.min(Math.max(at, 0), plan.duration);
     if (time >= plan.duration) {
       applyRest();
@@ -219,6 +226,7 @@ export function createIntro(scene: IntroScene, { plan, flash }: IntroOptions): I
     finished,
     play: () => {
       if (!done) {
+        flash = options.flash();
         playing = true;
       }
     },

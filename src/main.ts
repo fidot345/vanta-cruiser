@@ -6,6 +6,7 @@ import {
   isTouchOnly,
   isWebGL2Available,
   readDeviceSignals,
+  REDUCED_MOTION,
 } from './core/device.ts';
 import { setPageState } from './core/page-state.ts';
 import { COPY } from './data/copy.ts';
@@ -56,6 +57,15 @@ async function start(container: HTMLElement): Promise<void> {
     setPageState('no-webgl');
     return;
   }
+
+  /*
+   * The loader and the scene read the motion setting once, as they are made: turned on or off
+   * in the system while the page is open, it would leave the CSS and the scroll on the new
+   * setting and the scene on the old one. The page starts again on the new setting instead.
+   */
+  window.matchMedia(REDUCED_MOTION).addEventListener('change', () => {
+    window.location.reload();
+  });
 
   setPageState('loading');
   const loader = createLoader(document.body);

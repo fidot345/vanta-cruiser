@@ -121,6 +121,11 @@ export interface Callouts {
    * camera) hides it.
    */
   set: (id: ObjectId, opacity: number, anchor: CalloutAnchor | null, frame: CalloutFrame) => void;
+  /**
+   * Measures the callouts again as they next show: the page was resized or zoomed, and the
+   * height of a block of text with it.
+   */
+  remeasure: () => void;
   dispose: () => void;
 }
 
@@ -248,6 +253,13 @@ export function createCallouts(
       entry.dot.setAttribute('cy', anchorY);
       entry.block.dataset.side = place.side === 1 ? 'right' : 'left';
       entry.block.style.transform = `translate(${r(boxX)}px, ${r(boxY)}px)`;
+    },
+    remeasure: () => {
+      lineWidth = 0;
+      for (const entry of entries.values()) {
+        entry.height = 0;
+        entry.key = '';
+      }
     },
     dispose: () => {
       root.remove();

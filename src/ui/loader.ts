@@ -1,5 +1,6 @@
 import { LOADER_CONFIG } from '../config/loader.ts';
 import { approach } from '../core/progress.ts';
+import { REDUCED_MOTION } from '../core/device.ts';
 import { COPY } from '../data/copy.ts';
 
 export interface Loader {
@@ -23,7 +24,7 @@ const wait = (ms: number): Promise<void> =>
 
 /** Black screen, thin copper line driven by real boot progress, 0–100% counter, IGNITION. */
 export function createLoader(parent: HTMLElement): Loader {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = window.matchMedia(REDUCED_MOTION).matches;
   const fadeMs = reducedMotion ? 0 : LOADER_CONFIG.fadeOutMs;
 
   const root = document.createElement('div');

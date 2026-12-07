@@ -1,14 +1,15 @@
 import { parseIntroMode, type IntroMode } from './animation/intro.ts';
 import { buildScrollPlan, orbitOfView, type ScrollTimelinePlan } from './animation/timeline.ts';
 import { parseDriveOutAt } from './animation/drive-out.ts';
-import { createApp, type App, type FinaleHooks } from './app.ts';
+import { createPageFinaleHooks, type FinaleHooks } from './animation/finale.ts';
+import { createApp, type App } from './app.ts';
 import { DISASSEMBLY_CONFIG } from './config/disassembly.ts';
 import { DRIVE_OUT_CONFIG } from './config/drive-out.ts';
 import { INTRO_CONFIG } from './config/intro.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
 import { SCROLL_CONFIG } from './config/scroll.ts';
 import { parseCameraView } from './core/camera.ts';
-import { isDesktopCapable, readDeviceSignals } from './core/device.ts';
+import { isDesktopCapable, readDeviceSignals, REDUCED_MOTION } from './core/device.ts';
 import { setPageState } from './core/page-state.ts';
 import { parseQualityOverride } from './core/quality.ts';
 import {
@@ -88,7 +89,7 @@ export async function boot({ container, gate, loader }: BootOptions): Promise<vo
   const scrollAt = cameraView === null ? (driveOutAt === null ? parseScrollAt(search) : 1) : null;
   const introMode: IntroMode =
     scrollAt === null ? parseIntroMode(search, cameraView) : { kind: 'skip' };
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = window.matchMedia(REDUCED_MOTION).matches;
   const plan = reducedMotion ? INTRO_CONFIG.reduced : INTRO_CONFIG.full;
   const scrollPlan = reducedMotion ? DISASSEMBLY_CONFIG.reduced : DISASSEMBLY_CONFIG.full;
   const driveOutPlan = reducedMotion ? DRIVE_OUT_CONFIG.reduced : DRIVE_OUT_CONFIG.full;
@@ -126,22 +127,13 @@ export async function boot({ container, gate, loader }: BootOptions): Promise<vo
   const prime = scrollUi === null ? null : createRasterPrime(document.body);
 
   /* The chain at the end of the scroll; stills of the scroll scene and the ride-off have none. */
-  const finale = (smooth: ScrollSource): FinaleHooks => ({
-    onDriveOut: () => {
-      scroll.lock();
-      smooth.stop();
-      setPageState('outro');
-    },
-    onDriveIn: () => {
-      smooth.jump(0);
-      setPageState('intro');
-    },
-    onDone: () => {
-      setPageState('ready');
-      scroll.unlock();
-      smooth.start();
-    },
-  });
+  const finale = (smooth: ScrollSource): FinaleHooks =>
+    createPageFinaleHooks({
+      lock: scroll.lock,
+      unlock: scroll.unlock,
+      scroll: smooth,
+      setState: setPageState,
+    });
 
   /*
    * A desktop window narrowed below the breakpoint pauses the scene behind the notice, and
