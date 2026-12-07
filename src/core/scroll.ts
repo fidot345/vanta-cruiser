@@ -3,7 +3,6 @@ import Lenis from 'lenis';
 export interface ScrollLock {
   lock: () => void;
   unlock: () => void;
-  readonly locked: boolean;
 }
 
 /**
@@ -21,9 +20,6 @@ export function createScrollLock(root: HTMLElement = document.documentElement): 
     },
     unlock: () => {
       set('free');
-    },
-    get locked() {
-      return root.dataset.scroll !== 'free';
     },
   };
 }
@@ -60,7 +56,6 @@ export interface ScrollSource {
   start: () => void;
   /** Stops following the wheel and the keys (the scroll lock does the rest). */
   stop: () => void;
-  dispose: () => void;
 }
 
 export interface SmoothScrollOptions {
@@ -73,6 +68,7 @@ export interface SmoothScrollOptions {
 /**
  * Smoothed page scroll (Lenis) driven by the render loop, so the scroll, the master timeline
  * and the frame move together. It starts stopped: the drive-in keeps the scroll locked.
+ * Like the rest of the page's interface it lives as long as the page.
  */
 export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
   const lenis = new Lenis({
@@ -117,10 +113,6 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     stop: () => {
       lenis.stop();
     },
-    dispose: () => {
-      window.removeEventListener('resize', onResize);
-      lenis.destroy();
-    },
   };
 }
 
@@ -133,7 +125,6 @@ export function frozenScroll(progress: number): ScrollSource {
     jump: () => undefined,
     start: () => undefined,
     stop: () => undefined,
-    dispose: () => undefined,
   };
 }
 

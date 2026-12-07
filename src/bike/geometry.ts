@@ -9,11 +9,9 @@ import {
   LineCurve3,
   Matrix4,
   Mesh,
-  Path,
   Quaternion,
   Shape,
   ShapeUtils,
-  SplineCurve,
   TubeGeometry,
   Vector2,
   Vector3,
@@ -181,11 +179,6 @@ export function barProfile(radius: number, halfLength: number): Pair[] {
   ];
 }
 
-/** Smooths a polyline profile with a Catmull-Rom spline. */
-export function smoothProfile(points: readonly Vector2[], samples: number): Vector2[] {
-  return new SplineCurve([...points]).getPoints(samples);
-}
-
 /** Tube along a centripetal Catmull-Rom spline (or a straight line for two points). */
 export function tube(points: readonly Vector3[], radius: number): BufferGeometry {
   const [first, second] = points;
@@ -284,16 +277,6 @@ export function roundedRect(width: number, height: number, radius: number, cx = 
   shape.absarc(x + r, y + height - r, r, Math.PI / 2, Math.PI, false);
   shape.lineTo(x, y + r);
   shape.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
-  return shape;
-}
-
-/** Flat ring (disc with a centre hole). */
-export function ringShape(inner: number, outer: number): Shape {
-  const shape = new Shape();
-  shape.absarc(0, 0, outer, 0, Math.PI * 2, false);
-  const hole = new Path();
-  hole.absarc(0, 0, inner, 0, Math.PI * 2, true);
-  shape.holes.push(hole);
   return shape;
 }
 
