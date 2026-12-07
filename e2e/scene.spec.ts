@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const READY_TIMEOUT = 45_000;
 const GATE_TEXT = 'This experience is built for desktop. Please open it on a laptop or PC.';
+const NARROW_TEXT = 'Make the window wider.';
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -122,7 +123,7 @@ test.describe('desktop-only gate', () => {
     await page.setViewportSize({ width: 900, height: 800 });
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-state', 'gated');
-    await expect(page.getByText(GATE_TEXT)).toBeVisible();
+    await expect(page.getByText(NARROW_TEXT)).toBeVisible();
     await expect(page.locator('canvas')).toHaveCount(0);
   });
 

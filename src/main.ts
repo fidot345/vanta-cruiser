@@ -1,5 +1,6 @@
 import './styles/tokens.css';
 import './styles/base.css';
+import { DEVICE_CONFIG } from './config/device.ts';
 import {
   isDesktopCapable,
   isTouchOnly,
@@ -32,14 +33,17 @@ function whenDesktopCapable(): Promise<void> {
 }
 
 async function start(container: HTMLElement): Promise<void> {
-  const gate = createGate(document.body, COPY.gate);
   const signals = readDeviceSignals();
   if (isTouchOnly(signals)) {
-    gate.show();
+    createGate(document.body, COPY.gate, DEVICE_CONFIG.stillFrame).show();
     setPageState('gated');
     return;
   }
-  /* A desktop window below the breakpoint waits behind the notice until it is made wider. */
+  /*
+   * A desktop window below the breakpoint waits behind the notice until it is made wider; the
+   * same notice covers the paused scene whenever the window is narrowed later (src/boot.ts).
+   */
+  const gate = createGate(document.body, COPY.narrowWindow, DEVICE_CONFIG.stillFrame);
   if (!isDesktopCapable(signals)) {
     gate.show();
     setPageState('gated');

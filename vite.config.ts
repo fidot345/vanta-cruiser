@@ -44,8 +44,8 @@ const ON_VERCEL = 'VERCEL';
 
 /**
  * A build on Vercel stops while the author's details (AUTHOR in src/data/copy.ts) still hold
- * placeholders: the page would show them and its Upwork button would lead to a 404. Local
- * builds, the dev server and the tests keep working with the placeholders.
+ * placeholders, now only the Upwork link: its button would lead to a 404. Local builds, the
+ * dev server and the tests keep working with the placeholder.
  */
 function authorDetails(mode: string): Plugin {
   const onVercel = loadEnv(mode, '.', ON_VERCEL)[ON_VERCEL] === '1';
@@ -56,9 +56,8 @@ function authorDetails(mode: string): Plugin {
       const unfilled = unfilledAuthorFields(AUTHOR);
       if (onVercel && unfilled.length > 0) {
         this.error(
-          `The author's details are not filled in: ${unfilled.join(', ')} in AUTHOR, ` +
-            'src/data/copy.ts, still hold placeholders. Fill them in before deploying ' +
-            '(README.md, "Before launch").',
+          `Placeholders are left in AUTHOR, src/data/copy.ts: ${unfilled.join(', ')}. ` +
+            'Fill them in before deploying (README.md, "Before launch").',
         );
       }
     },

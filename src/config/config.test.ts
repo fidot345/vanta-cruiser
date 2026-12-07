@@ -134,10 +134,11 @@ describe('content', () => {
     ]);
   });
 
-  it('uses the agreed mobile copy and breakpoint', () => {
+  it('uses the agreed notice copy and breakpoint', () => {
     expect(COPY.gate.text).toBe(
       'This experience is built for desktop. Please open it on a laptop or PC.',
     );
+    expect(COPY.narrowWindow.text).toBe('Make the window wider.');
     expect(DEVICE_CONFIG.minViewportWidth).toBe(1024);
   });
 });

@@ -52,7 +52,7 @@ test('the build is served with the site headers, its meta tags and icon', async 
   expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['x-frame-options']).toBe('DENY');
 
-  await expect(page).toHaveTitle(COPY.siteTitle);
+  await expect(page).toHaveTitle(COPY.pageTitle);
   const content = (selector: string) => page.locator(selector).getAttribute('content');
   expect(await content('meta[name="description"]')).toBeTruthy();
   expect(await content('meta[property="og:title"]')).toBe(COPY.siteTitle);

@@ -24,9 +24,9 @@ import {
 /**
  * Stage 6, the final screen (BRIEF section 1 item 5): once the bike is whole and the headlight
  * has flashed, the scroll turns the camera to the bike in profile, dims the light and shows
- * "Let's build something" in the middle of the frame with the author's name, the email and
- * the Upwork button; after a screen it all returns to the hero scene and the ride-off chain
- * of stage 5b starts there (its own test is in stage-5b.spec.ts). Reduced motion: a straight
+ * "Let's build something" in the middle of the frame with the author's name and the Upwork
+ * button; after a screen it all returns to the hero scene and the ride-off chain of stage 5b
+ * starts there (its own test is in stage-5b.spec.ts). Reduced motion: a straight
  * dolly back instead of the orbit. Previews in docs/previews/stage-6-*.png.
  */
 
@@ -145,8 +145,6 @@ test('the final screen: the call to action in the middle, over the bike, its lin
     const heading = page.getByRole('heading', { name: COPY.final.title });
     await expect(heading).toBeVisible();
     await expect(finalScreen(page).getByText(AUTHOR.nickname, { exact: true })).toBeVisible();
-    const email = page.getByRole('link', { name: AUTHOR.email });
-    await expect(email).toHaveAttribute('href', `mailto:${AUTHOR.email}`);
     const upwork = page.getByRole('link', { name: COPY.final.upwork.label });
     await expect(upwork).toHaveAttribute('href', AUTHOR.upworkUrl);
     await expect(upwork).toHaveAttribute('target', '_blank');
@@ -163,18 +161,17 @@ test('the final screen: the call to action in the middle, over the bike, its lin
     expect(box.y).toBeGreaterThan(DESKTOP_FRAME.height * 0.15);
     expect(box.y + box.height).toBeLessThanOrEqual(DESKTOP_FRAME.height * 0.45);
 
-    /* The links take the click; nothing of the scroll scene is up. */
-    for (const link of [email, upwork]) {
-      const linkBox = await link.boundingBox();
-      if (linkBox === null) {
-        throw new Error('A link of the final screen has no box');
-      }
-      const hit = await page.evaluate(
-        ({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.className ?? '',
-        { x: linkBox.x + linkBox.width / 2, y: linkBox.y + linkBox.height / 2 },
-      );
-      expect(hit).toMatch(/^final__/);
+    /* The one link, the Upwork button, takes the click; nothing of the scroll scene is up. */
+    await expect(finalScreen(page).getByRole('link')).toHaveCount(1);
+    const linkBox = await upwork.boundingBox();
+    if (linkBox === null) {
+      throw new Error('The Upwork button has no box');
     }
+    const hit = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.className ?? '',
+      { x: linkBox.x + linkBox.width / 2, y: linkBox.y + linkBox.height / 2 },
+    );
+    expect(hit).toBe('final__button');
     await expect(page.getByRole('navigation', { name: COPY.parts.label })).toBeHidden();
     await expect(page.locator('.callout').filter({ visible: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: COPY.hero.title })).toBeHidden();
@@ -263,8 +260,6 @@ test('the scroll stops on the final screen, its links take focus, then the ride-
   await expect(html(page)).toHaveAttribute('data-state', 'ready');
   await expect(page.getByRole('heading', { name: COPY.final.title })).toBeVisible();
 
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: AUTHOR.email })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: COPY.final.upwork.label })).toBeFocused();
 

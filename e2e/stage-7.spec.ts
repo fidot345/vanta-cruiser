@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DEVICE_CONFIG } from '../src/config/device.ts';
 import { DISASSEMBLY_CONFIG } from '../src/config/disassembly.ts';
 import { QUALITY_MEMORY_CONFIG } from '../src/config/quality.ts';
 import { COPY } from '../src/data/copy.ts';
@@ -208,13 +209,14 @@ test.describe('desktop-only notice', () => {
     await page.setViewportSize({ width: 900, height: 800 });
     await page.goto('/');
     await expect(html(page)).toHaveAttribute('data-state', 'gated');
-    await expect(page.getByText(COPY.gate.text)).toBeVisible();
+    await expect(page.getByText(COPY.narrowWindow.text)).toBeVisible();
+    await expect(page.getByRole('img', { name: COPY.narrowWindow.image.alt })).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(scripts.filter((path) => SCENE_CHUNK.test(path))).toEqual([]);
 
     await page.setViewportSize(DESKTOP_FRAME);
     await expect(html(page)).not.toHaveAttribute('data-state', 'gated');
-    await expect(page.getByText(COPY.gate.text)).toBeHidden();
+    await expect(page.getByText(COPY.narrowWindow.text)).toBeHidden();
     await expect(html(page)).toHaveAttribute('data-state', 'ready', {
       timeout: READY_AFTER_INTRO,
     });
@@ -228,12 +230,12 @@ test.describe('desktop-only notice', () => {
     await page.goto('/');
     await expect(html(page)).toHaveAttribute('data-state', 'loading');
     await page.setViewportSize({ width: 900, height: 800 });
-    await expect(page.getByText(COPY.gate.text)).toBeVisible();
+    await expect(page.getByText(COPY.narrowWindow.text)).toBeVisible();
     /* Longer than loading and the drive-in: paused, the drive-in does not end. */
     await page.waitForTimeout(READY_TIMEOUT / 3);
     await expect(html(page)).not.toHaveAttribute('data-state', 'ready');
     await page.setViewportSize(DESKTOP_FRAME);
-    await expect(page.getByText(COPY.gate.text)).toBeHidden();
+    await expect(page.getByText(COPY.narrowWindow.text)).toBeHidden();
     await expect(html(page)).toHaveAttribute('data-state', 'ready', {
       timeout: READY_AFTER_INTRO,
     });
@@ -250,6 +252,12 @@ test.describe('desktop-only notice', () => {
     await page.goto('/');
     await expect(html(page)).toHaveAttribute('data-state', 'gated');
     await expect(page.getByText(COPY.gate.text)).toBeVisible();
+    /* The still frame of the bike, loaded (BRIEF section 1). */
+    const frame = page.getByRole('img', { name: COPY.gate.image.alt });
+    await expect(frame).toBeVisible();
+    await expect
+      .poll(() => frame.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .toBe(DEVICE_CONFIG.stillFrame.width);
     await page.waitForLoadState('networkidle');
     await note('scripts on a phone', scripts.join('\n'));
     expect(scripts).toHaveLength(1);

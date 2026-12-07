@@ -4,22 +4,26 @@ import { AUTHOR } from './copy.ts';
 
 describe("the author's details", () => {
   it('name the fields that still hold a placeholder', () => {
+    expect(unfilledAuthorFields({ nickname: 'Rider', upworkUrl: '{{UPWORK_URL}}' })).toEqual([
+      'upworkUrl',
+    ]);
     expect(
-      unfilledAuthorFields({ nickname: '{{NICKNAME}}', email: 'a@b.co', upworkUrl: '{{URL}}' }),
-    ).toEqual(['nickname', 'upworkUrl']);
-    expect(unfilledAuthorFields({ nickname: 'Rider', email: 'rider@example.com' })).toEqual([]);
+      unfilledAuthorFields({
+        nickname: 'Rider',
+        upworkUrl: 'https://www.upwork.com/freelancers/x',
+      }),
+    ).toEqual([]);
   });
 
-  /* Checked as soon as a field is filled in; the placeholders themselves stop only a Vercel build. */
-  it('are well formed once filled in', () => {
-    const unfilled = new Set(unfilledAuthorFields(AUTHOR));
-    if (!unfilled.has('nickname')) {
-      expect(AUTHOR.nickname.trim()).not.toBe('');
-    }
-    if (!unfilled.has('email')) {
-      expect(AUTHOR.email).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
-    }
-    if (!unfilled.has('upworkUrl')) {
+  it('hold the nickname, and only the Upwork link is left to fill in', () => {
+    expect(AUTHOR.nickname).toBe('DevByMaxon');
+    expect(Object.keys(AUTHOR).sort()).toEqual(['nickname', 'upworkUrl']);
+    expect(unfilledAuthorFields(AUTHOR).filter((field) => field !== 'upworkUrl')).toEqual([]);
+  });
+
+  /* Checked as soon as it is filled in; the placeholder itself stops only a Vercel build. */
+  it('link the Upwork profile over https once filled in', () => {
+    if (!unfilledAuthorFields(AUTHOR).includes('upworkUrl')) {
       expect(AUTHOR.upworkUrl).toMatch(/^https:\/\/www\.upwork\.com\/\S+$/);
     }
   });
