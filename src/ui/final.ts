@@ -8,7 +8,6 @@ export interface FinalCopy {
 export interface FinalUi {
   /** How far the final screen is shown, 0 hidden … 1 shown; the scroll scene sets it. */
   reveal: (value: number) => void;
-  dispose: () => void;
 }
 
 /**
@@ -64,8 +63,5 @@ export function createFinalUi(parent: HTMLElement, copy: FinalCopy): FinalUi {
 
   return {
     reveal,
-    dispose: () => {
-      root.remove();
-    },
   };
 }

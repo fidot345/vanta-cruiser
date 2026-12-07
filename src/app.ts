@@ -44,6 +44,12 @@ export interface App {
   stop: () => void;
   /** Starts measuring the frame rate for the adaptive quality: the drive-in has started. */
   watchQuality: () => void;
+  /**
+   * Releases what the scene holds on the GPU (geometry, materials, textures, shadow maps,
+   * the passes and the environment map) and stops the loop. The page never calls it: the
+   * scene lives as long as the page, and so do the DOM interface and the smoothed scroll,
+   * which have nothing to release (decisions.md, session 21).
+   */
   dispose: () => void;
   /** Drive-in of the hero scene; at rest from the start for ?view= stills. */
   intro: Intro;

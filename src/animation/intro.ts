@@ -1,4 +1,3 @@
-import { gsap } from 'gsap';
 import type { PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import type { BloomEffect } from 'postprocessing';
 import type { Bike } from '../bike/bike.ts';
@@ -14,6 +13,7 @@ import type { StudioLights } from '../scene/lights.ts';
 import type { HeroUi } from '../ui/hero.ts';
 import { BIKE_DRIVE_GEOMETRY, createBikeRig } from './bike-rig.ts';
 import { createDrive, type Drive, type DrivePose } from './drive.ts';
+import { buildTrackTimeline } from './timeline.ts';
 
 export const INTRO_TRACK_IDS: readonly IntroTrackId[] = [
   'exposure',
@@ -47,31 +47,15 @@ export function parseIntroMode(search: string, cameraView: CameraViewId | null):
 }
 
 /**
- * The master timeline of the drive-in: one GSAP tween per step of every track, on a plain
- * state object. Steps tween from explicit start values, so the timeline can be played or
- * sought in any order and always shows the same frame for the same time.
+ * The master timeline of the drive-in, on the shared builder (timeline.ts): one tween per
+ * step of every track, from explicit start values, so it can be played or sought in any
+ * order and always shows the same frame for the same time.
  */
 export function buildIntroTimeline(plan: IntroPlan): {
   timeline: gsap.core.Timeline;
   state: IntroState;
 } {
-  const state = Object.fromEntries(
-    INTRO_TRACK_IDS.map((id) => [id, plan.tracks[id].from]),
-  ) as IntroState;
-  const timeline = gsap.timeline({ paused: true });
-  for (const id of INTRO_TRACK_IDS) {
-    let start = plan.tracks[id].from;
-    for (const step of plan.tracks[id].steps) {
-      timeline.fromTo(
-        state,
-        { [id]: start },
-        { [id]: step.to, duration: step.duration, ease: step.ease, immediateRender: false },
-        step.at,
-      );
-      start = step.to;
-    }
-  }
-  return { timeline, state };
+  return buildTrackTimeline<IntroTrackId>(plan.tracks);
 }
 
 /** What the drive-in moves. Every value it sets ends at what the scene had at creation. */

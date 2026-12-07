@@ -34,7 +34,8 @@ export interface IntroTrack {
 
 /**
  * The scalars the intro timeline animates. Each one ends at its rest value (see the
- * comments), so the last frame of the intro is the static hero scene of stages 3f–3g.
+ * comments), so the last frame of the intro is the rest scene, the still of
+ * ?view=threeQuarter.
  */
 export interface IntroTracks {
   /** Tone mapping exposure as a share of the rest exposure (postfx.ts); rest 1. */

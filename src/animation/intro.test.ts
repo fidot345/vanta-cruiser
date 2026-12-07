@@ -27,7 +27,7 @@ const FULL: IntroPlan = INTRO_CONFIG.full;
 const REDUCED: IntroPlan = INTRO_CONFIG.reduced;
 const PLANS = { full: FULL, reduced: REDUCED } as const;
 
-/** Every track ends here: the static hero scene of stages 3f–3g. */
+/** Every track ends here: the rest scene, the still of ?view=threeQuarter. */
 const REST: Readonly<Record<IntroTrackId, number>> = {
   exposure: 1,
   lamp: 1,

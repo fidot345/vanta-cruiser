@@ -126,7 +126,6 @@ export interface Callouts {
    * height of a block of text with it.
    */
   remeasure: () => void;
-  dispose: () => void;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -288,9 +287,6 @@ export function createCallouts(
         entry.height = 0;
         entry.last.fill(Number.NaN);
       }
-    },
-    dispose: () => {
-      root.remove();
     },
   };
 }
