@@ -3,6 +3,7 @@ import {
   Color,
   InstancedMesh,
   Matrix4,
+  Vector3,
   type BufferGeometry,
   type Mesh,
   type Object3D,
@@ -153,4 +154,73 @@ export function splitNormals(geometry: BufferGeometry): number {
     }
   }
   return split.size;
+}
+
+/** How the belt's teeth sit on the rear pulley: see beltSeats. */
+export interface BeltSeats {
+  /** Corners of the pulley's groove roots round one turn: two per groove. */
+  rootCorners: number;
+  /**
+   * One per belt tooth on the wrap: the angle of its centre about the axle from the middle
+   * of the root it lies over, and that root's angular width (radians).
+   */
+  teeth: { offset: number; width: number }[];
+}
+
+/**
+ * Where the belt's teeth sit on the rear pulley, in the belt module's frame (bike space).
+ * The groove roots come from the pulley mesh itself, as it is turned: the vertices of its
+ * side wall at the root radius, two corners per groove. The teeth on the wrap are the ones
+ * nearest the axle, within a micron: off the wrap, on the straight runs, they stand
+ * farther out.
+ */
+export function beltSeats(beltDrive: Object3D, axle: Vector3, root: number): BeltSeats {
+  const pulley = beltDrive.getObjectByName('wheel-rear-pulley');
+  const teeth = beltDrive.getObjectByName('engine-belt-teeth');
+  if (pulley === undefined || !isMesh(pulley) || teeth === undefined || !isInstanced(teeth)) {
+    throw new Error('the belt drive has no pulley or no teeth');
+  }
+  const turn = Math.PI * 2;
+  const about = (point: Vector3): number =>
+    ((Math.atan2(point.y - axle.y, point.x - axle.x) % turn) + turn) % turn;
+  pulley.updateMatrix();
+  const position = pulley.geometry.getAttribute('position');
+  const vertex = new Vector3();
+  const found: number[] = [];
+  for (let i = 0; i < position.count; i += 1) {
+    vertex.fromBufferAttribute(position, i);
+    if (Math.abs(Math.hypot(vertex.x, vertex.y) - root) < 1e-6) {
+      found.push(about(vertex.applyMatrix4(pulley.matrix)));
+    }
+  }
+  found.sort((a, b) => a - b);
+  /* One angle per corner: the side wall repeats each, and a corner on 0 may read as a turn. */
+  const corners = found.filter(
+    (angle, i) =>
+      (i === 0 || angle - (found[i - 1] ?? 0) > 1e-6) && angle - (found[0] ?? 0) < turn - 1e-6,
+  );
+  const first = corners[0];
+  const last = corners.at(-1);
+  if (first === undefined || last === undefined) {
+    throw new Error('the pulley has no root corners');
+  }
+
+  teeth.updateMatrix();
+  const matrix = new Matrix4();
+  const centres = Array.from({ length: teeth.count }, (_, index) => {
+    teeth.getMatrixAt(index, matrix);
+    return new Vector3().setFromMatrixPosition(matrix).applyMatrix4(teeth.matrix);
+  });
+  const distance = (point: Vector3): number => Math.hypot(point.x - axle.x, point.y - axle.y);
+  const nearest = Math.min(...centres.map(distance));
+  const seats = centres
+    .filter((centre) => distance(centre) < nearest + 1e-6)
+    .map((centre) => {
+      const angle = about(centre);
+      const below = corners.findLast((corner) => corner <= angle) ?? last - turn;
+      const above = corners.find((corner) => corner > angle) ?? first + turn;
+      const width = above - below;
+      return { offset: angle - below - width / 2, width };
+    });
+  return { rootCorners: corners.length, teeth: seats };
 }

@@ -92,10 +92,6 @@ export class AdaptiveQuality {
     return QUALITY_PRESETS[this.state.tier];
   }
 
-  get isLocked(): boolean {
-    return this.locked;
-  }
-
   /** DPR that failed its probation in the given tier, if any. */
   failedDprFor(tier: QualityTier): number | null {
     return this.failedDpr[tier] ?? null;
