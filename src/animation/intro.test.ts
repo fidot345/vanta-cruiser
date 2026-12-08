@@ -3,8 +3,8 @@ import { InstancedMesh, Matrix4, PerspectiveCamera, Vector3, type Object3D } fro
 import { describe, expect, it } from 'vitest';
 import { createBike } from '../bike/bike.ts';
 import { LAYOUT } from '../bike/layout.ts';
-import { TEST_COLORS } from '../bike/test-utils.ts';
-import { BIKE_MATERIAL_CONFIG } from '../config/bike.ts';
+import { beltSeats, TEST_COLORS } from '../bike/test-utils.ts';
+import { BIKE_MATERIAL_CONFIG, WHEEL_DIMENSIONS } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import { INTRO_CONFIG, type IntroPlan, type IntroTrackId } from '../config/intro.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
@@ -401,6 +401,21 @@ describe('drive-in rig on the bike', () => {
     });
     rig.rest();
     expect(positions()).toEqual(rest);
+  });
+
+  it('keeps the belt teeth in the middle of the pulley grooves as the rear wheel turns', () => {
+    const pulley = WHEEL_DIMENSIONS.pulley;
+    /* Both ways, small and large angles, up to the half turn the drive wraps the wheel to. */
+    for (const angle of [-0.05, -0.7, -2.3, 0.01 - Math.PI, 1.9, Math.PI]) {
+      rig.apply({ ...REST_POSE, rearWheelAngle: angle });
+      const seats = beltSeats(bike.objects['belt-drive'], LAYOUT.rearAxle, pulley.root);
+      expect(seats.teeth.length, `angle ${String(angle)}`).toBeGreaterThan(30);
+      for (const { offset, width } of seats.teeth) {
+        expect(width, `angle ${String(angle)}`).toBeLessThan(Math.PI / pulley.teeth);
+        expect(Math.abs(offset), `angle ${String(angle)}`).toBeLessThan(2e-4);
+      }
+    }
+    rig.rest();
   });
 });
 
