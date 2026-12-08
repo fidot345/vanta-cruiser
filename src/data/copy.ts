@@ -1,10 +1,11 @@
 /**
  * The author's details, in one place: the hero byline, the final screen and the page title
- * read them from here. The Upwork link stays a placeholder until the launch.
+ * read them from here. For now the link is the author's GitHub profile; it goes back to the
+ * Upwork profile, with its label, once that profile exists (docs/decisions.md, session 27).
  */
 export const AUTHOR = {
   nickname: 'DevByMaxon',
-  upworkUrl: '{{UPWORK_URL}}',
+  upworkUrl: 'https://github.com/fidot345',
 } as const;
 
 /** The still frame of the bike (public/og-image.jpg): the notices and the link previews. */
@@ -70,7 +71,7 @@ export const COPY = {
     byline: AUTHOR.nickname,
     contactsLabel: 'Contacts',
     upwork: {
-      label: 'Hire me on Upwork',
+      label: 'GitHub',
       href: AUTHOR.upworkUrl,
     },
   },

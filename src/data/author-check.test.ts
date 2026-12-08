@@ -21,10 +21,13 @@ describe("the author's details", () => {
     expect(unfilledAuthorFields(AUTHOR).filter((field) => field !== 'upworkUrl')).toEqual([]);
   });
 
-  /* Checked as soon as it is filled in; the placeholder itself stops only a Vercel build. */
-  it('link the Upwork profile over https once filled in', () => {
+  /*
+   * Checked as soon as it is filled in; the placeholder itself stops only a Vercel build.
+   * Until the Upwork profile exists the link is, for now, the author's GitHub profile.
+   */
+  it('link the Upwork profile, or for now the GitHub profile, over https once filled in', () => {
     if (!unfilledAuthorFields(AUTHOR).includes('upworkUrl')) {
-      expect(AUTHOR.upworkUrl).toMatch(/^https:\/\/www\.upwork\.com\/\S+$/);
+      expect(AUTHOR.upworkUrl).toMatch(/^https:\/\/(www\.upwork\.com|github\.com)\/\S+$/);
     }
   });
 });
