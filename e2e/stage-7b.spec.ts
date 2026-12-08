@@ -249,3 +249,63 @@ test('the text of the scroll scene is 11 px at least and fits on a laptop screen
     expect((list?.y ?? 0) + (list?.height ?? Infinity)).toBeLessThanOrEqual(size.height);
   }
 });
+
+/** Largest difference of a colour channel between two PNG screenshots (base64), 0–255. */
+async function maxDifference(page: Page, first: string, second: string): Promise<number> {
+  return page.evaluate(
+    async ([a, b]) => {
+      const pixels = async (base64: string): Promise<Uint8ClampedArray> => {
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d');
+        if (context === null) {
+          throw new Error('No 2D context');
+        }
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      };
+      const [left, right] = await Promise.all([pixels(a), pixels(b)]);
+      let largest = 0;
+      for (let index = 0; index < left.length; index += 1) {
+        largest = Math.max(largest, Math.abs((left[index] ?? 0) - (right[index] ?? 0)));
+      }
+      return largest;
+    },
+    [first, second] as const,
+  );
+}
+
+/*
+ * Review point 24: the film noise changes every frame, and two screenshots of one still
+ * differed by up to 8 of 255 (7 when this test was written). Stills (?view=, ?scrollAt=,
+ * ?introAt=, ?driveOutAt=) render without it, so the same still is the same picture; what
+ * is left is a step of rounding now and then, in a few pixels.
+ */
+test('a still is the same picture frame after frame: no film noise', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const compare = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const shot = async (): Promise<string> =>
+    (await cdp.send('Page.captureScreenshot', { format: 'png' })).data;
+  await page.setViewportSize(DESKTOP_FRAME);
+  const stills = [
+    'view=threeQuarter',
+    `scrollAt=${String(holdShare(SCROLL_PLANS.full, 'tank'))}`,
+    'introAt=3',
+    'driveOutAt=1',
+  ];
+  const differences: string[] = [];
+  for (const still of stills) {
+    await page.goto(`/?quality=high&${still}`);
+    await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: READY_TIMEOUT });
+    await page.waitForTimeout(400);
+    const first = await shot();
+    await page.waitForTimeout(400);
+    const second = await shot();
+    const difference = await maxDifference(compare, first, second);
+    differences.push(`${still}: ${String(difference)}`);
+    expect(difference, still).toBeLessThanOrEqual(1);
+  }
+  await note('largest difference of two frames of a still', differences.join('\n'));
+});

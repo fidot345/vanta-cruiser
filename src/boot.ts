@@ -1,6 +1,4 @@
-import { parseIntroMode, type IntroMode } from './animation/intro.ts';
 import { buildScrollPlan, orbitOfView, type ScrollTimelinePlan } from './animation/timeline.ts';
-import { parseDriveOutAt } from './animation/drive-out.ts';
 import { createPageFinaleHooks, type FinaleHooks } from './animation/finale.ts';
 import { createApp, type App } from './app.ts';
 import { DISASSEMBLY_CONFIG } from './config/disassembly.ts';
@@ -8,8 +6,8 @@ import { DRIVE_OUT_CONFIG } from './config/drive-out.ts';
 import { INTRO_CONFIG } from './config/intro.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
 import { SCROLL_CONFIG } from './config/scroll.ts';
-import { parseCameraView } from './core/camera.ts';
 import { isDesktopCapable, readDeviceSignals, REDUCED_MOTION } from './core/device.ts';
+import { parsePageMode } from './core/page-mode.ts';
 import { setPageState } from './core/page-state.ts';
 import { parseQualityOverride } from './core/quality.ts';
 import {
@@ -17,7 +15,6 @@ import {
   createScrollTrack,
   createSmoothScroll,
   frozenScroll,
-  parseScrollAt,
   resetScroll,
   type ScrollSource,
 } from './core/scroll.ts';
@@ -85,13 +82,7 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
   resetScroll();
 
   const search = window.location.search;
-  const cameraView = parseCameraView(search);
-  /* ?driveOutAt= is a still of the ride-off: the scroll scene at its end, the bike on its way. */
-  const driveOutAt = cameraView === null ? parseDriveOutAt(search) : null;
-  /* ?scrollAt= is a still of the scroll scene: the drive-in is skipped, the scene at rest. */
-  const scrollAt = cameraView === null ? (driveOutAt === null ? parseScrollAt(search) : 1) : null;
-  const introMode: IntroMode =
-    scrollAt === null ? parseIntroMode(search, cameraView) : { kind: 'skip' };
+  const { cameraView, driveOutAt, scrollAt, introMode, still } = parsePageMode(search);
   const reducedMotion = window.matchMedia(REDUCED_MOTION).matches;
   const plan = reducedMotion ? INTRO_CONFIG.reduced : INTRO_CONFIG.full;
   const scrollPlan = reducedMotion ? DISASSEMBLY_CONFIG.reduced : DISASSEMBLY_CONFIG.full;
@@ -159,6 +150,7 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
     onProgress: loader.setProgress,
     qualityOverride: parseQualityOverride(search),
     cameraView,
+    still,
     intro: { mode: introMode, plan, ui: hero },
     scroll:
       source === null || scrollUi === null

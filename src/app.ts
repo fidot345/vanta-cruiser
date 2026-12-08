@@ -79,6 +79,8 @@ export interface AppOptions {
   qualityOverride: QualityTier | null;
   /** Camera view override; null keeps the hero view. */
   cameraView: CameraViewId | null;
+  /** A still of the previews and tests (src/core/page-mode.ts): rendered without film noise. */
+  still: boolean;
   intro: {
     mode: IntroMode;
     /** The full drive-in or its reduced-motion variant (INTRO_CONFIG). */
@@ -119,6 +121,7 @@ export async function createApp({
   onProgress,
   qualityOverride,
   cameraView,
+  still,
   intro: introOptions,
   scroll: scrollOptions,
 }: AppOptions): Promise<App> {
@@ -157,7 +160,9 @@ export async function createApp({
   scene.add(lights.group);
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
   const backdrop = createBackdrop(studio, camera, colors, POSTFX_CONFIG.toneMapping.exposure);
-  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect);
+  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect, {
+    filmNoise: !still,
+  });
   await done('scene');
 
   const bike = createBike(colors, environment.texture);

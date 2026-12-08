@@ -5,9 +5,9 @@ import { DESKTOP_FRAME, READY_TIMEOUT } from './stills.ts';
 
 /**
  * Stage 6, the deploy: the build is served with the headers of vercel.json (the preview
- * server sends the same, vite.config.ts), the page names itself with its meta tags and icon,
- * and nothing in it, from the loader to the ride-off, breaks the Content-Security-Policy that
- * keeps every request on the site's own domain (AGENTS.md rule 8).
+ * server sends the same, vite.config.ts), the page names itself with its meta tags and icons,
+ * and nothing in it, from the loader through the ride-off to the drive-in after it, breaks the
+ * Content-Security-Policy that keeps every request on the site's own domain (AGENTS.md rule 8).
  */
 
 const SITE_HEADERS = vercel.headers.find((rule) => rule.source === '/(.*)')?.headers ?? [];
@@ -81,22 +81,32 @@ test('the build is served with the site headers, its meta tags and icon', async 
   expect(await sizeOf(touchIcon ?? '')).toEqual([180, 180]);
 });
 
-test('nothing breaks the Content-Security-Policy from the loader to the ride-off', async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  const problems = await watch(page);
-  await page.setViewportSize(DESKTOP_FRAME);
-  await page.goto('/?quality=low');
-  await expect(html(page)).toHaveAttribute('data-state', 'ready', {
-    timeout: READY_TIMEOUT + 13_000,
+/*
+ * On high (ambient occlusion, depth of field) and on low, and the whole chain: the loader,
+ * the drive-in, the scroll scene to the end, the ride-off and the drive-in that follows it,
+ * until the page is ready again.
+ */
+for (const tier of ['high', 'low'] as const) {
+  test(`nothing breaks the Content-Security-Policy from the loader to the drive-in again, ${tier}`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const problems = await watch(page);
+    await page.setViewportSize(DESKTOP_FRAME);
+    await page.goto(`/?quality=${tier}`);
+    await expect(html(page)).toHaveAttribute('data-state', 'ready', {
+      timeout: READY_TIMEOUT + 13_000,
+    });
+    await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
+    const started = Date.now();
+    while ((await html(page).getAttribute('data-state')) !== 'outro') {
+      expect(Date.now() - started).toBeLessThan(150_000);
+      await page.mouse.wheel(0, 1200);
+      await page.waitForTimeout(60);
+    }
+    await expect(html(page)).toHaveAttribute('data-state', 'intro', { timeout: 30_000 });
+    await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+    await expect(html(page)).toHaveAttribute('data-quality', tier);
+    expect(await problems()).toEqual([]);
   });
-  await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
-  const started = Date.now();
-  while ((await html(page).getAttribute('data-state')) !== 'outro') {
-    expect(Date.now() - started).toBeLessThan(120_000);
-    await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(60);
-  }
-  expect(await problems()).toEqual([]);
-});
+}

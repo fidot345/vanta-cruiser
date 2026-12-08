@@ -14,7 +14,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --project=desktop-chromium --project=desktop-firefox --project=desktop-webkit",
+    "perf": "playwright test --project=perf",
+    "previews": "playwright test --project=previews"
   },
   "dependencies": {
     "gsap": "^3.15.1",

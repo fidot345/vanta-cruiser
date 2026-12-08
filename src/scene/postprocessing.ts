@@ -49,6 +49,7 @@ export function createPostFx(
   focusTarget: Vector3,
   size: { width: number; height: number },
   backdrop: BackdropGlowEffect,
+  options: { filmNoise: boolean },
 ): PostFx {
   const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
@@ -86,9 +87,17 @@ export function createPostFx(
     offset: POSTFX_CONFIG.vignette.offset,
     darkness: POSTFX_CONFIG.vignette.darkness,
   });
-  const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-  noise.blendMode.opacity.value = POSTFX_CONFIG.noise.opacity;
-  const output = new EffectPass(camera, bloom, toneMapping, vignette, noise);
+  /*
+   * The film noise is new in every frame. Stills leave it out, so the same still is the same
+   * picture and the tests can compare frames closely; the dithering stays (it is fixed).
+   */
+  const grain: NoiseEffect[] = [];
+  if (options.filmNoise) {
+    const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
+    noise.blendMode.opacity.value = POSTFX_CONFIG.noise.opacity;
+    grain.push(noise);
+  }
+  const output = new EffectPass(camera, bloom, toneMapping, vignette, ...grain);
   output.dithering = BACKDROP_CONFIG.dithering;
   composer.addPass(output);
 

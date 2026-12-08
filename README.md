@@ -63,11 +63,18 @@ npm run dev        # http://localhost:5173
 | `npm run format`    | Prettier                                           |
 | `npm run test`      | Unit tests (Vitest)                                |
 | `npm run test:e2e`  | Builds, serves and runs the Playwright scene suite |
+| `npm run perf`      | Frame-rate probe per quality tier (Playwright)     |
+| `npm run previews`  | Before / after sheets of past stages               |
 
 The end-to-end suite needs Playwright's Chromium, Firefox and WebKit
 (`npx playwright install chromium firefox webkit`) and runs best on a machine with a GPU;
 Firefox and WebKit run the smoke test only (`e2e/smoke.spec.ts`). The suite writes its
-preview images to `docs/previews/`.
+preview images to `docs/previews/`. It always builds and serves afresh, so stop a running
+`npm run preview` first (port 4173). The frame-rate probe and the sheets of past stages,
+which are drawn from images kept in `docs/previews/` and check no code, run on their own.
+
+CI (`.github/workflows/ci.yml`) runs the type check, ESLint, the unit tests and the build
+on every push and pull request; the end-to-end suite stays local, as it needs a GPU.
 
 ### URL parameters
 
