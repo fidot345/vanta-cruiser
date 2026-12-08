@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePageMode } from './page-mode.ts';
 
 describe('the page address: the live page or a still', () => {
-  it('is the live page without parameters: the drive-in plays, film noise on', () => {
+  it('is the live page without parameters: the drive-in plays, the film noise moves', () => {
     expect(parsePageMode('')).toEqual({
       cameraView: null,
       driveOutAt: null,

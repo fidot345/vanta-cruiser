@@ -31,6 +31,12 @@ export const POSTFX_CONFIG = {
   },
   noise: {
     opacity: 0.045,
+    /**
+     * The noise's time in a still, seconds: its pattern held at a moment like the live page's
+     * a few seconds in. At 0 the pattern's hash mixes worse than on the live page, and the
+     * dark gradient of the studio shows longer runs of equal pixels.
+     */
+    stillTime: 1,
   },
   vignette: {
     offset: 0.32,

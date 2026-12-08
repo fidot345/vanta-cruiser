@@ -279,10 +279,14 @@ async function maxDifference(page: Page, first: string, second: string): Promise
 /*
  * Review point 24: the film noise changes every frame, and two screenshots of one still
  * differed by up to 8 of 255 (7 when this test was written). Stills (?view=, ?scrollAt=,
- * ?introAt=, ?driveOutAt=) render without it, so the same still is the same picture; what
- * is left is a step of rounding now and then, in a few pixels.
+ * ?introAt=, ?driveOutAt=) hold the noise still, so the same still is the same picture with
+ * the grain of the live page; what is left is a step of rounding now and then, in a few
+ * pixels.
  */
-test('a still is the same picture frame after frame: no film noise', async ({ page, context }) => {
+test('a still is the same picture frame after frame: its film noise held still', async ({
+  page,
+  context,
+}) => {
   test.setTimeout(150_000);
   const compare = await context.newPage();
   const cdp = await context.newCDPSession(page);

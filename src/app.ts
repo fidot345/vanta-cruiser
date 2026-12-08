@@ -79,7 +79,7 @@ export interface AppOptions {
   qualityOverride: QualityTier | null;
   /** Camera view override; null keeps the hero view. */
   cameraView: CameraViewId | null;
-  /** A still of the previews and tests (src/core/page-mode.ts): rendered without film noise. */
+  /** A still of the previews and tests (src/core/page-mode.ts): its film noise held still. */
   still: boolean;
   intro: {
     mode: IntroMode;
@@ -161,7 +161,7 @@ export async function createApp({
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
   const backdrop = createBackdrop(studio, camera, colors, POSTFX_CONFIG.toneMapping.exposure);
   const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect, {
-    filmNoise: !still,
+    still,
   });
   await done('scene');
 

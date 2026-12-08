@@ -18,7 +18,7 @@ export interface PageMode {
   scrollAt: number | null;
   /** The drive-in plays, is skipped (views, the scroll scene) or held (?introAt=). */
   introMode: IntroMode;
-  /** One of the stills: a frame that does not change by itself, so no film noise. */
+  /** One of the stills: a frame that does not change by itself, its film noise held still. */
   still: boolean;
 }
 

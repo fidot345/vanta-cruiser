@@ -10,6 +10,7 @@ import {
   BloomEffect,
   DepthOfFieldEffect,
   EffectComposer,
+  EffectMaterial,
   EffectPass,
   NoiseEffect,
   RenderPass,
@@ -49,7 +50,7 @@ export function createPostFx(
   focusTarget: Vector3,
   size: { width: number; height: number },
   backdrop: BackdropGlowEffect,
-  options: { filmNoise: boolean },
+  options: { still: boolean },
 ): PostFx {
   const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
@@ -87,19 +88,14 @@ export function createPostFx(
     offset: POSTFX_CONFIG.vignette.offset,
     darkness: POSTFX_CONFIG.vignette.darkness,
   });
-  /*
-   * The film noise is new in every frame. Stills leave it out, so the same still is the same
-   * picture and the tests can compare frames closely; the dithering stays (it is fixed).
-   */
-  const grain: NoiseEffect[] = [];
-  if (options.filmNoise) {
-    const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-    noise.blendMode.opacity.value = POSTFX_CONFIG.noise.opacity;
-    grain.push(noise);
-  }
-  const output = new EffectPass(camera, bloom, toneMapping, vignette, ...grain);
+  const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
+  noise.blendMode.opacity.value = POSTFX_CONFIG.noise.opacity;
+  const output = new EffectPass(camera, bloom, toneMapping, vignette, noise);
   output.dithering = BACKDROP_CONFIG.dithering;
   composer.addPass(output);
+  if (options.still && output.fullscreenMaterial instanceof EffectMaterial) {
+    output.fullscreenMaterial.time = POSTFX_CONFIG.noise.stillTime;
+  }
 
   const applyQuality = (preset: QualityPreset): void => {
     composer.multisampling = preset.multisampling;
@@ -123,8 +119,13 @@ export function createPostFx(
     setSize: (width, height) => {
       composer.setSize(width, height, false);
     },
+    /*
+     * The film noise follows the passes' time, so it is new in every frame. In a still that
+     * time stands (at POSTFX_CONFIG.noise.stillTime): the grain stays as on the live page,
+     * and the same still is the same picture. Nothing else in the chain reads it.
+     */
     render: (deltaSeconds) => {
-      composer.render(deltaSeconds);
+      composer.render(options.still ? 0 : deltaSeconds);
     },
     dispose: () => {
       composer.dispose();
