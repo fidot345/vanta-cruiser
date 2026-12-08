@@ -36,6 +36,8 @@ describe('site files for the deploy', () => {
     expect(meta('property', 'og:site_name')).toBe(COPY.siteTitle);
     expect(meta('property', 'og:description')).toBe(description);
     expect(indexHtml).toMatch(/<link\s+rel="icon"\s+href="\/favicon\.svg"/);
+    /* iOS takes no SVG icon: a 180 × 180 PNG of the same (its size: e2e/deploy.spec.ts). */
+    expect(indexHtml).toMatch(/<link\s+rel="apple-touch-icon"\s+href="\/apple-touch-icon\.png"/);
     expect(indexHtml).not.toMatch(/https?:\/\//);
   });
 

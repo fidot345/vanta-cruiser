@@ -33,7 +33,10 @@ import { createOrbitHint, createPartsList } from './ui/progress.ts';
 import { createRasterPrime } from './ui/raster-prime.ts';
 
 export interface BootOptions {
+  /** Takes the scene's canvas. */
   container: HTMLElement;
+  /** Takes the text over the scene: next to the container in <main>, not inside it. */
+  ui: HTMLElement;
   /** The desktop-only notice: over the paused scene while the window is too narrow. */
   gate: Gate;
   /** Up since the entry started fetching this chunk. */
@@ -77,7 +80,7 @@ function createScrollUi(
 }
 
 /** Builds and runs the scene on a desktop with WebGL 2 (src/main.ts has checked both). */
-export async function boot({ container, gate, loader }: BootOptions): Promise<void> {
+export async function boot({ container, ui, gate, loader }: BootOptions): Promise<void> {
   const scroll = createScrollLock();
   resetScroll();
 
@@ -102,7 +105,7 @@ export async function boot({ container, gate, loader }: BootOptions): Promise<vo
   createScrollTrack(document.body, scrollTimeline.duration + SCROLL_CONFIG.viewportScreens);
   const hero =
     cameraView === null
-      ? createHeroUi(document.body, COPY.hero, {
+      ? createHeroUi(ui, COPY.hero, {
           slideRem: plan.ui.slideRem,
           pulse: plan.ui.hintPulse ? INTRO_CONFIG.hintPulse : null,
         })
@@ -122,9 +125,9 @@ export async function boot({ container, gate, loader }: BootOptions): Promise<vo
       source.scrollTo(scene.progressOf(id));
     }
   };
-  const scrollUi = source === null ? null : createScrollUi(document.body, scrollTimeline, jumpTo);
+  const scrollUi = source === null ? null : createScrollUi(ui, scrollTimeline, jumpTo);
   /* What the scroll scene's overlay draws, painted unseen under cover of the loader. */
-  const prime = scrollUi === null ? null : createRasterPrime(document.body);
+  const prime = scrollUi === null ? null : createRasterPrime(ui);
 
   /* The chain at the end of the scroll; stills of the scroll scene and the ride-off have none. */
   const finale = (smooth: ScrollSource): FinaleHooks =>

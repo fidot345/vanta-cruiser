@@ -95,7 +95,7 @@ src/
   data/           all site text: copy.ts and specs.ts
   styles/         tokens.css holds every colour and font
 e2e/              Playwright specs and preview images
-public/           font (Inter, SIL Open Font License), favicon, social image
+public/           font (Inter, SIL Open Font License), favicons, social image
 ```
 
 ## Before launch
@@ -116,8 +116,9 @@ local builds, the dev server and the tests work with the placeholder.
    `npm run build`, output `dist`), long caching for the hashed assets and the security
    headers; Node.js 26 comes from `engines` in `package.json`.
 2. Keep **Automatically expose System Environment Variables** on (the default). The build
-   reads `VERCEL_PROJECT_PRODUCTION_URL` to write the absolute `og:url` and `og:image` tags
-   for link previews; local builds leave them out.
+   reads `VERCEL_PROJECT_PRODUCTION_URL` to write the tags with absolute URLs: `og:url`,
+   `<link rel="canonical">` and `og:image` with its size and description; local builds
+   leave them out.
 3. After adding a custom domain, redeploy so the link preview tags point at it.
 
 `npm run preview` serves the build with the same headers as Vercel, so the end-to-end suite

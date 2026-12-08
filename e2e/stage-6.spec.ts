@@ -147,7 +147,7 @@ test('the final screen: the call to action in the middle, over the bike, its lin
     const heading = page.getByRole('heading', { name: COPY.final.title });
     await expect(heading).toBeVisible();
     await expect(finalScreen(page).getByText(AUTHOR.nickname, { exact: true })).toBeVisible();
-    const upwork = page.getByRole('link', { name: COPY.final.upwork.label });
+    const upwork = finalScreen(page).getByRole('link', { name: COPY.final.upwork.label });
     await expect(upwork).toHaveAttribute('href', AUTHOR.upworkUrl);
     await expect(upwork).toHaveAttribute('target', '_blank');
     await expect(upwork).toHaveAttribute('rel', 'noopener noreferrer');
@@ -263,7 +263,10 @@ test('the scroll stops on the final screen, its links take focus, then the ride-
   await expect(page.getByRole('heading', { name: COPY.final.title })).toBeVisible();
 
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: COPY.final.upwork.label })).toBeFocused();
+  /* The final screen's link: the one in the page text is out of the Tab order. */
+  await expect(
+    finalScreen(page).getByRole('link', { name: COPY.final.upwork.label }),
+  ).toBeFocused();
 
   /* Further down the scroll the chain of stage 5b takes over. */
   while ((await html(page).getAttribute('data-state')) !== 'outro') {

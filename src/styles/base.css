@@ -38,8 +38,15 @@ html[data-scroll='free'] {
   height: 100%;
 }
 
+/*
+ * Text for screen readers only (src/ui/page-text.ts). Fixed, not absolute: the box stays in
+ * the viewport, so a screen reader moving into it never scrolls the page, and the scroll
+ * drives the scene.
+ */
 .visually-hidden {
-  position: absolute;
+  position: fixed;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -255,13 +262,17 @@ html[data-scroll='free'] {
   text-align: right;
 }
 
+/*
+ * Tracked tighter than the other capitals: at 11 px the longest line, "13 / 35 · Handlebars
+ * & headlight", then fits the callout's width (DISASSEMBLY_CONFIG.callout.width).
+ */
 .callout__meta {
   margin: 0 0 0.4rem;
   white-space: nowrap;
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-caps);
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--color-copper-light);
 }
@@ -357,7 +368,7 @@ html[data-scroll='free'] {
   margin: 0 0 0.8rem;
   padding-bottom: 0.6rem;
   border-bottom: var(--line-thin) solid var(--color-graphite);
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   font-weight: 500;
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
@@ -408,7 +419,7 @@ html[data-scroll='free'] {
 }
 
 .parts__number {
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
 }
@@ -434,10 +445,11 @@ html[data-scroll='free'] {
   outline-offset: 2px;
 }
 
+/* A lower window: the rows of the list closer together, the text as large (11 px at least). */
 @media (max-height: 820px) {
   .parts__button {
-    padding: 0.04rem 0;
-    font-size: 0.625rem;
+    padding: 0;
+    line-height: 1.25;
   }
 
   .parts__item[data-layer-start] {

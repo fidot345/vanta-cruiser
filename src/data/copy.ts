@@ -7,7 +7,7 @@ export const AUTHOR = {
   upworkUrl: '{{UPWORK_URL}}',
 } as const;
 
-/** The still frame of the bike in the notices (public/og-image.jpg). */
+/** The still frame of the bike (public/og-image.jpg): the notices and the link previews. */
 const STILL_FRAME_ALT =
   'Vanta Cruiser, a black custom cruiser with copper accents, in a dark studio';
 
@@ -16,6 +16,25 @@ export const COPY = {
   siteTitle: 'Vanta Cruiser',
   /** The browser tab: the site and its author (index.html, checked by site.test.ts). */
   pageTitle: `Vanta Cruiser — ${AUTHOR.nickname}`,
+  /** The social preview image of a Vercel build: og:image:alt and twitter:image:alt. */
+  socialImage: { alt: STILL_FRAME_ALT },
+  /**
+   * The scene in words, hidden from sight, for screen readers and search engines: what it
+   * shows, every part with its facts in the order they come off, and the contacts. Written
+   * into the page at build time (src/ui/page-text.ts).
+   */
+  summary: {
+    title: 'About the scene',
+    text: 'Vanta Cruiser is a custom cruiser modelled procedurally in WebGL. It drives into a dark studio; scrolling takes it apart, part by part, each with its specifications, and puts it back together.',
+    partsTitle: 'Parts and specifications',
+    contactsTitle: 'Contacts',
+  },
+  /** A browser without JavaScript: the notice with the still frame, in the page's markup. */
+  noscript: {
+    title: 'Vanta Cruiser',
+    text: 'This page draws a 3D scene and needs JavaScript. Please turn it on or try another browser.',
+    image: { alt: STILL_FRAME_ALT },
+  },
   loader: {
     label: 'Ignition',
     progressLabel: 'Loading the scene',

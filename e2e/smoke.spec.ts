@@ -40,7 +40,9 @@ test('loads, scrolls to the final screen and rides off without errors', async ({
     await page.waitForTimeout(100);
   }
   await expect(page.getByRole('heading', { name: COPY.final.title })).toBeVisible();
-  await expect(page.getByRole('link', { name: COPY.final.upwork.label })).toBeVisible();
+  await expect(
+    page.locator('.final').getByRole('link', { name: COPY.final.upwork.label }),
+  ).toBeVisible();
   /*
    * For a look by eye in the report: the renderers differ, nothing is compared. In WebKit the
    * screenshot itself adds a <style> to the page (Playwright syncs the animations so), which

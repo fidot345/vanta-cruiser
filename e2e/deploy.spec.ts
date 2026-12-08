@@ -59,22 +59,26 @@ test('the build is served with the site headers, its meta tags and icon', async 
   expect(await content('meta[name="theme-color"]')).toBe('#050505');
 
   const icon = await page.locator('link[rel="icon"]').getAttribute('href');
+  const touchIcon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
   for (const [path, type] of [
     [icon ?? '', 'image/svg+xml'],
+    [touchIcon ?? '', 'image/png'],
     ['/og-image.jpg', 'image/jpeg'],
   ] as const) {
     const file = await request.get(path);
     expect(file.status(), path).toBe(200);
     expect(file.headers()['content-type'], path).toContain(type);
   }
-  /* The social image: 1200 × 630, the size link previews expect. */
-  const size = await page.evaluate(async () => {
-    const image = new Image();
-    image.src = '/og-image.jpg';
-    await image.decode();
-    return [image.naturalWidth, image.naturalHeight];
-  });
-  expect(size).toEqual([1200, 630]);
+  /* The social image: 1200 × 630, the size link previews expect; the iOS icon: 180 × 180. */
+  const sizeOf = (path: string): Promise<number[]> =>
+    page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, path);
+  expect(await sizeOf('/og-image.jpg')).toEqual([1200, 630]);
+  expect(await sizeOf(touchIcon ?? '')).toEqual([180, 180]);
 });
 
 test('nothing breaks the Content-Security-Policy from the loader to the ride-off', async ({

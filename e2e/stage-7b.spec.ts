@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEVICE_CONFIG } from '../src/config/device.ts';
+import { COPY } from '../src/data/copy.ts';
+import { OBJECT_SPECS } from '../src/data/specs.ts';
+import { holdShare, SCROLL_PLANS } from './scroll-plan.ts';
 import { DESKTOP_FRAME, READY_TIMEOUT, note } from './stills.ts';
 
 /**
- * Stage 7b, the small points of the code review (docs/review.md, session 24): a new motion
- * setting starts the page again on it, a new window height keeps the scene on its step, and
- * a wide window does not fetch the still frame of the desktop-only notice.
+ * Stage 7b, the small points of the code review (docs/review.md, sessions 24 to 26): a new
+ * motion setting starts the page again on it, a new window height keeps the scene on its
+ * step, a wide window does not fetch the still frame of the desktop-only notice, a step down
+ * a tier compiles no material, and the accessibility and search points (33 to 36).
  */
 
 /** Drive-in and loading, ms, with room for slow frames. */
@@ -128,4 +132,120 @@ test('stepping down to medium and low compiles no program of a material', async 
   await note('programs added by the steps down', added.join('\n'));
   /* Materials have names; the passes of the ambient occlusion do not. */
   expect(added.filter((program) => !program.startsWith('#'))).toEqual([]);
+});
+
+/*
+ * Accessibility and search (review points 33 to 36): the interface sits in <main> next to
+ * the scene, the scene has a text alternative in the markup, a browser without JavaScript
+ * gets a notice, and the small text of the scroll scene is 11 px at least.
+ */
+
+/** Elements of the interface that set text of their own, with their font sizes in px. */
+const textSizes = (page: Page): Promise<{ text: string; size: number }[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('#ui *')]
+      .filter((element) =>
+        [...element.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
+        ),
+      )
+      .map((element) => ({
+        text: element.textContent,
+        size: Number.parseFloat(getComputedStyle(element).fontSize),
+      })),
+  );
+
+test('the interface is in <main> next to the scene, the scene in words with it', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openReady(page);
+  const layout = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    const ui = ['.hero', '.parts', '.callouts', '.orbit-hint', '.final', '.gate'];
+    return {
+      mains: document.querySelectorAll('main').length,
+      stage: [...(document.getElementById('stage')?.children ?? [])].map((each) => each.tagName),
+      inMain: ui.map((selector) => main?.querySelector(selector) !== null),
+      outside: ui.filter((selector) =>
+        [...document.querySelectorAll(selector)].some((element) => !main?.contains(element)),
+      ),
+      order: [...(main?.children ?? [])].map((each) => each.id || each.tagName),
+    };
+  });
+  expect(layout.mains).toBe(1);
+  /* Only the canvas in the scene's container: it listens for the drag orbit. */
+  expect(layout.stage).toEqual(['CANVAS']);
+  expect(layout.inMain).toEqual([true, true, true, true, true, true]);
+  expect(layout.outside).toEqual([]);
+  expect(layout.order).toEqual(['stage', 'ui', 'SECTION', 'NOSCRIPT']);
+
+  const summary = page.locator('main > section.visually-hidden');
+  await expect(summary.locator('li')).toHaveCount(Object.keys(OBJECT_SPECS).length);
+  for (const spec of Object.values(OBJECT_SPECS)) {
+    await expect(summary).toContainText(`${spec.title}: ${spec.facts.join('; ')}.`);
+  }
+  await expect(summary.getByRole('link', { name: COPY.final.upwork.label })).toHaveAttribute(
+    'tabindex',
+    '-1',
+  );
+  /* Hidden from sight: no box to see, and the canvas is still the screen readers' blank. */
+  const box = await summary.boundingBox();
+  expect((box?.width ?? 0) * (box?.height ?? 0)).toBeLessThanOrEqual(1);
+  await expect(page.locator('#stage canvas')).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('the page text is in the markup the server sends, before any script runs', async ({
+  request,
+}) => {
+  const markup = await (await request.get('/')).text();
+  expect(markup).toContain(`<h2 id="summary-title">${COPY.summary.title}</h2>`);
+  expect(markup).toContain('<noscript><section class="gate">');
+  expect(markup).toContain(COPY.noscript.text);
+  expect(markup).not.toContain('<!-- page-text -->');
+});
+
+test('a browser without JavaScript shows a notice with the still frame', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: DESKTOP_FRAME });
+  const page = await context.newPage();
+  await page.goto('/');
+  const gate = page.locator('.gate');
+  await expect(gate).toBeVisible();
+  await expect(gate.locator('.gate__title')).toHaveText(COPY.noscript.title);
+  await expect(gate.locator('.gate__text')).toHaveText(COPY.noscript.text);
+  const frame = gate.locator('.gate__frame');
+  await expect(frame).toHaveAttribute('alt', COPY.noscript.image.alt);
+  await expect
+    .poll(() => frame.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(DEVICE_CONFIG.stillFrame.width);
+  await context.close();
+});
+
+test('the text of the scroll scene is 11 px at least and fits on a laptop screen', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  /* A part of the longest layer name, Handlebars & headlight, with the parts list up. */
+  const share = holdShare(SCROLL_PLANS.full, 'mirrors');
+  for (const size of [
+    { width: 1366, height: 657 },
+    { width: 1280, height: 600 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto(`/?quality=low&scrollAt=${String(share)}`);
+    await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: READY_TIMEOUT });
+    const small = (await textSizes(page)).filter((each) => each.size < 11);
+    expect(small).toEqual([]);
+    /* The callouts' meta lines fit their blocks, so none runs into the leader line. */
+    const overflowing = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.callout__meta')]
+        .filter((meta) => meta.scrollWidth > meta.clientWidth)
+        .map((meta) => meta.textContent),
+    );
+    expect(overflowing).toEqual([]);
+    const list = await page.locator('.parts').boundingBox();
+    await note(`parts list at ${String(size.width)}×${String(size.height)}`, JSON.stringify(list));
+    expect(list?.y ?? -1).toBeGreaterThanOrEqual(0);
+    expect((list?.y ?? 0) + (list?.height ?? Infinity)).toBeLessThanOrEqual(size.height);
+  }
 });

@@ -103,7 +103,9 @@ test.describe('the final screen cannot be skipped', () => {
         })
         .toBe(false);
       expect(await phase(page)).toBe('final');
-      await expect(page.getByRole('link', { name: COPY.final.upwork.label })).toBeVisible();
+      await expect(
+        page.locator('.final').getByRole('link', { name: COPY.final.upwork.label }),
+      ).toBeVisible();
       expect(await states()).not.toContain('outro');
       await expect(html(page)).toHaveAttribute('data-state', 'ready');
 
