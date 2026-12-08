@@ -71,7 +71,7 @@ export const COPY = {
     byline: AUTHOR.nickname,
     contactsLabel: 'Contacts',
     upwork: {
-      label: 'GitHub',
+      label: 'See my work on GitHub',
       href: AUTHOR.upworkUrl,
     },
   },
