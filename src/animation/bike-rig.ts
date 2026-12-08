@@ -2,7 +2,7 @@ import { InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D } from 'thre
 import type { Bike } from '../bike/bike.ts';
 import { LAYOUT } from '../bike/layout.ts';
 import { OBJECT_IDS, type ObjectId } from '../bike/object-ids.ts';
-import { createBeltTeeth } from '../bike/parts/belt-drive.ts';
+import { beltTeeth } from '../bike/parts/belt-drive.ts';
 import type { DriveGeometry, DrivePose } from './drive.ts';
 
 /** The bike's side-plane geometry for the drive-in (src/bike/layout.ts). */
@@ -145,9 +145,23 @@ export function createBikeRig(bike: Bike): BikeRig {
   if (!isInstanced(teethMesh)) {
     throw new Error(`Drive-in rig: part "${PART_NAMES.beltTeeth}" is missing`);
   }
-  const teeth = createBeltTeeth();
+  /* The same teeth as the belt mesh's: they are built once, from the config. */
+  const teeth = beltTeeth();
   const shifted = new Matrix4();
   const shift = new Matrix4();
+  /* Made once: the rig runs every frame of the drive-in and the ride-off. */
+  const frontShifted = [...frontUnsprung, ...frontAxleParts];
+  const all = [
+    travel,
+    ...sprung,
+    ...frontShifted,
+    ...forkLowers,
+    frontWheel,
+    rearWheel,
+    ...frontDisc,
+    ...rearDisc,
+    ...rearPulley,
+  ];
   /* At rest the stored matrices go back as they were, not multiplied by an identity. */
   const placeSeals = (dx: number | null): void => {
     for (const { index, matrix } of frontSeals) {
@@ -167,7 +181,7 @@ export function createBikeRig(bike: Bike): BikeRig {
       for (const base of sprung) {
         rotateAboutZ(base, rearAxle, pose.pitch);
       }
-      for (const base of [...frontUnsprung, ...frontAxleParts]) {
+      for (const base of frontShifted) {
         translate(base, pose.frontShift, 0);
       }
       for (const base of forkLowers) {
@@ -189,18 +203,6 @@ export function createBikeRig(bike: Bike): BikeRig {
       teeth.place(teethMesh, -pose.rearWheelAngle * teeth.pitchRadius);
     },
     rest: () => {
-      const all = [
-        travel,
-        ...sprung,
-        ...frontUnsprung,
-        ...frontAxleParts,
-        ...forkLowers,
-        frontWheel,
-        rearWheel,
-        ...frontDisc,
-        ...rearDisc,
-        ...rearPulley,
-      ];
       for (const base of all) {
         restore(base);
       }

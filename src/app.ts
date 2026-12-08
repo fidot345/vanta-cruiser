@@ -2,6 +2,7 @@ import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { createScrollScene, type ScrollScene } from './animation/disassembly.ts';
 import { createDriveOut, type DriveOut } from './animation/drive-out.ts';
 import { createFinalGuard } from './animation/final-guard.ts';
+import { createFinaleChain, type FinaleChain, type FinaleHooks } from './animation/finale.ts';
 import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
 import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
@@ -13,7 +14,12 @@ import { EXPLODE_CONFIG } from './config/explode.ts';
 import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
-import { ADAPTIVE_CONFIG, type QualityTier } from './config/quality.ts';
+import {
+  ADAPTIVE_CONFIG,
+  QUALITY_PRESETS,
+  QUALITY_TIERS,
+  type QualityTier,
+} from './config/quality.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
 import { Loop } from './core/loop.ts';
 import { ProgressTracker } from './core/progress.ts';
@@ -38,6 +44,12 @@ export interface App {
   stop: () => void;
   /** Starts measuring the frame rate for the adaptive quality: the drive-in has started. */
   watchQuality: () => void;
+  /**
+   * Releases what the scene holds on the GPU (geometry, materials, textures, shadow maps,
+   * the passes and the environment map) and stops the loop. The page never calls it: the
+   * scene lives as long as the page, and so do the DOM interface and the smoothed scroll,
+   * which have nothing to release (decisions.md, session 21).
+   */
   dispose: () => void;
   /** Drive-in of the hero scene; at rest from the start for ?view= stills. */
   intro: Intro;
@@ -67,6 +79,8 @@ export interface AppOptions {
   qualityOverride: QualityTier | null;
   /** Camera view override; null keeps the hero view. */
   cameraView: CameraViewId | null;
+  /** A still of the previews and tests (src/core/page-mode.ts): its film noise held still. */
+  still: boolean;
   intro: {
     mode: IntroMode;
     /** The full drive-in or its reduced-motion variant (INTRO_CONFIG). */
@@ -85,19 +99,6 @@ export interface AppOptions {
     /** The page's side of the chain at the end of the scroll; null for stills (no chain). */
     finale: FinaleHooks | null;
   } | null;
-}
-
-/**
- * The chain at the end of the scroll (stage 5b): the bike, whole again, rides off, then the
- * drive-in plays again. The page locks its scroll for it and is back at the top after.
- */
-export interface FinaleHooks {
-  /** The bike rides off: the scroll stops. */
-  onDriveOut: () => void;
-  /** The screen is black: the page goes back to the top and the drive-in replays. */
-  onDriveIn: () => void;
-  /** The drive-in has ended at the hero: the scroll is free again. */
-  onDone: () => void;
 }
 
 type BootTask = keyof typeof LOADER_CONFIG.weights;
@@ -120,6 +121,7 @@ export async function createApp({
   onProgress,
   qualityOverride,
   cameraView,
+  still,
   intro: introOptions,
   scroll: scrollOptions,
 }: AppOptions): Promise<App> {
@@ -158,7 +160,9 @@ export async function createApp({
   scene.add(lights.group);
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
   const backdrop = createBackdrop(studio, camera, colors, POSTFX_CONFIG.toneMapping.exposure);
-  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect);
+  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect, {
+    still,
+  });
   await done('scene');
 
   const bike = createBike(colors, environment.texture);
@@ -183,6 +187,23 @@ export async function createApp({
   applyQualityState(quality.current);
 
   await renderer.compileAsync(scene, camera);
+  /*
+   * The tiers the adaptive quality can still step down to, drawn once under the loader. A
+   * step down otherwise compiles shaders in the middle of the scene, on a machine already
+   * short of time: the ambient occlusion of medium (its denoise and half-resolution passes)
+   * and, for low without the top light's shadow, a program for every material. three.js
+   * keeps a material's programs for good, and the browser keeps compiled shaders, so the
+   * switch later finds them ready. Nothing of it shows: the loader covers the canvas.
+   */
+  if (qualityOverride === null) {
+    for (const tier of QUALITY_TIERS.slice(QUALITY_TIERS.indexOf(quality.current.tier) + 1)) {
+      lights.applyQuality(QUALITY_PRESETS[tier]);
+      postFx.applyQuality(QUALITY_PRESETS[tier]);
+      await renderer.compileAsync(scene, camera);
+      postFx.render(0);
+    }
+    applyQualityState(quality.current);
+  }
   await done('shaders');
 
   postFx.render(0);
@@ -214,7 +235,8 @@ export async function createApp({
           {
             timeline: scrollOptions.timeline,
             plan: scrollOptions.plan,
-            flash: DISASSEMBLY_CONFIG.flash[quality.current.tier],
+            /* The tier the adaptive quality is at now, which can drop after the start. */
+            flash: () => DISASSEMBLY_CONFIG.flash[quality.current.tier],
             orbit: DISASSEMBLY_CONFIG.orbit,
             finalLight: DISASSEMBLY_CONFIG.finalLight,
           },
@@ -250,7 +272,7 @@ export async function createApp({
       renderer,
       ui: introOptions.ui,
     },
-    { plan: introOptions.plan, flash: INTRO_CONFIG.flash[quality.current.tier] },
+    { plan: introOptions.plan, flash: () => INTRO_CONFIG.flash[quality.current.tier] },
   );
   const { mode } = introOptions;
   if (mode.kind === 'skip') {
@@ -280,17 +302,16 @@ export async function createApp({
    * scroll scene stands still meanwhile; once the page is back at the top it shows the
    * hero, the very scene the drive-in ends on.
    */
-  let finaleRunning = false;
-  const runFinale = async (hooks: FinaleHooks, ride: DriveOut): Promise<void> => {
-    finaleRunning = true;
-    finalGuard?.reset();
-    hooks.onDriveOut();
-    await ride.play();
-    hooks.onDriveIn();
-    await intro.replay();
-    finaleRunning = false;
-    hooks.onDone();
-  };
+  const finaleChain: FinaleChain | null =
+    finale === null || driveOut === null
+      ? null
+      : createFinaleChain(
+          { rideOff: () => driveOut.play(), driveIn: () => intro.replay() },
+          finale,
+          (error: unknown) => {
+            console.error(error);
+          },
+        );
 
   const loop = new Loop(renderer, (deltaMs, timeMs) => {
     const change = quality.sample(deltaMs);
@@ -303,12 +324,13 @@ export async function createApp({
     }
     scrollSource?.raf(timeMs);
     intro.update(deltaMs);
-    if (scroll !== null && scrollSource !== null && introDone && !finaleRunning) {
+    if (scroll !== null && scrollSource !== null && introDone && finaleChain?.running !== true) {
       scroll.update(deltaMs, scrollSource.progress);
-      if (finale !== null && driveOut !== null && finalGuard !== null) {
+      if (finaleChain !== null && finalGuard !== null) {
         const verdict = finalGuard.update(deltaMs, scroll.time, scroll.phase);
         if (verdict === 'driveOut') {
-          void runFinale(finale, driveOut);
+          finalGuard.reset();
+          void finaleChain.run();
         } else if (verdict === 'backToFinal') {
           scrollSource.scrollTo(finalGuard.holdProgress, { lock: true });
         }
@@ -364,14 +386,27 @@ export async function createApp({
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
+  /*
+   * The camera and the callouts follow the new size at once; the drawing buffers (the canvas
+   * and every pass of the composer) once the size has held for a moment: dragging the edge
+   * of the window would otherwise reallocate them all on every frame. Meanwhile the browser
+   * stretches the canvas, and the new aspect of the camera keeps the bike in proportion.
+   */
+  let settle = 0;
   const stopResize = observeResize(container, ({ width, height }) => {
     updateCameraAspect(camera, width, height);
-    renderer.setSize(width, height, false);
-    postFx.setSize(width, height);
     scroll?.resize(width, height);
+    window.clearTimeout(settle);
+    settle = window.setTimeout(() => {
+      renderer.setSize(width, height, false);
+      postFx.setSize(width, height);
+    }, POSTFX_CONFIG.resizeSettleMs);
   });
   const stopDprWatch = observeDevicePixelRatio((dpr) => {
     applyQualityState(quality.setDeviceDpr(dpr));
+    /* The text of the callouts takes another size when the page is zoomed. */
+    const current = measure(container);
+    scroll?.resize(current.width, current.height);
   });
 
   return {
@@ -389,6 +424,7 @@ export async function createApp({
     dispose: () => {
       wanted = false;
       loop.stop();
+      window.clearTimeout(settle);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       intro.dispose();

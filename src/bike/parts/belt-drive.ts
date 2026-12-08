@@ -29,11 +29,38 @@ import type { BikeMaterials } from '../materials.ts';
 const belt = ENGINE_DIMENSIONS.belt;
 const pulley = WHEEL_DIMENSIONS.pulley;
 
+/**
+ * The pulley's outline over one tooth pitch, as fractions of the pitch from the start of a
+ * groove: the groove's root runs to `rootEnd`, a flank rises to the tip at `tipStart`, the
+ * tip runs to `tipEnd`, and a flank of the same width falls to the next groove.
+ */
+const PULLEY_TOOTH = { rootEnd: 0.3, tipStart: 0.42, tipEnd: 0.88 } as const;
+/** Middle of a groove, as a fraction of the pitch: half way along its root, flanks alike. */
+const GROOVE_MIDDLE = PULLEY_TOOTH.rootEnd / 2;
+
+interface Circle {
+  centre: Vector2;
+  radius: number;
+}
+
 interface BeltLoop {
   /** Closed belt centre line, bike space. */
   points: Vector3[];
   /** Ends of the upper straight run: on the sprocket and on the pulley. */
   upper: [Vector3, Vector3];
+  /** Ends of the lower straight run: on the pulley and on the sprocket. */
+  lower: [Vector3, Vector3];
+  /** The centre line round the sprocket and round the rear pulley. */
+  sprocket: Circle;
+  pulley: Circle;
+  /**
+   * Angles about each centre where the upper and the lower run leave it. The loop starts on
+   * the pulley at `angleUp` and runs with the angle falling: round the pulley through
+   * `wrapRear`, along the lower run, round the sprocket, back along the upper run.
+   */
+  angleUp: number;
+  angleLow: number;
+  wrapRear: number;
 }
 
 /** Open belt loop round the gearbox sprocket and the rear pulley (bike space). */
@@ -71,6 +98,12 @@ function beltLoop(): BeltLoop {
   return {
     points: densify(points, 0.05).slice(0, -1),
     upper: [onCircle(c1, r1, angleUp), onCircle(c2, r2, angleUp)],
+    lower: [onCircle(c2, r2, angleLow), onCircle(c1, r1, angleLow)],
+    sprocket: { centre: c1, radius: r1 },
+    pulley: { centre: c2, radius: r2 },
+    angleUp,
+    angleLow,
+    wrapRear,
   };
 }
 
@@ -78,51 +111,100 @@ function beltLoop(): BeltLoop {
 export interface BeltTeeth {
   /** Number of teeth: a whole number round the loop, so the belt runs on without a seam. */
   readonly count: number;
+  /** Distance between neighbouring teeth along the belt's pitch line, metres. */
+  readonly pitch: number;
   /**
-   * Belt travel per radian of the rear pulley, metres: one turn of the pulley moves the belt
-   * a whole number of teeth, so a wheel angle wrapped to one turn places them the same.
+   * Radius of the belt's pitch line round the rear pulley, metres: the belt's travel per
+   * radian of the pulley. One turn of the pulley moves the belt exactly one pitch per pulley
+   * tooth, so the teeth stay in the grooves as it turns, and a wheel angle wrapped to one
+   * turn places them the same.
    */
   readonly pitchRadius: number;
   /** Writes the teeth into the mesh, the belt run on by `travel` metres along its loop. */
   place: (mesh: InstancedMesh, travel: number) => void;
 }
 
+/** A stretch of the loop: its length on the pitch line, and what lies at a distance along it. */
+interface Stretch {
+  length: number;
+  /** Writes the centre-line point and the direction of travel `distance` along the stretch. */
+  locate: (distance: number, point: Vector3, along: Vector3) => void;
+}
+
+/** The loop round a circle from the angle `from`, the angle falling through `turn`. */
+function wrapStretch(circle: Circle, from: number, turn: number, pitchOffset: number): Stretch {
+  const pitchRadius = circle.radius + pitchOffset;
+  return {
+    length: pitchRadius * turn,
+    locate: (distance, point, along) => {
+      const angle = from - distance / pitchRadius;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      point.set(
+        circle.centre.x + cos * circle.radius,
+        circle.centre.y + sin * circle.radius,
+        belt.z,
+      );
+      along.set(sin, -cos, 0);
+    },
+  };
+}
+
+/** A straight run of the loop; the pitch line runs parallel to it, just as long. */
+function runStretch([from, to]: [Vector3, Vector3]): Stretch {
+  const length = from.distanceTo(to);
+  const direction = to.clone().sub(from).divideScalar(length);
+  return {
+    length,
+    locate: (distance, point, along) => {
+      point.copy(from).addScaledVector(direction, distance);
+      along.copy(direction);
+    },
+  };
+}
+
 /**
  * Teeth on the inner face of the belt loop, one per pitch: each tooth runs across the belt
- * and stands in towards the inside of the loop. The pitch is the config's, shortened or
- * stretched a little to fit the loop a whole number of times; between the loop's points the
- * teeth turn smoothly with it.
+ * and stands in towards the inside of the loop. The teeth are spaced along the belt's pitch
+ * line, which runs parallel to the centre line a fraction of a millimetre off it, inside
+ * the belt's thickness: on that line the loop holds a whole number of pitches near the
+ * config's, and one turn of the pulley holds exactly one pitch per pulley tooth. Tooth 0 is
+ * shifted so that the teeth on the wrap sit in the middle of the pulley's grooves.
  */
-export function createBeltTeeth(): BeltTeeth {
+function createBeltTeeth(): BeltTeeth {
   const t = belt.teeth;
-  const { points } = beltLoop();
-  const loop = [...points, at(points, 0)];
-  let area = 0;
-  const lengths = [0];
-  for (let i = 1; i < loop.length; i += 1) {
-    const a = at(loop, i - 1);
-    const b = at(loop, i);
-    area += a.x * b.y - b.x * a.y;
-    lengths.push(at(lengths, i - 1) + a.distanceTo(b));
-  }
-  /* Counter-clockwise loops have the inside on the left of the direction of travel. */
-  const side = area > 0 ? 1 : -1;
-  const total = at(lengths, -1);
-  const count = Math.round(total / t.pitch);
-  const pitch = total / count;
-  const teethPerTurn = Math.round((Math.PI * 2 * (pulley.tip + belt.halfThickness)) / pitch);
-  /* Direction of the loop at each of its points: the mean of the segments on either side. */
-  const segment = (i: number): Vector3 =>
-    at(loop, i + 1)
-      .clone()
-      .sub(at(loop, i))
-      .normalize();
-  const tangents = points.map((_, i) =>
-    segment(i)
-      .add(segment(i === 0 ? points.length - 1 : i - 1))
-      .normalize(),
-  );
-  tangents.push(at(tangents, 0));
+  const loop = beltLoop();
+  const wrapFront = Math.PI * 2 - loop.wrapRear;
+  const centreLength =
+    loop.upper[0].distanceTo(loop.upper[1]) +
+    loop.lower[0].distanceTo(loop.lower[1]) +
+    loop.sprocket.radius * wrapFront +
+    loop.pulley.radius * loop.wrapRear;
+  const count = Math.round(centreLength / t.pitch);
+  /*
+   * The loop turns once round, so a line `pitchOffset` outside its centre line is
+   * 2π·pitchOffset longer. Solve count · pitch = centreLength + 2π·pitchOffset with
+   * pulley.teeth · pitch = 2π · (pulley radius + pitchOffset).
+   */
+  const pitchOffset =
+    (pulley.teeth * centreLength - Math.PI * 2 * loop.pulley.radius * count) /
+    (Math.PI * 2 * (count - pulley.teeth));
+  const pitchRadius = loop.pulley.radius + pitchOffset;
+  const pitch = (Math.PI * 2 * pitchRadius) / pulley.teeth;
+  const stretches = [
+    wrapStretch(loop.pulley, loop.angleUp, loop.wrapRear, pitchOffset),
+    runStretch(loop.lower),
+    wrapStretch(loop.sprocket, loop.angleLow, wrapFront, pitchOffset),
+    runStretch(loop.upper),
+  ];
+  /*
+   * Travel 0 puts tooth 0 at `angleUp` on the pulley; the grooves of the unturned pulley are
+   * in the middle of each tooth pitch from angle 0. The shift moves the teeth on the wrap,
+   * one pulley pitch apart, onto them.
+   */
+  const toothAngle = (Math.PI * 2) / pulley.teeth;
+  const turns = loop.angleUp / toothAngle - GROOVE_MIDDLE;
+  const phase = pitch * (turns - Math.floor(turns));
 
   const point = new Vector3();
   const along = new Vector3();
@@ -132,20 +214,20 @@ export function createBeltTeeth(): BeltTeeth {
   const lift = belt.halfThickness + t.height / 2 - 0.0004;
 
   const place = (mesh: InstancedMesh, travel: number): void => {
-    const shift = ((travel % pitch) + pitch) % pitch;
-    let i = 0;
+    const shift = (((travel + phase) % pitch) + pitch) % pitch;
+    let index = 0;
+    let start = 0;
     for (let k = 0; k < count; k += 1) {
       const s = k * pitch + shift;
-      while (i < loop.length - 2 && at(lengths, i + 1) <= s) {
-        i += 1;
+      let stretch = at(stretches, index);
+      while (index < stretches.length - 1 && s >= start + stretch.length) {
+        start += stretch.length;
+        index += 1;
+        stretch = at(stretches, index);
       }
-      const f = (s - at(lengths, i)) / (at(lengths, i + 1) - at(lengths, i));
-      point.copy(at(loop, i)).lerp(at(loop, i + 1), f);
-      along
-        .copy(at(tangents, i))
-        .lerp(at(tangents, i + 1), f)
-        .normalize();
-      inward.set(-along.y, along.x, 0).multiplyScalar(side);
+      stretch.locate(s - start, point, along);
+      /* The loop runs clockwise (its wraps turn the angle down): the inside is on the right. */
+      inward.set(along.y, -along.x, 0);
       point.addScaledVector(inward, lift);
       matrix.makeBasis(along.multiplyScalar(t.length), inward.multiplyScalar(t.height), across);
       matrix.setPosition(point);
@@ -154,7 +236,18 @@ export function createBeltTeeth(): BeltTeeth {
     mesh.instanceMatrix.needsUpdate = true;
   };
 
-  return { count, pitchRadius: (teethPerTurn * pitch) / (Math.PI * 2), place };
+  return { count, pitch, pitchRadius, place };
+}
+
+let sharedTeeth: BeltTeeth | undefined;
+
+/**
+ * The belt's teeth, built on the first call from the config alone: the belt mesh and the
+ * rigs of the drive-in and the ride-off place the same teeth.
+ */
+export function beltTeeth(): BeltTeeth {
+  sharedTeeth ??= createBeltTeeth();
+  return sharedTeeth;
 }
 
 /** Toothed belt pulley with lightening windows, on the rear wheel's left face. */
@@ -163,9 +256,9 @@ function pulleyGeometry(): BufferGeometry {
   const pitch = (Math.PI * 2) / pulley.teeth;
   const toothProfile: Pair[] = [
     [0, pulley.root],
-    [0.3, pulley.root],
-    [0.42, pulley.tip],
-    [0.88, pulley.tip],
+    [PULLEY_TOOTH.rootEnd, pulley.root],
+    [PULLEY_TOOTH.tipStart, pulley.tip],
+    [PULLEY_TOOTH.tipEnd, pulley.tip],
     [1, pulley.root],
   ];
   for (let k = 0; k < pulley.teeth; k += 1) {
@@ -194,8 +287,9 @@ function pulleyGeometry(): BufferGeometry {
 
 /**
  * Belt final drive on the left: the gearbox output sprocket, the carbon belt with its teeth
- * on the inner face, the 66-tooth rear pulley with lightening windows bolted to the wheel
- * hub, and the gloss guard with a rolled lip over the upper run. Modelled in bike space.
+ * on the inner face sitting in the grooves of the toothed rear pulley, the pulley with
+ * lightening windows bolted to the wheel hub, and the gloss guard with a rolled lip over the
+ * upper run. Modelled in bike space.
  */
 export function createBeltDrive(materials: BikeMaterials): Group {
   const group = new Group();
@@ -223,7 +317,7 @@ export function createBeltDrive(materials: BikeMaterials): Group {
     materials.grip,
     group,
   );
-  const teeth = createBeltTeeth();
+  const teeth = beltTeeth();
   const teethMesh = instanced(
     'engine-belt-teeth',
     new BoxGeometry(1, 1, 1),

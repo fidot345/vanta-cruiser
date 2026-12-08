@@ -23,7 +23,6 @@ export interface PartsList {
   setOpacity: (opacity: number) => void;
   /** States of the items; only changed ones are written. `count` is shown as "07 / 35". */
   setStates: (states: ReadonlyMap<ObjectId, PartState>, count: number) => void;
-  dispose: () => void;
 }
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -114,15 +113,11 @@ export function createPartsList(
         counter.textContent = `${pad(count)} / ${pad(items.length)}`;
       }
     },
-    dispose: () => {
-      root.remove();
-    },
   };
 }
 
 export interface OrbitHint {
   setOpacity: (opacity: number) => void;
-  dispose: () => void;
 }
 
 /** "Drag to orbit" under the exploded view while the mouse can turn it. */
@@ -141,10 +136,5 @@ export function createOrbitHint(parent: HTMLElement, text: string): OrbitHint {
     }
   };
   setOpacity(0);
-  return {
-    setOpacity,
-    dispose: () => {
-      hint.remove();
-    },
-  };
+  return { setOpacity };
 }

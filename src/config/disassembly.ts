@@ -83,6 +83,8 @@ export interface DragOrbitConfig {
   /** Time constant of the follow while dragging and of the return after release, ms. */
   followMs: number;
   returnMs: number;
+  /** Back within this many degrees of the exploded camera, the orbit is at rest. */
+  restDeg: number;
 }
 
 /**
@@ -491,6 +493,7 @@ export const DISASSEMBLY_CONFIG = {
     degreesPerPixel: 0.12,
     followMs: 90,
     returnMs: 450,
+    restDeg: 1e-4,
   },
   callout: {
     rise: 70,

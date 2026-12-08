@@ -3,12 +3,21 @@
  * (the scene reads these variables at start-up, see src/core/tokens.ts).
  */
 
+/*
+ * Inter Variable cut down to the Latin the site sets (SIL Open Font License, which allows
+ * it; public/fonts/Inter-LICENSE.txt): Basic Latin, Latin-1 and typographic punctuation,
+ * every axis and OpenType feature kept. A character outside the range falls back to the
+ * next font of --font-sans; a unit test keeps the copy inside it.
+ */
 @font-face {
   font-family: 'Inter Variable';
-  src: url('/fonts/InterVariable.woff2') format('woff2');
+  src: url('/fonts/InterVariable-latin.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
+  unicode-range:
+    U+0020-007E, U+00A0-00FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2032-2033,
+    U+2212;
 }
 
 :root {

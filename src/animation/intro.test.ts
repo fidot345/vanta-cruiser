@@ -1,14 +1,16 @@
 import { gsap } from 'gsap';
-import { InstancedMesh, Matrix4, Vector3, type Object3D } from 'three';
+import { InstancedMesh, Matrix4, PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createBike } from '../bike/bike.ts';
 import { LAYOUT } from '../bike/layout.ts';
-import { TEST_COLORS } from '../bike/test-utils.ts';
-import { BIKE_MATERIAL_CONFIG } from '../config/bike.ts';
+import { beltSeats, TEST_COLORS } from '../bike/test-utils.ts';
+import { BIKE_MATERIAL_CONFIG, WHEEL_DIMENSIONS } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import { INTRO_CONFIG, type IntroPlan, type IntroTrackId } from '../config/intro.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
-import { QUALITY_TIERS } from '../config/quality.ts';
+import { QUALITY_TIERS, type QualityTier } from '../config/quality.ts';
+import { applyCameraView } from '../core/camera.ts';
+import { createLights } from '../scene/lights.ts';
 import { BIKE_DRIVE_GEOMETRY, createBikeRig } from './bike-rig.ts';
 import {
   createDrive,
@@ -19,13 +21,13 @@ import {
   wrapAngle,
   type DrivePose,
 } from './drive.ts';
-import { buildIntroTimeline, INTRO_TRACK_IDS, parseIntroMode } from './intro.ts';
+import { buildIntroTimeline, createIntro, INTRO_TRACK_IDS, parseIntroMode } from './intro.ts';
 
 const FULL: IntroPlan = INTRO_CONFIG.full;
 const REDUCED: IntroPlan = INTRO_CONFIG.reduced;
 const PLANS = { full: FULL, reduced: REDUCED } as const;
 
-/** Every track ends here: the static hero scene of stages 3f–3g. */
+/** Every track ends here: the rest scene, the still of ?view=threeQuarter. */
 const REST: Readonly<Record<IntroTrackId, number>> = {
   exposure: 1,
   lamp: 1,
@@ -399,5 +401,75 @@ describe('drive-in rig on the bike', () => {
     });
     rig.rest();
     expect(positions()).toEqual(rest);
+  });
+
+  it('keeps the belt teeth in the middle of the pulley grooves as the rear wheel turns', () => {
+    const pulley = WHEEL_DIMENSIONS.pulley;
+    /* Both ways, small and large angles, up to the half turn the drive wraps the wheel to. */
+    for (const angle of [-0.05, -0.7, -2.3, 0.01 - Math.PI, 1.9, Math.PI]) {
+      rig.apply({ ...REST_POSE, rearWheelAngle: angle });
+      const seats = beltSeats(bike.objects['belt-drive'], LAYOUT.rearAxle, pulley.root);
+      expect(seats.teeth.length, `angle ${String(angle)}`).toBeGreaterThan(30);
+      for (const { offset, width } of seats.teeth) {
+        expect(width, `angle ${String(angle)}`).toBeLessThan(Math.PI / pulley.teeth);
+        expect(Math.abs(offset), `angle ${String(angle)}`).toBeLessThan(2e-4);
+      }
+    }
+    rig.rest();
+  });
+});
+
+describe('the headlight flash of the drive-in', () => {
+  it('peaks at the profile of the quality tier the scene is at as each drive-in starts', async () => {
+    const view = CAMERA_CONFIG.defaultView;
+    const camera = new PerspectiveCamera(CAMERA_CONFIG.fov, 16 / 9, 0.1, 100);
+    const target = new Vector3();
+    applyCameraView(camera, target, view);
+    const bloom = {
+      intensity: POSTFX_CONFIG.bloom.intensity,
+      mipmapBlurPass: { radius: POSTFX_CONFIG.bloom.radius },
+    };
+    let tier: QualityTier = 'high';
+    const intro = createIntro(
+      {
+        bike: createBike(TEST_COLORS),
+        camera,
+        target,
+        view,
+        lights: createLights(TEST_COLORS),
+        bloom,
+        renderer: { toneMappingExposure: POSTFX_CONFIG.toneMapping.exposure },
+        ui: null,
+      },
+      { plan: FULL, flash: () => INTRO_CONFIG.flash[tier] },
+    );
+    const rise = FULL.tracks.flash.steps[0];
+    if (rise === undefined) {
+      throw new Error('the full drive-in has a flash');
+    }
+    /* Frames of 20 ms up to the peak of the flash. */
+    const toPeak = (): void => {
+      for (let ms = 0; ms < (rise.at + rise.duration) * 1000 - 1; ms += 20) {
+        intro.update(20);
+      }
+    };
+
+    intro.seek(0);
+    intro.play();
+    toPeak();
+    expect(bloom.intensity).toBeCloseTo(INTRO_CONFIG.flash.high.bloomPeak, 3);
+    expect(bloom.mipmapBlurPass.radius).toBeCloseTo(INTRO_CONFIG.flash.high.bloomRadiusPeak, 3);
+    intro.complete();
+
+    /* The adaptive quality stepped down to low: the replay after the ride-off is milder. */
+    tier = 'low';
+    const replayed = intro.replay();
+    toPeak();
+    expect(bloom.intensity).toBeCloseTo(INTRO_CONFIG.flash.low.bloomPeak, 3);
+    expect(bloom.mipmapBlurPass.radius).toBeCloseTo(INTRO_CONFIG.flash.low.bloomRadiusPeak, 3);
+    intro.complete();
+    await replayed;
+    expect(bloom.intensity).toBe(POSTFX_CONFIG.bloom.intensity);
+    intro.dispose();
   });
 });

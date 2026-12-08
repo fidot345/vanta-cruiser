@@ -43,5 +43,4 @@
 
 ## Открытые вопросы
 
-- Ник автора (`{{NICKNAME}}`)
-- Ссылка на Upwork (`{{UPWORK_URL}}`) и контакты
+- Ссылка на Upwork (`{{UPWORK_URL}}`); ник — DevByMaxon, email на сайте не показываем

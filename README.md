@@ -2,7 +2,7 @@
 
 A one-screen hero site: a custom cruiser, modelled entirely in code with Three.js, rides into
 a dark studio, comes apart part by part as you scroll, with the real specification of every
-part, and goes back together.
+part, and goes back together. By DevByMaxon.
 
 ![Vanta Cruiser in the studio](public/og-image.jpg)
 
@@ -16,13 +16,14 @@ part, and goes back together.
 4. **Exploded view.** The camera circles the parts; the mouse can turn the view.
 5. **Reassembly.** The parts return in reverse order and the headlight flashes again.
 6. **Final screen.** The bike in profile under a dimmed light, the call to action, the
-   author's contacts and an Upwork button.
+   author's nickname and an Upwork button.
 7. **Ride-off.** Further down, the bike rides off and drives in again.
 
-With `prefers-reduced-motion` the camera does not orbit and the sequence is shorter. Below
-1024 px wide, or on touch-only devices, WebGL is not started and a notice asks to open the
-page on a laptop or PC; the 3D scene is not even downloaded. A desktop window made wider
-starts the scene. If the scene fails to load, a notice says so instead of the loader.
+With `prefers-reduced-motion` the camera does not orbit and the sequence is shorter. On
+touch-only devices WebGL is not started: a still frame of the bike and a notice ask to open
+the page on a laptop or PC, and the 3D scene is not even downloaded. A desktop window below
+1024 px gets the same frame and a notice to make the window wider; once it is, the scene
+starts. If the scene fails to load, a notice says so instead of the loader.
 
 ## How it is built
 
@@ -62,11 +63,18 @@ npm run dev        # http://localhost:5173
 | `npm run format`    | Prettier                                           |
 | `npm run test`      | Unit tests (Vitest)                                |
 | `npm run test:e2e`  | Builds, serves and runs the Playwright scene suite |
+| `npm run perf`      | Frame-rate probe per quality tier (Playwright)     |
+| `npm run previews`  | Before / after sheets of past stages               |
 
 The end-to-end suite needs Playwright's Chromium, Firefox and WebKit
 (`npx playwright install chromium firefox webkit`) and runs best on a machine with a GPU;
 Firefox and WebKit run the smoke test only (`e2e/smoke.spec.ts`). The suite writes its
-preview images to `docs/previews/`.
+preview images to `docs/previews/`. It always builds and serves afresh, so stop a running
+`npm run preview` first (port 4173). The frame-rate probe and the sheets of past stages,
+which are drawn from images kept in `docs/previews/` and check no code, run on their own.
+
+CI (`.github/workflows/ci.yml`) runs the type check, ESLint, the unit tests and the build
+on every push and pull request; the end-to-end suite stays local, as it needs a GPU.
 
 ### URL parameters
 
@@ -94,19 +102,20 @@ src/
   data/           all site text: copy.ts and specs.ts
   styles/         tokens.css holds every colour and font
 e2e/              Playwright specs and preview images
-public/           font (Inter, SIL Open Font License), favicon, social image
+public/           font (Inter, SIL Open Font License), favicons, social image
 ```
 
 ## Before launch
 
-Fill in the author's details in one place, `AUTHOR` at the top of `src/data/copy.ts`:
+The author's details live in one place, `AUTHOR` at the top of `src/data/copy.ts`:
 
-- `nickname`: shown under the hero title and on the final screen;
-- `email`: the address of the final screen's mail link;
-- `upworkUrl`: the profile the Upwork button opens.
+- `nickname` (DevByMaxon): shown under the hero title, on the final screen and in the page
+  title; `index.html` repeats it in `<title>` and `<meta name="author">`, and a unit test
+  keeps them equal;
+- `upworkUrl`: the profile the Upwork button opens; still the `{{UPWORK_URL}}` placeholder.
 
-Until all three are filled in, a build on Vercel stops with an error that names the fields
-left; local builds, the dev server and the tests work with the placeholders.
+Until the Upwork link is filled in, a build on Vercel stops with an error that names it;
+local builds, the dev server and the tests work with the placeholder.
 
 ## Deploy on Vercel
 
@@ -114,8 +123,9 @@ left; local builds, the dev server and the tests work with the placeholders.
    `npm run build`, output `dist`), long caching for the hashed assets and the security
    headers; Node.js 26 comes from `engines` in `package.json`.
 2. Keep **Automatically expose System Environment Variables** on (the default). The build
-   reads `VERCEL_PROJECT_PRODUCTION_URL` to write the absolute `og:url` and `og:image` tags
-   for link previews; local builds leave them out.
+   reads `VERCEL_PROJECT_PRODUCTION_URL` to write the tags with absolute URLs: `og:url`,
+   `<link rel="canonical">` and `og:image` with its size and description; local builds
+   leave them out.
 3. After adding a custom domain, redeploy so the link preview tags point at it.
 
 `npm run preview` serves the build with the same headers as Vercel, so the end-to-end suite

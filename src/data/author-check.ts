@@ -1,4 +1,4 @@
-/** A placeholder left for the author's details, such as `{{EMAIL}}`. */
+/** A placeholder left for the author's details, such as `{{UPWORK_URL}}`. */
 const PLACEHOLDER = /\{\{[^}]*\}\}/;
 
 /**

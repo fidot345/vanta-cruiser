@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 import vercel from './vercel.json' with { type: 'json' };
 import { unfilledAuthorFields } from './src/data/author-check.ts';
 import { AUTHOR } from './src/data/copy.ts';
+import { socialTags, writePageText } from './src/ui/page-text.ts';
 
 /**
  * Headers Vercel sends with every page (vercel.json). The preview server sends them too, so
@@ -19,23 +20,33 @@ const SITE_HEADERS = Object.fromEntries(
 const PRODUCTION_HOST = 'VERCEL_PROJECT_PRODUCTION_URL';
 
 /**
- * Social preview tags with absolute URLs, which link previews need. The domain is known
- * only on a Vercel build; elsewhere the tags are left out.
+ * Tags with absolute URLs, which link previews need: the page's address, also its canonical
+ * one, and its still frame with the frame's size and description (src/ui/page-text.ts). The
+ * domain is known only on a Vercel build; elsewhere the tags are left out.
  */
 function socialImage(mode: string): Plugin {
   const host = loadEnv(mode, '.', PRODUCTION_HOST)[PRODUCTION_HOST];
-  const tags = (origin: string): HtmlTagDescriptor[] =>
-    Object.entries({
-      'og:url': `${origin}/`,
-      'og:image': `${origin}/og-image.jpg`,
-    }).map(([property, content]) => ({
-      tag: 'meta',
-      attrs: { property, content },
-      injectTo: 'head',
-    }));
   return {
     name: 'social-image',
-    transformIndexHtml: () => (host === undefined || host === '' ? [] : tags(`https://${host}`)),
+    transformIndexHtml: (): HtmlTagDescriptor[] =>
+      host === undefined || host === ''
+        ? []
+        : socialTags(`https://${host}`).map(({ tag, attrs }) => ({
+            tag,
+            attrs,
+            injectTo: 'head',
+          })),
+  };
+}
+
+/**
+ * The scene in words and the notice without JavaScript, written into index.html from the
+ * copy (src/ui/page-text.ts): in the markup itself, before any script runs.
+ */
+function pageText(): Plugin {
+  return {
+    name: 'page-text',
+    transformIndexHtml: (html) => writePageText(html),
   };
 }
 
@@ -44,8 +55,8 @@ const ON_VERCEL = 'VERCEL';
 
 /**
  * A build on Vercel stops while the author's details (AUTHOR in src/data/copy.ts) still hold
- * placeholders: the page would show them and its Upwork button would lead to a 404. Local
- * builds, the dev server and the tests keep working with the placeholders.
+ * placeholders, now only the Upwork link: its button would lead to a 404. Local builds, the
+ * dev server and the tests keep working with the placeholder.
  */
 function authorDetails(mode: string): Plugin {
   const onVercel = loadEnv(mode, '.', ON_VERCEL)[ON_VERCEL] === '1';
@@ -56,9 +67,8 @@ function authorDetails(mode: string): Plugin {
       const unfilled = unfilledAuthorFields(AUTHOR);
       if (onVercel && unfilled.length > 0) {
         this.error(
-          `The author's details are not filled in: ${unfilled.join(', ')} in AUTHOR, ` +
-            'src/data/copy.ts, still hold placeholders. Fill them in before deploying ' +
-            '(README.md, "Before launch").',
+          `Placeholders are left in AUTHOR, src/data/copy.ts: ${unfilled.join(', ')}. ` +
+            'Fill them in before deploying (README.md, "Before launch").',
         );
       }
     },
@@ -66,7 +76,7 @@ function authorDetails(mode: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [authorDetails(mode), socialImage(mode)],
+  plugins: [authorDetails(mode), socialImage(mode), pageText()],
   server: {
     port: 5173,
     strictPort: true,

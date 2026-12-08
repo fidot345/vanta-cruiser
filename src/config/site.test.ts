@@ -3,7 +3,7 @@ import faviconSvg from '../../public/favicon.svg?raw';
 import vercel from '../../vercel.json' with { type: 'json' };
 import tokensCss from '../styles/tokens.css?raw';
 import { describe, expect, it } from 'vitest';
-import { COPY } from '../data/copy.ts';
+import { AUTHOR, COPY } from '../data/copy.ts';
 
 const token = (name: string): string =>
   new RegExp(`${name}:\\s*([^;]+);`).exec(tokensCss)?.[1]?.trim() ?? '';
@@ -30,11 +30,14 @@ describe('site files for the deploy', () => {
   it('name the page as the copy does and link only its own files', () => {
     const description = meta('name', 'description');
     expect(description.length).toBeGreaterThan(0);
-    expect(/<title>([^<]*)<\/title>/.exec(indexHtml)?.[1]).toBe(COPY.siteTitle);
+    expect(/<title>([^<]*)<\/title>/.exec(indexHtml)?.[1]).toBe(COPY.pageTitle);
+    expect(meta('name', 'author')).toBe(AUTHOR.nickname);
     expect(meta('property', 'og:title')).toBe(COPY.siteTitle);
     expect(meta('property', 'og:site_name')).toBe(COPY.siteTitle);
     expect(meta('property', 'og:description')).toBe(description);
     expect(indexHtml).toMatch(/<link\s+rel="icon"\s+href="\/favicon\.svg"/);
+    /* iOS takes no SVG icon: a 180 × 180 PNG of the same (its size: e2e/deploy.spec.ts). */
+    expect(indexHtml).toMatch(/<link\s+rel="apple-touch-icon"\s+href="\/apple-touch-icon\.png"/);
     expect(indexHtml).not.toMatch(/https?:\/\//);
   });
 

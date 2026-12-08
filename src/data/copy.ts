@@ -1,16 +1,40 @@
 /**
- * The author's details, the one place to fill them in before the launch: the hero byline
- * and the final screen read them from here. Until then they stay placeholders.
+ * The author's details, in one place: the hero byline, the final screen and the page title
+ * read them from here. The Upwork link stays a placeholder until the launch.
  */
 export const AUTHOR = {
-  nickname: '{{NICKNAME}}',
-  email: '{{EMAIL}}',
+  nickname: 'DevByMaxon',
   upworkUrl: '{{UPWORK_URL}}',
 } as const;
+
+/** The still frame of the bike (public/og-image.jpg): the notices and the link previews. */
+const STILL_FRAME_ALT =
+  'Vanta Cruiser, a black custom cruiser with copper accents, in a dark studio';
 
 /** All interface text. Site copy is English only (AGENTS.md rule 5). */
 export const COPY = {
   siteTitle: 'Vanta Cruiser',
+  /** The browser tab: the site and its author (index.html, checked by site.test.ts). */
+  pageTitle: `Vanta Cruiser — ${AUTHOR.nickname}`,
+  /** The social preview image of a Vercel build: og:image:alt and twitter:image:alt. */
+  socialImage: { alt: STILL_FRAME_ALT },
+  /**
+   * The scene in words, hidden from sight, for screen readers and search engines: what it
+   * shows, every part with its facts in the order they come off, and the contacts. Written
+   * into the page at build time (src/ui/page-text.ts).
+   */
+  summary: {
+    title: 'About the scene',
+    text: 'Vanta Cruiser is a custom cruiser modelled procedurally in WebGL. It drives into a dark studio; scrolling takes it apart, part by part, each with its specifications, and puts it back together.',
+    partsTitle: 'Parts and specifications',
+    contactsTitle: 'Contacts',
+  },
+  /** A browser without JavaScript: the notice with the still frame, in the page's markup. */
+  noscript: {
+    title: 'Vanta Cruiser',
+    text: 'This page draws a 3D scene and needs JavaScript. Please turn it on or try another browser.',
+    image: { alt: STILL_FRAME_ALT },
+  },
   loader: {
     label: 'Ignition',
     progressLabel: 'Loading the scene',
@@ -45,15 +69,22 @@ export const COPY = {
     title: "Let's build something",
     byline: AUTHOR.nickname,
     contactsLabel: 'Contacts',
-    email: AUTHOR.email,
     upwork: {
       label: 'Hire me on Upwork',
       href: AUTHOR.upworkUrl,
     },
   },
+  /** Phones and touch-only screens: the bike as a still frame, the scene stays unloaded. */
   gate: {
     title: 'Vanta Cruiser',
     text: 'This experience is built for desktop. Please open it on a laptop or PC.',
+    image: { alt: STILL_FRAME_ALT },
+  },
+  /** A desktop window below the breakpoint: the scene starts once it is made wider. */
+  narrowWindow: {
+    title: 'Vanta Cruiser',
+    text: 'Make the window wider.',
+    image: { alt: STILL_FRAME_ALT },
   },
   webglUnavailable: {
     title: 'Vanta Cruiser',

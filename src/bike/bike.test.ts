@@ -24,6 +24,7 @@ import {
   FRAME_DIMENSIONS,
   HANDLEBAR_DIMENSIONS,
   TYRES,
+  WHEEL_DIMENSIONS,
 } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import { LIGHTING_CONFIG } from '../config/lighting.ts';
@@ -33,10 +34,12 @@ import { degToRad } from './geometry.ts';
 import { LAYOUT, tyreSize } from './layout.ts';
 import { BIKE_MATERIAL_IDS } from './materials.ts';
 import { GROUP_IDS, OBJECT_IDS, type ObjectId } from './object-ids.ts';
+import { beltTeeth } from './parts/belt-drive.ts';
 import { rearFenderTop } from './shared/fender.ts';
 import { BAR_CORNERS } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
 import {
+  beltSeats,
   countTriangles,
   meshes,
   openEdges,
@@ -716,6 +719,65 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(stitches !== undefined && 'material' in stitches ? stitches.material : null).toBe(
       bike.materials.thread,
     );
+  });
+
+  it('fits the belt to a 69-tooth pulley: one belt tooth per pulley tooth round a turn', () => {
+    const belt = ENGINE_DIMENSIONS.belt;
+    const pulley = WHEEL_DIMENSIONS.pulley;
+    const teeth = beltTeeth();
+    /* One set of teeth: the belt mesh and both drive rigs place the same. */
+    expect(beltTeeth()).toBe(teeth);
+    const mesh = bike.objects['belt-drive'].getObjectByName('engine-belt-teeth');
+    expect(mesh instanceof InstancedMesh ? mesh.count : 0).toBe(teeth.count);
+    expect(pulley.teeth).toBe(69);
+    expect(teeth.count).toBe(130);
+    /* The config's pitch, fitted to the loop. */
+    expect(Math.abs(teeth.pitch / belt.teeth.pitch - 1)).toBeLessThan(0.01);
+    /* The pulley's count is the one the belt's pitch gives round its centre line. */
+    expect(Math.round((Math.PI * 2 * (pulley.tip + belt.halfThickness)) / teeth.pitch)).toBe(
+      pulley.teeth,
+    );
+    /* A turn of the pulley runs the belt on by exactly one pitch per pulley tooth... */
+    expect((Math.PI * 2 * teeth.pitchRadius) / teeth.pitch).toBeCloseTo(pulley.teeth, 9);
+    /* ...on a pitch line inside the belt's thickness. */
+    expect(Math.abs(teeth.pitchRadius - (pulley.tip + belt.halfThickness))).toBeLessThan(
+      belt.halfThickness,
+    );
+  });
+
+  it('spaces the belt teeth one pitch apart round the loop, the seam too', () => {
+    const teeth = bike.objects['belt-drive'].getObjectByName('engine-belt-teeth');
+    if (!(teeth instanceof InstancedMesh)) {
+      throw new Error('belt teeth are instanced');
+    }
+    const { pitch } = beltTeeth();
+    const matrix = new Matrix4();
+    const centres = Array.from({ length: teeth.count }, (_, index) => {
+      teeth.getMatrixAt(index, matrix);
+      return new Vector3().setFromMatrixPosition(matrix);
+    });
+    const gaps = centres.map((centre, index) =>
+      centre.distanceTo(centres[(index + 1) % centres.length] ?? centre),
+    );
+    /* Exactly a pitch on the straight runs, a shorter chord round the wraps. */
+    expect(gaps.filter((gap) => Math.abs(gap - pitch) < 2e-6).length).toBeGreaterThan(70);
+    for (const gap of gaps) {
+      expect(gap).toBeLessThan(pitch + 2e-6);
+      expect(gap).toBeGreaterThan(pitch * 0.85);
+    }
+  });
+
+  it('seats every belt tooth on the wrap in the middle of a pulley groove', () => {
+    const pulley = WHEEL_DIMENSIONS.pulley;
+    const seats = beltSeats(bike.objects['belt-drive'], LAYOUT.rearAxle, pulley.root);
+    expect(seats.rootCorners).toBe(pulley.teeth * 2);
+    expect(seats.teeth.length).toBeGreaterThan(30);
+    for (const { offset, width } of seats.teeth) {
+      /* Over a groove's root, not over a pulley tooth (a root is the narrower span). */
+      expect(width).toBeLessThan(Math.PI / pulley.teeth);
+      /* 0.2 mrad: 0.03 mm at the pulley's rim. */
+      expect(Math.abs(offset)).toBeLessThan(2e-4);
+    }
   });
 
   it('explodes along the assembly vectors and comes back together', () => {

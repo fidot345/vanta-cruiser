@@ -5,9 +5,9 @@ import { DESKTOP_FRAME, READY_TIMEOUT } from './stills.ts';
 
 /**
  * Stage 6, the deploy: the build is served with the headers of vercel.json (the preview
- * server sends the same, vite.config.ts), the page names itself with its meta tags and icon,
- * and nothing in it, from the loader to the ride-off, breaks the Content-Security-Policy that
- * keeps every request on the site's own domain (AGENTS.md rule 8).
+ * server sends the same, vite.config.ts), the page names itself with its meta tags and icons,
+ * and nothing in it, from the loader through the ride-off to the drive-in after it, breaks the
+ * Content-Security-Policy that keeps every request on the site's own domain (AGENTS.md rule 8).
  */
 
 const SITE_HEADERS = vercel.headers.find((rule) => rule.source === '/(.*)')?.headers ?? [];
@@ -52,47 +52,61 @@ test('the build is served with the site headers, its meta tags and icon', async 
   expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['x-frame-options']).toBe('DENY');
 
-  await expect(page).toHaveTitle(COPY.siteTitle);
+  await expect(page).toHaveTitle(COPY.pageTitle);
   const content = (selector: string) => page.locator(selector).getAttribute('content');
   expect(await content('meta[name="description"]')).toBeTruthy();
   expect(await content('meta[property="og:title"]')).toBe(COPY.siteTitle);
   expect(await content('meta[name="theme-color"]')).toBe('#050505');
 
   const icon = await page.locator('link[rel="icon"]').getAttribute('href');
+  const touchIcon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
   for (const [path, type] of [
     [icon ?? '', 'image/svg+xml'],
+    [touchIcon ?? '', 'image/png'],
     ['/og-image.jpg', 'image/jpeg'],
   ] as const) {
     const file = await request.get(path);
     expect(file.status(), path).toBe(200);
     expect(file.headers()['content-type'], path).toContain(type);
   }
-  /* The social image: 1200 × 630, the size link previews expect. */
-  const size = await page.evaluate(async () => {
-    const image = new Image();
-    image.src = '/og-image.jpg';
-    await image.decode();
-    return [image.naturalWidth, image.naturalHeight];
-  });
-  expect(size).toEqual([1200, 630]);
+  /* The social image: 1200 × 630, the size link previews expect; the iOS icon: 180 × 180. */
+  const sizeOf = (path: string): Promise<number[]> =>
+    page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, path);
+  expect(await sizeOf('/og-image.jpg')).toEqual([1200, 630]);
+  expect(await sizeOf(touchIcon ?? '')).toEqual([180, 180]);
 });
 
-test('nothing breaks the Content-Security-Policy from the loader to the ride-off', async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  const problems = await watch(page);
-  await page.setViewportSize(DESKTOP_FRAME);
-  await page.goto('/?quality=low');
-  await expect(html(page)).toHaveAttribute('data-state', 'ready', {
-    timeout: READY_TIMEOUT + 13_000,
+/*
+ * On high (ambient occlusion, depth of field) and on low, and the whole chain: the loader,
+ * the drive-in, the scroll scene to the end, the ride-off and the drive-in that follows it,
+ * until the page is ready again.
+ */
+for (const tier of ['high', 'low'] as const) {
+  test(`nothing breaks the Content-Security-Policy from the loader to the drive-in again, ${tier}`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const problems = await watch(page);
+    await page.setViewportSize(DESKTOP_FRAME);
+    await page.goto(`/?quality=${tier}`);
+    await expect(html(page)).toHaveAttribute('data-state', 'ready', {
+      timeout: READY_TIMEOUT + 13_000,
+    });
+    await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
+    const started = Date.now();
+    while ((await html(page).getAttribute('data-state')) !== 'outro') {
+      expect(Date.now() - started).toBeLessThan(150_000);
+      await page.mouse.wheel(0, 1200);
+      await page.waitForTimeout(60);
+    }
+    await expect(html(page)).toHaveAttribute('data-state', 'intro', { timeout: 30_000 });
+    await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+    await expect(html(page)).toHaveAttribute('data-quality', tier);
+    expect(await problems()).toEqual([]);
   });
-  await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
-  const started = Date.now();
-  while ((await html(page).getAttribute('data-state')) !== 'outro') {
-    expect(Date.now() - started).toBeLessThan(120_000);
-    await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(60);
-  }
-  expect(await problems()).toEqual([]);
-});
+}

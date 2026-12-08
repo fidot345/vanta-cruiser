@@ -3,7 +3,6 @@ import Lenis from 'lenis';
 export interface ScrollLock {
   lock: () => void;
   unlock: () => void;
-  readonly locked: boolean;
 }
 
 /**
@@ -21,9 +20,6 @@ export function createScrollLock(root: HTMLElement = document.documentElement): 
     },
     unlock: () => {
       set('free');
-    },
-    get locked() {
-      return root.dataset.scroll !== 'free';
     },
   };
 }
@@ -60,7 +56,6 @@ export interface ScrollSource {
   start: () => void;
   /** Stops following the wheel and the keys (the scroll lock does the rest). */
   stop: () => void;
-  dispose: () => void;
 }
 
 export interface SmoothScrollOptions {
@@ -73,6 +68,7 @@ export interface SmoothScrollOptions {
 /**
  * Smoothed page scroll (Lenis) driven by the render loop, so the scroll, the master timeline
  * and the frame move together. It starts stopped: the drive-in keeps the scroll locked.
+ * Like the rest of the page's interface it lives as long as the page.
  */
 export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
   const lenis = new Lenis({
@@ -82,13 +78,28 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     smoothWheel: true,
   });
   lenis.stop();
+  const progressOf = (): number => {
+    const limit = lenis.limit;
+    return limit > 0 ? Math.min(Math.max(lenis.scroll / limit, 0), 1) : 0;
+  };
+  /*
+   * The scroll track is measured in screens, so a new window height changes the page's
+   * range while the scroll stays put in pixels: the scene would land on another step. The
+   * share of the range from the last frame is kept instead.
+   */
+  let last = 0;
+  const onResize = (): void => {
+    lenis.resize();
+    lenis.scrollTo(last * lenis.limit, { immediate: true, force: true });
+  };
+  window.addEventListener('resize', onResize);
   return {
     raf: (timeMs) => {
       lenis.raf(timeMs);
+      last = progressOf();
     },
     get progress() {
-      const limit = lenis.limit;
-      return limit > 0 ? Math.min(Math.max(lenis.scroll / limit, 0), 1) : 0;
+      return progressOf();
     },
     scrollTo: (progress, { lock = false } = {}) => {
       lenis.scrollTo(progress * lenis.limit, { duration: options.jumpSeconds, lock });
@@ -102,9 +113,6 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     stop: () => {
       lenis.stop();
     },
-    dispose: () => {
-      lenis.destroy();
-    },
   };
 }
 
@@ -117,7 +125,6 @@ export function frozenScroll(progress: number): ScrollSource {
     jump: () => undefined,
     start: () => undefined,
     stop: () => undefined,
-    dispose: () => undefined,
   };
 }
 

@@ -111,8 +111,33 @@ describe('design tokens', () => {
   });
 
   it('serve the font from our own domain', () => {
-    expect(tokensCss).toContain("url('/fonts/InterVariable.woff2')");
+    expect(tokensCss).toContain("url('/fonts/InterVariable-latin.woff2')");
     expect(tokensCss).not.toMatch(/https?:\/\//);
+  });
+
+  it('set every character of the copy in the Latin cut of the font', () => {
+    const ranges = (/unicode-range:([^;]+);/.exec(tokensCss)?.[1] ?? '')
+      .split(',')
+      .map((range) => range.trim().replace(/^U\+/, '').split('-'))
+      .map(([from = '', to]) => [Number.parseInt(from, 16), Number.parseInt(to ?? from, 16)]);
+    expect(ranges.length).toBeGreaterThan(0);
+    const strings: string[] = [];
+    const collect = (value: unknown): void => {
+      if (typeof value === 'string') {
+        strings.push(value);
+      } else if (typeof value === 'object' && value !== null) {
+        Object.values(value).forEach(collect);
+      }
+    };
+    collect(COPY);
+    collect(OBJECT_SPECS);
+    /* The callouts' meta line and the loader's counter (labels.ts, loader.ts). */
+    strings.push(' · ', '%');
+    const outside = [...new Set(strings.join(''))].filter((character) => {
+      const code = character.codePointAt(0) ?? 0;
+      return !ranges.some(([from = 0, to = 0]) => code >= from && code <= to);
+    });
+    expect(outside).toEqual([]);
   });
 });
 
@@ -134,10 +159,11 @@ describe('content', () => {
     ]);
   });
 
-  it('uses the agreed mobile copy and breakpoint', () => {
+  it('uses the agreed notice copy and breakpoint', () => {
     expect(COPY.gate.text).toBe(
       'This experience is built for desktop. Please open it on a laptop or PC.',
     );
+    expect(COPY.narrowWindow.text).toBe('Make the window wider.');
     expect(DEVICE_CONFIG.minViewportWidth).toBe(1024);
   });
 });

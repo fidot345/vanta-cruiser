@@ -2,19 +2,17 @@ export interface FinalCopy {
   title: string;
   byline: string;
   contactsLabel: string;
-  email: string;
   upwork: { label: string; href: string };
 }
 
 export interface FinalUi {
   /** How far the final screen is shown, 0 hidden … 1 shown; the scroll scene sets it. */
   reveal: (value: number) => void;
-  dispose: () => void;
 }
 
 /**
  * Final screen over the scene once the bike is whole (BRIEF section 1 item 5): the call to
- * action in the middle of the frame, the author's name, the email and the Upwork button.
+ * action in the middle of the frame, the author's name and the Upwork button.
  * Hidden until the scroll scene reveals it; its links take clicks and focus only once it is
  * mostly shown (inert below half, as the parts list).
  */
@@ -39,11 +37,6 @@ export function createFinalUi(parent: HTMLElement, copy: FinalCopy): FinalUi {
   contacts.className = 'final__contacts';
   contacts.setAttribute('aria-label', copy.contactsLabel);
 
-  const email = document.createElement('a');
-  email.className = 'final__email';
-  email.href = `mailto:${copy.email}`;
-  email.textContent = copy.email;
-
   const upwork = document.createElement('a');
   upwork.className = 'final__button';
   upwork.href = copy.upwork.href;
@@ -51,7 +44,7 @@ export function createFinalUi(parent: HTMLElement, copy: FinalCopy): FinalUi {
   upwork.rel = 'noopener noreferrer';
   upwork.textContent = copy.upwork.label;
 
-  contacts.append(email, upwork);
+  contacts.append(upwork);
   root.append(title, rule, byline, contacts);
   parent.appendChild(root);
 
@@ -70,8 +63,5 @@ export function createFinalUi(parent: HTMLElement, copy: FinalCopy): FinalUi {
 
   return {
     reveal,
-    dispose: () => {
-      root.remove();
-    },
   };
 }

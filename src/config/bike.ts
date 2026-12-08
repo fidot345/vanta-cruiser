@@ -245,9 +245,13 @@ export const WHEEL_DIMENSIONS = {
     /** Angular offset of the first insert, degrees. */
     phaseDeg: 0,
   },
-  /** Rear belt pulley on the left face: tooth count, radii, z span. */
+  /**
+   * Rear belt pulley on the left face: tooth count, radii, z span. One turn of the pulley
+   * holds one belt tooth per pulley tooth, so the count fits the belt's pitch
+   * (ENGINE_DIMENSIONS.belt.teeth; checked in src/bike/bike.test.ts).
+   */
   pulley: {
-    teeth: 66,
+    teeth: 69,
     root: 0.142,
     tip: 0.1495,
     inner: 0.084,

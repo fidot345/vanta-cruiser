@@ -121,7 +121,11 @@ export interface Callouts {
    * camera) hides it.
    */
   set: (id: ObjectId, opacity: number, anchor: CalloutAnchor | null, frame: CalloutFrame) => void;
-  dispose: () => void;
+  /**
+   * Measures the callouts again as they next show: the page was resized or zoomed, and the
+   * height of a block of text with it.
+   */
+  remeasure: () => void;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -133,8 +137,12 @@ interface Entry {
   block: HTMLElement;
   height: number;
   shown: boolean;
-  key: string;
+  /** What it was last drawn with (see `drawn` in createCallouts); NaN: to be drawn. */
+  last: Float64Array;
 }
+
+/** Numbers a callout is drawn with: opacity, dot (x, y), elbow (x, y), end x, box (x, y). */
+const DRAWN = 8;
 
 /**
  * Callouts of the disassembly (BRIEF section 1 item 2): for each object a copper leader
@@ -182,7 +190,15 @@ export function createCallouts(
     }
     block.append(meta, title, facts);
     root.appendChild(block);
-    entries.set(content.id, { group, line, dot, block, height: 0, shown: true, key: '' });
+    entries.set(content.id, {
+      group,
+      line,
+      dot,
+      block,
+      height: 0,
+      shown: true,
+      last: new Float64Array(DRAWN).fill(Number.NaN),
+    });
   }
   parent.appendChild(root);
 
@@ -193,8 +209,23 @@ export function createCallouts(
       entry.shown = false;
       entry.group.style.visibility = 'hidden';
       entry.block.style.visibility = 'hidden';
-      entry.key = '';
+      entry.last.fill(Number.NaN);
     }
+  };
+
+  /*
+   * The numbers of a callout in this frame, rounded as they are written: a callout that
+   * would draw the same is left alone, and the comparison makes nothing new every frame.
+   */
+  const drawn = new Float64Array(DRAWN);
+  const round = (value: number, steps: number): number => Math.round(value * steps) / steps;
+  const unchanged = (last: Float64Array): boolean => {
+    for (let i = 0; i < DRAWN; i += 1) {
+      if (last[i] !== drawn[i]) {
+        return false;
+      }
+    }
+    return true;
   };
   for (const entry of entries.values()) {
     hide(entry);
@@ -228,29 +259,34 @@ export function createCallouts(
       const endX = snapToDevice(place.end.x, dpr);
       const boxX = snapToDevice(place.box.x, dpr);
       const boxY = snapToDevice(place.box.y, dpr);
-      const r = (value: number): string => String(Math.round(value * 1000) / 1000);
       /* The dot and the diagonal leg are antialiased anyway: a tenth of a pixel will do. */
-      const anchorX = place.anchor.x.toFixed(1);
-      const anchorY = place.anchor.y.toFixed(1);
-      const key = `${opacity.toFixed(3)}|${anchorX},${anchorY}|${r(elbowX)},${r(legY)},${r(endX)}|${r(boxX)},${r(boxY)}`;
-      if (key === entry.key) {
+      drawn[0] = round(opacity, 1000);
+      drawn[1] = round(place.anchor.x, 10);
+      drawn[2] = round(place.anchor.y, 10);
+      drawn[3] = round(elbowX, 1000);
+      drawn[4] = round(legY, 1000);
+      drawn[5] = round(endX, 1000);
+      drawn[6] = round(boxX, 1000);
+      drawn[7] = round(boxY, 1000);
+      if (unchanged(entry.last)) {
         return;
       }
-      entry.key = key;
-      const alpha = opacity.toFixed(3);
-      entry.group.style.opacity = alpha;
-      entry.block.style.opacity = alpha;
-      entry.line.setAttribute(
-        'points',
-        `${anchorX},${anchorY} ${r(elbowX)},${r(legY)} ${r(endX)},${r(legY)}`,
-      );
-      entry.dot.setAttribute('cx', anchorX);
-      entry.dot.setAttribute('cy', anchorY);
+      entry.last.set(drawn);
+      const at = (index: number): string => String(drawn[index]);
+      entry.group.style.opacity = at(0);
+      entry.block.style.opacity = at(0);
+      entry.line.setAttribute('points', `${at(1)},${at(2)} ${at(3)},${at(4)} ${at(5)},${at(4)}`);
+      entry.dot.setAttribute('cx', at(1));
+      entry.dot.setAttribute('cy', at(2));
       entry.block.dataset.side = place.side === 1 ? 'right' : 'left';
-      entry.block.style.transform = `translate(${r(boxX)}px, ${r(boxY)}px)`;
+      entry.block.style.transform = `translate(${at(6)}px, ${at(7)}px)`;
     },
-    dispose: () => {
-      root.remove();
+    remeasure: () => {
+      lineWidth = 0;
+      for (const entry of entries.values()) {
+        entry.height = 0;
+        entry.last.fill(Number.NaN);
+      }
     },
   };
 }

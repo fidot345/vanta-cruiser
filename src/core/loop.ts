@@ -14,10 +14,6 @@ export class Loop {
     this.onFrame = onFrame;
   }
 
-  get isRunning(): boolean {
-    return this.running;
-  }
-
   start(): void {
     if (this.running) {
       return;

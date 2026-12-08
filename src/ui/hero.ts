@@ -21,7 +21,6 @@ export interface HeroOptions {
 
 export interface HeroUi {
   reveal: (state: HeroReveal) => void;
-  dispose: () => void;
 }
 
 /**
@@ -102,9 +101,6 @@ export function createHeroUi(parent: HTMLElement, copy: HeroCopy, options: HeroO
       set('title', state.title);
       set('byline', state.byline);
       set('hint', state.hint);
-    },
-    dispose: () => {
-      root.remove();
     },
   };
 }
