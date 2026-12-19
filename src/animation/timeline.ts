@@ -359,12 +359,37 @@ export function buildScrollPlan({
 }
 
 /**
- * The steps the scroll settles on, screens, in order: the hero, the hold of each part's
- * label (where the parts list jumps) and the middle of the exploded view's pause.
+ * The reassembly as one step of the scroll, screens: from the middle of the exploded view's
+ * pause to the whole bike with the flash over. The layers overlap and the camera flies in one
+ * move, so no point inside it is a resting frame.
  */
-export function scrollStops(plan: Pick<ScrollTimelinePlan, 'steps' | 'phases'>): number[] {
-  const { holdStart, reassemblyStart } = plan.phases;
-  return [0, ...plan.steps.map((step) => step.hold), (holdStart + reassemblyStart) / 2];
+export function reassemblyStep(plan: Pick<ScrollTimelinePlan, 'phases'>): {
+  from: number;
+  to: number;
+} {
+  const { holdStart, reassemblyStart, reassemblyEnd } = plan.phases;
+  return { from: (holdStart + reassemblyStart) / 2, to: reassemblyEnd };
+}
+
+/**
+ * The steps the scroll settles on, screens, in order: the hero, the hold of each part's
+ * label (where the parts list jumps), the middle of the exploded view's pause, the whole
+ * bike after the reassembly, the middle of the final screen's hold and the end of the scroll,
+ * where the ride-off starts. Nowhere does the scene come to rest between two of them.
+ */
+export function scrollStops(
+  plan: Pick<ScrollTimelinePlan, 'duration' | 'steps' | 'phases'>,
+): number[] {
+  const { finalHold, finalHoldEnd } = plan.phases;
+  const reassembly = reassemblyStep(plan);
+  return [
+    0,
+    ...plan.steps.map((step) => step.hold),
+    reassembly.from,
+    reassembly.to,
+    (finalHold + finalHoldEnd) / 2,
+    plan.duration,
+  ];
 }
 
 /** Phase of the scroll scene at a time, screens. */

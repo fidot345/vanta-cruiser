@@ -159,6 +159,82 @@ export function notchTarget(
   return reached ?? nextPoint(points, at, direction, tolerance) ?? free;
 }
 
+/** One step between two points that glides in its own time (the reassembly), screens. */
+export interface GlideStep {
+  from: number;
+  to: number;
+}
+
+export interface Aim {
+  /** Where the scroll target goes, screens. */
+  to: number;
+  /** The scene glides there in the step's own time instead of following the target. */
+  glide: boolean;
+}
+
+/**
+ * Where input takes the scroll target round the glided step, with the scene at `scene`.
+ * The wheel (`wheel`) does not take the scene into the step or across it: a target past the
+ * end the scene has yet to reach stops on that end, so a burst of notches on the way to the
+ * exploded view ends there, and so does one on the way back to the whole bike. From an end
+ * or from inside the step, a target at or past an end is a glide to that end. Anything else
+ * is left as it is.
+ */
+export function aimAround(
+  step: GlideStep,
+  scene: number,
+  to: number,
+  wheel: boolean,
+  tolerance: number,
+): Aim {
+  const { from, to: end } = step;
+  if (wheel && scene < from - tolerance && to > from + tolerance) {
+    return { to: from, glide: false };
+  }
+  if (wheel && scene > end + tolerance && to < end - tolerance) {
+    return { to: end, glide: false };
+  }
+  const onStep = scene >= from - tolerance && scene <= end + tolerance;
+  if (onStep && scene < end - tolerance && to >= end - tolerance) {
+    return { to: end, glide: true };
+  }
+  if (onStep && scene > from + tolerance && to <= from + tolerance) {
+    return { to: from, glide: true };
+  }
+  return { to, glide: false };
+}
+
+/**
+ * Seconds of a glide from `start` to `end` within the glided step: the whole step takes
+ * `seconds`, a part of it its share.
+ */
+export function glideSeconds(step: GlideStep, seconds: number, start: number, end: number): number {
+  const span = Math.abs(step.to - step.from);
+  return span > 0 ? (seconds * Math.abs(end - start)) / span : 0;
+}
+
+/**
+ * A touch of the wheel shorter than `short` that stopped off a point from `from` on (the
+ * exploded view and the points after it) goes back to that point: the visitor brushed the
+ * wheel while looking. The point, or null.
+ */
+export function heldPoint(
+  points: readonly number[],
+  at: number,
+  from: number,
+  short: number,
+  tolerance: number,
+): number | null {
+  return (
+    points.find(
+      (point) =>
+        point >= from - tolerance &&
+        Math.abs(point - at) > tolerance &&
+        Math.abs(point - at) < short,
+    ) ?? null
+  );
+}
+
 /**
  * Where the scroll target settles once the scroll has stopped between two points: on the
  * next point in the direction it was going. Null on a point and outside the points.

@@ -35,6 +35,13 @@ export interface SnapConfig {
   tolerancePx: number;
 }
 
+/** A step of the scroll that glides in its own time rather than at the pace (the reassembly). */
+export interface GlideConfig {
+  /** Seconds for the whole step; a part of it takes its share. */
+  seconds: number;
+  ease: EaseName;
+}
+
 /**
  * The pace of the scroll scene. stepSeconds is the one number to tune it: the seconds one
  * notch of the wheel takes to glide one step of the disassembly, from rest to rest; more is
@@ -96,17 +103,27 @@ export const SCROLL_CONFIG = {
   },
   /**
    * Steps the scroll settles on: the hero, the hold of each part's label (where the parts
-   * list jumps) and the middle of the exploded view's pause. Past them (the reassembly and
-   * the final screen) the scroll runs free.
+   * list jumps), the middle of the exploded view's pause, the whole bike, the final screen
+   * and the end of the scroll (src/animation/timeline.ts, scrollStops).
    */
   snap: {
-    /** A wheel event at least this long (after Lenis turns lines into pixels) is one notch: one step, px. */
+    /**
+     * A wheel event at least this long (after Lenis turns lines into pixels) is one notch:
+     * one step, px. From the exploded view on, wheel input shorter than this in all is a
+     * brush of the wheel and leaves the scene on its step.
+     */
     notchPx: 40,
     /** No scroll input this long (a touchpad, the keys), then the scroll settles on the next step, ms. */
     idleMs: 200,
     /** This close to a step the scroll is on it, px. */
     tolerancePx: 1,
   },
+  /**
+   * The reassembly is one step, from the exploded view to the whole bike (3.63 screens): a
+   * notch, a key or the scrollbar there glides the scene through it in this long, either
+   * way, and the wheel meanwhile adds nothing to it. The pace above would take ~24 s.
+   */
+  reassembly: { seconds: 6, ease: 'sine.inOut' },
   /** A click on the parts list scrolls to the part in this long, s, with this ease. */
   jumpSeconds: 1.2,
   jumpEase: 'sine.inOut',
@@ -116,6 +133,7 @@ export const SCROLL_CONFIG = {
   pace: PaceConfig;
   follow: FollowConfig;
   snap: SnapConfig;
+  reassembly: GlideConfig;
   jumpSeconds: number;
   jumpEase: EaseName;
 };

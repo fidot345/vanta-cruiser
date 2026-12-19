@@ -1,6 +1,7 @@
 import {
   buildScrollPlan,
   orbitOfView,
+  reassemblyStep,
   scrollStops,
   type ScrollTimelinePlan,
 } from './animation/timeline.ts';
@@ -109,7 +110,11 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
   /* Stills of the views and of the drive-in have no scroll scene. */
   let source: ScrollSource | null = null;
   if (cameraView === null && introMode.kind !== 'freeze') {
-    /* Reduced motion: the scene shows the scroll as it is, with no glide and no settling. */
+    /*
+     * Reduced motion: the scene shows the scroll as it is, with no glide and no settling.
+     * Otherwise the reassembly is one step, from the exploded view to the whole bike, that
+     * the scene glides through in its own time.
+     */
     source =
       scrollAt === null
         ? createSmoothScroll({
@@ -120,7 +125,11 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
             follow: reducedMotion ? null : SCROLL_CONFIG.follow,
             snap: reducedMotion
               ? null
-              : { ...SCROLL_CONFIG.snap, points: scrollStops(scrollTimeline) },
+              : {
+                  ...SCROLL_CONFIG.snap,
+                  points: scrollStops(scrollTimeline),
+                  glide: { ...reassemblyStep(scrollTimeline), ...SCROLL_CONFIG.reassembly },
+                },
           })
         : frozenScroll(scrollAt);
   }
