@@ -44,11 +44,12 @@ test('a motion setting changed while the page is open starts the page again on i
 test('a new window height keeps the scroll scene on the same part', async ({ page }) => {
   test.setTimeout(150_000);
   await openReady(page);
-  /* Into the disassembly, to a part whose callout holds. */
-  while ((await html(page).getAttribute('data-part')) === '') {
-    await page.mouse.wheel(0, 120);
-    await page.waitForTimeout(80);
-  }
+  /*
+   * Into the disassembly, to a part whose callout holds: one notch is one step, the first
+   * part; the scene glides there and stands still (src/core/scroll.ts).
+   */
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => html(page).getAttribute('data-part')).not.toBe('');
   await page.waitForTimeout(1500);
   const before = await html(page).getAttribute('data-part');
   const share = (): Promise<number> =>

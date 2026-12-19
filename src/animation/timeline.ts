@@ -358,6 +358,15 @@ export function buildScrollPlan({
   };
 }
 
+/**
+ * The steps the scroll settles on, screens, in order: the hero, the hold of each part's
+ * label (where the parts list jumps) and the middle of the exploded view's pause.
+ */
+export function scrollStops(plan: Pick<ScrollTimelinePlan, 'steps' | 'phases'>): number[] {
+  const { holdStart, reassemblyStart } = plan.phases;
+  return [0, ...plan.steps.map((step) => step.hold), (holdStart + reassemblyStart) / 2];
+}
+
 /** Phase of the scroll scene at a time, screens. */
 export function phaseAt(phases: ScrollTimelinePlan['phases'], time: number): ScrollPhase {
   if (time < phases.firstStep) {
