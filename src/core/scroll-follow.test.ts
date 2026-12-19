@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { buildScrollPlan, orbitOfView, scrollStops } from '../animation/timeline.ts';
 import { DISASSEMBLY_CONFIG } from '../config/disassembly.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
-import { SCROLL_CONFIG } from '../config/scroll.ts';
+import { SCROLL_CONFIG, followPace, type FollowConfig } from '../config/scroll.ts';
 import { createFollower, nextPoint, notchTarget, onPoint, settleTarget } from './scroll-follow.ts';
 
-const FOLLOW = SCROLL_CONFIG.follow;
+const FOLLOW: FollowConfig = SCROLL_CONFIG.follow;
+const PACE = SCROLL_CONFIG.pace;
 const PLAN = buildScrollPlan({
   plan: DISASSEMBLY_CONFIG.full,
   hero: orbitOfView(DISASSEMBLY_CONFIG.heroView),
@@ -30,16 +31,22 @@ interface Run {
 /** The follower chasing a target given per frame, at a frame rate, for some seconds. */
 function run(
   target: (seconds: number) => number,
-  { fps = 60, seconds = 6, from = 0 }: { fps?: number; seconds?: number; from?: number } = {},
+  {
+    fps = 60,
+    seconds = 6,
+    from = 0,
+    config = FOLLOW,
+    far = false,
+  }: { fps?: number; seconds?: number; from?: number; config?: FollowConfig; far?: boolean } = {},
 ): Run {
-  const follower = createFollower(FOLLOW, from);
+  const follower = createFollower(config, from);
   const positions: number[] = [];
   const speeds: number[] = [];
   let arrived: number | null = null;
   for (let frame = 1; frame <= fps * seconds; frame += 1) {
     const time = frame / fps;
     const to = target(time);
-    follower.update(to, 1 / fps);
+    follower.update(to, 1 / fps, far && frame === 1);
     positions.push(follower.position);
     speeds.push(follower.velocity);
     if (follower.position === to && follower.velocity === 0) {
@@ -63,11 +70,12 @@ function speedJump(speeds: number[]): number {
 }
 
 describe('the scene following the scroll', () => {
-  it('glides one step: starts and stops without a jolt and lands on it', () => {
+  it('glides one step in the pace seconds: starts and stops without a jolt and lands on it', () => {
     const { positions, speeds, arrived } = run(() => STEP);
     expect(arrived).not.toBeNull();
-    expect(arrived ?? 0).toBeGreaterThan(0.6);
-    expect(arrived ?? 0).toBeLessThan(1.2);
+    expect(PACE.stepSeconds).toBeGreaterThanOrEqual(1.5);
+    expect(PACE.stepSeconds).toBeLessThanOrEqual(2);
+    expect(Math.abs((arrived ?? 0) - PACE.stepSeconds)).toBeLessThan(0.1);
     /* Never past the step, the speed under the limit and changing at most by the acceleration. */
     expect(Math.max(...positions)).toBeLessThanOrEqual(STEP);
     expect(maxOf(speeds)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
@@ -76,23 +84,90 @@ describe('the scene following the scroll', () => {
   });
 
   it('plays a burst of five notches one step after another, not all at once', () => {
-    const { speeds, arrived } = run(() => 5 * STEP, { seconds: 8 });
-    /* At most the top speed: under two steps a second, so five steps take over 2.5 s. */
+    const { speeds, arrived } = run(() => 5 * STEP, { seconds: 12 });
+    /* At most the top speed: each step of the burst takes 1.5 s or more. */
+    const cruise = STEP / FOLLOW.maxSpeed;
+    expect(cruise).toBeCloseTo((1 - PACE.easeShare) * PACE.stepSeconds);
+    expect(cruise).toBeGreaterThanOrEqual(1.5 - 1e-9);
     expect(maxOf(speeds)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
-    expect(FOLLOW.maxSpeed / STEP).toBeLessThan(2);
-    expect(arrived ?? 0).toBeGreaterThan(2.5);
+    expect(arrived ?? 0).toBeGreaterThan(5 * cruise);
     expect(speedJump(speeds)).toBeLessThanOrEqual(MAX_SPEED_CHANGE);
   });
 
-  it('makes up a long backlog (the End key) in a few seconds, still without a jolt', () => {
+  it('gathers no speed from more notches: a burst of eight goes no faster than one', () => {
+    expect(8 * STEP).toBeLessThan(FOLLOW.catchUpAfter);
+    const one = run(() => STEP);
+    const eight = run(() => 8 * STEP, { seconds: 16 });
+    expect(eight.arrived).not.toBeNull();
+    expect(maxOf(eight.speeds)).toBeLessThanOrEqual(maxOf(one.speeds) + 1e-9);
+    /* Backwards the same: the burst from the eighth step back home. */
+    const back = run(() => 0, { seconds: 16, from: 8 * STEP });
+    expect(maxOf(back.speeds)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
+    expect(Math.abs((back.arrived ?? 0) - (eight.arrived ?? 0))).toBeLessThan(0.05);
+  });
+
+  it('makes up a long run of notches only once it lags catchUpAfter behind', () => {
+    /* Ten notches a second for three seconds: thirty steps, one at a time. */
+    const target = (t: number): number => Math.min(Math.floor(t * 10) + 1, 30) * STEP;
+    const { positions, speeds, arrived } = run(target, { seconds: 30 });
+    expect(arrived).not.toBeNull();
+    for (let i = 0; i < speeds.length; i += 1) {
+      const lag = target((i + 1) / 60) - (positions[i] ?? 0);
+      if (lag <= FOLLOW.catchUpAfter) {
+        expect(Math.abs(speeds[i] ?? 0)).toBeLessThanOrEqual(
+          FOLLOW.maxSpeed + (FOLLOW.acceleration * 3) / 60,
+        );
+      }
+    }
+    expect(maxOf(speeds)).toBeGreaterThan(FOLLOW.maxSpeed);
+    expect(speedJump(speeds)).toBeLessThan(maxOf(speeds) / 10);
+  });
+
+  it('a far move of a couple of screens (End from the final screen) is made up too', () => {
+    const near = run(() => 2 * FOLLOW.catchUpAfter, { seconds: 20 });
+    const far = run(() => 2 * FOLLOW.catchUpAfter, { seconds: 20, far: true });
+    expect(maxOf(near.speeds)).toBeGreaterThan(FOLLOW.maxSpeed);
+    expect(far.arrived ?? 0).toBeLessThan((near.arrived ?? 0) - 3);
+    /* Its last farCatchUpAfter at the scene's own pace. */
+    const tail = far.positions.findIndex(
+      (position) => 2 * FOLLOW.catchUpAfter - position <= FOLLOW.farCatchUpAfter,
+    );
+    expect(maxOf(far.speeds.slice(tail + 1))).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
+  });
+
+  it('the pace is one number: the seconds a notch takes to glide a step', () => {
+    for (const stepSeconds of [1.5, 2, 2.5]) {
+      const config = { ...FOLLOW, ...followPace({ ...PACE, stepSeconds }, STEP) };
+      const { arrived } = run(() => STEP, { config });
+      expect(Math.abs((arrived ?? 0) - stepSeconds)).toBeLessThan(0.1);
+      expect(STEP / config.maxSpeed).toBeCloseTo((1 - PACE.easeShare) * stepSeconds);
+    }
+  });
+
+  it('makes up a far move (the End key) in a few seconds, still without a jolt', () => {
     const end = PLAN.duration;
-    const { positions, speeds, arrived } = run(() => end, { seconds: 15 });
+    const { positions, speeds, arrived } = run(() => end, { seconds: 15, far: true });
     expect(arrived).not.toBeNull();
     expect(arrived ?? 0).toBeLessThan(9);
     expect(Math.max(...positions)).toBeLessThanOrEqual(end);
     /* The acceleration grows with the backlog; the speed still changes smoothly frame to frame. */
     const steps = speeds.slice(1).map((speed, i) => Math.abs(speed - (speeds[i] ?? 0)));
     expect(Math.max(...steps)).toBeLessThan(maxOf(speeds) / 10);
+  });
+
+  it('after a far move, a notch goes at the scene own pace again', () => {
+    const follower = createFollower(FOLLOW);
+    for (let frame = 0; frame < 60 * 15; frame += 1) {
+      follower.update(PLAN.duration, 1 / 60, frame === 0);
+    }
+    expect(follower.position).toBe(PLAN.duration);
+    let fastest = 0;
+    for (let frame = 0; frame < 60 * 4; frame += 1) {
+      follower.update(PLAN.duration - STEP, 1 / 60);
+      fastest = Math.max(fastest, Math.abs(follower.velocity));
+    }
+    expect(follower.position).toBe(PLAN.duration - STEP);
+    expect(fastest).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
   });
 
   it('brakes and turns back when the scroll reverses mid-way, never stopping dead', () => {
@@ -104,8 +179,9 @@ describe('the scene following the scroll', () => {
   });
 
   it('moves the same at 60 and 144 frames a second', () => {
-    const at60 = run(() => 3 * STEP, { fps: 60, seconds: 4 });
-    const at144 = run(() => 3 * STEP, { fps: 144, seconds: 4 });
+    const at60 = run(() => 3 * STEP, { fps: 60, seconds: 7 });
+    const at144 = run(() => 3 * STEP, { fps: 144, seconds: 7 });
+    expect(at60.arrived).not.toBeNull();
     for (const t of [0.5, 1, 1.5, 2]) {
       const a = at60.positions[Math.round(t * 60) - 1] ?? 0;
       const b = at144.positions[Math.round(t * 144) - 1] ?? 0;

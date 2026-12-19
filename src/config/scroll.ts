@@ -1,3 +1,4 @@
+import { DISASSEMBLY_CONFIG } from './disassembly.ts';
 import type { EaseName } from './intro.ts';
 
 /**
@@ -11,11 +12,15 @@ export interface FollowConfig {
   /** Speeding up and braking, screens/s². */
   acceleration: number;
   /**
-   * A backlog longer than catchUpAfter screens (the End key, a long fling, a spin of the
-   * wheel) is made up faster: the top speed grows by the excess over catchUpSeconds, and the
-   * acceleration with it. A burst of a few notches stays under catchUpAfter.
+   * A backlog longer than catchUpAfter screens is made up faster: the top speed grows by the
+   * excess over catchUpSeconds, and the acceleration with it. The wheel (a burst of notches,
+   * the touchpad) builds its backlog bit by bit: the scene keeps its own pace until it lags
+   * this far behind. A far move (the keys, End and Home among them, the scrollbar, a fling of
+   * the wheel longer than catchUpAfter in one event) is made up until the last
+   * farCatchUpAfter screens, which go at the scene's own pace.
    */
   catchUpAfter: number;
+  farCatchUpAfter: number;
   catchUpSeconds: number;
   /** A longer frame (a hitch, a hidden tab) moves the scene by at most this much time, s. */
   maxFrameSeconds: number;
@@ -29,6 +34,29 @@ export interface SnapConfig {
   idleMs: number;
   tolerancePx: number;
 }
+
+/**
+ * The pace of the scroll scene. stepSeconds is the one number to tune it: the seconds one
+ * notch of the wheel takes to glide one step of the disassembly, from rest to rest; more is
+ * slower, both ways. The scene speeds up over easeShare of that time, cruises and brakes
+ * over the same share; a burst of notches cruises on through the steps between, each in
+ * (1 − easeShare) × stepSeconds, never faster.
+ */
+export interface PaceConfig {
+  stepSeconds: number;
+  easeShare: number;
+}
+
+/** The top speed and the acceleration that glide a step of `step` screens at a pace. */
+export function followPace(
+  pace: PaceConfig,
+  step: number,
+): Pick<FollowConfig, 'maxSpeed' | 'acceleration'> {
+  const maxSpeed = step / (pace.stepSeconds * (1 - pace.easeShare));
+  return { maxSpeed, acceleration: maxSpeed / (pace.stepSeconds * pace.easeShare) };
+}
+
+const PACE = { stepSeconds: 2, easeShare: 0.25 } as const satisfies PaceConfig;
 
 /**
  * Page scroll. The scene is fixed (pinned); an empty track under it gives the page its
@@ -51,14 +79,17 @@ export const SCROLL_CONFIG = {
     wheelMultiplier: 1,
   },
   /*
-   * One step of the disassembly is 0.229 screen: a single notch glides to the next step in
-   * about 0.9 s, a burst of up to five notches plays the steps one after another at under
-   * two a second.
+   * One step of the disassembly is 0.229 screen: a notch glides to the next one in 2 s,
+   * 0.5 s speeding up, 1 s at 0.153 screen/s (two-thirds of a step a second), 0.5 s braking.
+   * A burst of notches plays the steps one after another, 1.5 s each, at that same speed; it
+   * catches up only once it lags 2 screens behind (nine steps and more). After a far move
+   * (the keys, the scrollbar, a fling) the last half screen goes at the scene's own pace.
    */
+  pace: PACE,
   follow: {
-    maxSpeed: 0.42,
-    acceleration: 1.3,
-    catchUpAfter: 1.2,
+    ...followPace(PACE, DISASSEMBLY_CONFIG.full.step.length),
+    catchUpAfter: 2,
+    farCatchUpAfter: 0.5,
     catchUpSeconds: 0.8,
     maxFrameSeconds: 0.25,
     substepSeconds: 1 / 120,
@@ -82,6 +113,7 @@ export const SCROLL_CONFIG = {
 } as const satisfies {
   viewportScreens: number;
   lenis: { lerp: number; wheelMultiplier: number };
+  pace: PaceConfig;
   follow: FollowConfig;
   snap: SnapConfig;
   jumpSeconds: number;

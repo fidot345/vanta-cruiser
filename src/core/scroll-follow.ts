@@ -4,8 +4,11 @@ export interface Follower {
   /** Position, screens of the scene, and speed, screens/s. */
   readonly position: number;
   readonly velocity: number;
-  /** Moves towards the target over the frame; returns the new position. */
-  update: (target: number, dtSeconds: number) => number;
+  /**
+   * Moves towards the target over the frame; returns the new position. `far`: a far move
+   * (the keys, the scrollbar, a fling of the wheel) moved the target this frame.
+   */
+  update: (target: number, dtSeconds: number, far?: boolean) => number;
   /** Shows a position moved from outside (a jump under way); its speed comes from the move. */
   track: (position: number, dtSeconds: number) => void;
   /** Stands still at a position. */
@@ -16,11 +19,15 @@ export interface Follower {
  * The scene's position chasing the scroll target: it speeds up and brakes at a limited rate
  * (the speed never jumps), cruises at a limited speed and brakes to land on the target
  * without overshooting it. A target that reverses mid-way is met by braking, never by a
- * sudden stop.
+ * sudden stop. A backlog of the wheel (notches, the touchpad) is made up only past
+ * catchUpAfter; after a far move it is made up until the last farCatchUpAfter, which goes at
+ * the scene's own pace.
  */
 export function createFollower(config: FollowConfig, position = 0): Follower {
   let x = position;
   let v = 0;
+  /** A far move is being made up. */
+  let far = false;
 
   const step = (target: number, h: number): void => {
     const d = target - x;
@@ -28,8 +35,8 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
       return;
     }
     const distance = Math.abs(d);
-    const cap =
-      config.maxSpeed + Math.max(0, distance - config.catchUpAfter) / config.catchUpSeconds;
+    const after = far ? config.farCatchUpAfter : config.catchUpAfter;
+    const cap = config.maxSpeed + Math.max(0, distance - after) / config.catchUpSeconds;
     const acceleration = (config.acceleration * cap) / config.maxSpeed;
     const change = acceleration * h;
     /*
@@ -62,7 +69,10 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
     get velocity() {
       return v;
     },
-    update: (target, dtSeconds) => {
+    update: (target, dtSeconds, farMove = false) => {
+      if (farMove) {
+        far = true;
+      }
       const dt = clampFrame(dtSeconds);
       if (dt > 0) {
         const count = Math.ceil(dt / config.substepSeconds - 1e-9);
@@ -70,16 +80,22 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
           step(target, dt / count);
         }
       }
+      /* Made up: from here on, as for any backlog (the top speed is the same either way). */
+      if (Math.abs(target - x) <= config.farCatchUpAfter) {
+        far = false;
+      }
       return x;
     },
     track: (next, dtSeconds) => {
       const dt = clampFrame(dtSeconds);
       v = dt > 0 ? (next - x) / dt : 0;
       x = next;
+      far = false;
     },
     reset: (next) => {
       x = next;
       v = 0;
+      far = false;
     },
   };
 }

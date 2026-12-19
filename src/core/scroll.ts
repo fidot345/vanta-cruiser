@@ -83,7 +83,8 @@ const clampShare = (value: number): number => Math.min(Math.max(value, 0), 1);
  * frame move together. The scene follows where the scroll is going (Lenis's target, not its
  * eased position) with limited acceleration and speed: a notch of the wheel takes it one
  * step of the disassembly, a burst of notches plays the steps one after another, and a
- * touchpad or the keys stopping between two steps settle on the next one. A jump (the
+ * touchpad or the keys stopping between two steps settle on the next one. The keys, the
+ * scrollbar and a fling of the wheel are far moves, made up faster. A jump (the
  * parts list, the way back to the final screen) starts from where the scene stands and is
  * shown as it is. It starts stopped: the drive-in keeps the scroll locked. Like the rest of
  * the page's interface it lives as long as the page.
@@ -93,6 +94,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
   const follower = follow === null ? null : createFollower(follow);
   /** A jump is under way: the scene shows its eased scroll as it is. */
   let jumping = false;
+  /** The visitor's wheel, not a fling of it, has moved the scroll since the last frame. */
+  let wheeled = false;
 
   /** Page pixels per screen of the scene; 0 before the page has its range. */
   const pxPerScreen = (): number => (options.screens > 0 ? lenis.limit / options.screens : 0);
@@ -100,7 +103,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
   /*
    * A wheel notch among the steps goes at least to the next step (its delta is rewritten
    * before Lenis adds it to its target); the smaller deltas of a touchpad go as they are.
-   * The visitor's wheel also takes the scroll back from a jump that does not lock it.
+   * The visitor's wheel also takes the scroll back from a jump that does not lock it. A
+   * fling, longer than catchUpAfter in one event, is a far move like the keys.
    */
   const onVirtualScroll = (data: VirtualScrollData): void => {
     const { event } = data;
@@ -109,6 +113,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     }
     jumping = false;
     const perScreen = pxPerScreen();
+    wheeled =
+      follow === null || perScreen <= 0 || Math.abs(data.deltaY) / perScreen <= follow.catchUpAfter;
     if (snap === null || perScreen <= 0 || Math.abs(data.deltaY) < snap.notchPx) {
       return;
     }
@@ -148,6 +154,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
   let lastLimit = 0;
   let lastInputMs = 0;
   let direction = 0;
+  /** Where the scene aimed on the last frame, screens. */
+  let aimed = 0;
   const settle = (target: number, timeMs: number, perScreen: number): void => {
     if (snap === null) {
       return;
@@ -203,14 +211,21 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
         lastTarget = lenis.targetScroll / perScreen;
         lastLimit = lenis.limit;
         direction = 0;
+        aimed = targetShare() * options.screens;
         return;
       }
+      /* Moved by the keys, the scrollbar or a fling rather than by the wheel: a far move. */
+      const moved = Math.abs(targetShare() * options.screens - aimed) * perScreen;
+      const far = !wheeled && moved > (snap === null ? 0 : snap.tolerancePx);
+      wheeled = false;
       settle(lenis.targetScroll / perScreen, timeMs, perScreen);
       last = targetShare();
       const target = last * options.screens;
+      aimed = target;
       follower.update(
         snap === null ? target : onPoint(snap.points, target, snap.tolerancePx / perScreen),
         dt,
+        far,
       );
     },
     get progress() {
@@ -239,7 +254,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     jump: (progress) => {
       lenis.scrollTo(progress * lenis.limit, { immediate: true, force: true });
       jumping = false;
-      follower?.reset(clampShare(progress) * options.screens);
+      aimed = clampShare(progress) * options.screens;
+      follower?.reset(aimed);
     },
     start: () => {
       lenis.start();
