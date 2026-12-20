@@ -75,7 +75,12 @@ export const EXPLODE_CONFIG = {
     fork: { direction: [1, -0.05, 0], distance: 0.42 },
     'triple-clamps': { direction: [0.3, 1, 0], distance: 0.3 },
     'fender-front': { direction: [0.915, 0.404, 0], distance: 1.04 },
-    'brake-front': { direction: [0.944, 0, -0.33], distance: 1 },
+    /*
+     * Out to the left, steeply enough to clear the left fork leg's slider and lug (the disc
+     * sits 5 cm inboard of it), and far enough that the close-up of step 19 sees it beside
+     * the turned front wheel rather than behind it (session 30).
+     */
+    'brake-front': { direction: [0.9, 0, -0.55], distance: 1.06 },
     'brake-rear': { direction: [-0.92, 0, 0.39], distance: 0.92 },
     'engine-block': { direction: [0, 0, 1], distance: 0.12 },
     'cylinder-heads': { direction: [0, 1, 0.2], distance: 0.42 },

@@ -268,6 +268,93 @@ export const WHEEL_DIMENSIONS = {
 } as const;
 
 /**
+ * Machined detail of the front wheel (session 30), so that its flat face reads as metal and
+ * not as a plain plate: a bright-cut steel lip round the face edge with a groove inside it,
+ * the dark machined face (BIKE_MATERIAL_CONFIG.billet) with a V-groove round the hub, a
+ * raised hub flange with lightening holes and socket-head bolts, a turned centre boss round
+ * the bore, and low cast ribs running out from the hub on the right face. The left face, the
+ * brake side, carries no ribs: the caliper's inner half runs 2.7 mm off it
+ * (BRAKE_DIMENSIONS.caliper). The rear wheel keeps the plain face of WHEEL_DIMENSIONS. Radii
+ * in metres, z from the centre plane (right face; mirrored for the left).
+ */
+export const WHEEL_FACE_DETAIL = {
+  /**
+   * The body from the outer rim to the band wall, the first points of
+   * WHEEL_DIMENSIONS.bodyProfile; the profiles below take over from its last point.
+   */
+  rimPoints: 11,
+  /**
+   * Right face from the band wall to the axis, [radius, z], running inwards in three runs
+   * that meet end to end: the lip (bright-cut chamfer, land, groove), the face
+   * (flat, then the V-groove round the hub) and the hub (the floor under the flange, the
+   * boss, the bore with the hub seal's seat at z 0.1, AXLE_DIMENSIONS.hubSeal).
+   */
+  lip: [
+    [0.1692, 0.095],
+    [0.1692, 0.0982],
+    [0.1671, 0.1003],
+    [0.1586, 0.1003],
+    [0.1573, 0.099],
+    [0.1546, 0.099],
+  ] satisfies readonly Pair[],
+  face: [
+    [0.1546, 0.099],
+    [0.1533, 0.1003],
+    [0.0802, 0.1003],
+    [0.0788, 0.0989],
+    [0.0768, 0.0989],
+  ] satisfies readonly Pair[],
+  hub: [
+    [0.0768, 0.0989],
+    [0.0754, 0.1003],
+    [0.0372, 0.1003],
+    [0.0372, 0.1088],
+    [0.0348, 0.1112],
+    [0.0234, 0.1112],
+    [0.0215, 0.1093],
+    [0.0215, 0.1],
+    [0, 0.1],
+  ] satisfies readonly Pair[],
+  /** Corner rounding per interior corner of each run: thin bright lines on every edge. */
+  lipFillets: [0.0005, 0.0005, 0.0004, 0.0003],
+  faceFillets: [0.0003, 0.0004, 0.0003],
+  hubFillets: [0.0003, 0.0004, 0, 0.0005, 0.0004, 0.0004, 0.0003],
+  /**
+   * Hub flange round the boss: an annulus standing on the hub floor, its top edges chamfered,
+   * with lightening holes and socket-head bolts on one circle, alternating.
+   */
+  flange: {
+    inner: 0.0372,
+    outer: 0.0722,
+    from: 0.1003,
+    to: 0.1061,
+    bevel: 0.0008,
+    /** Count, circle radius and hole radius. */
+    holes: { count: 6, radius: 0.0545, size: 0.0055 },
+    /** Count, circle radius and the bolt head across. */
+    bolts: { count: 6, radius: 0.0545, size: 0.0112 },
+    /** Angle of the first hole, degrees; the bolts sit halfway between the holes. */
+    phaseDeg: 0,
+  },
+  /**
+   * Low cast ribs from the hub out to the lip groove on the right face (castRib), each in
+   * line with every second copper insert of the band.
+   */
+  ribs: {
+    count: 8,
+    phaseDeg: 0,
+    from: 0.0815,
+    to: 0.1505,
+    height: 0.0034,
+    width: 0.012,
+    top: 0.005,
+    bevel: 0.0009,
+    runout: 0.011,
+    tip: 0.55,
+  },
+} as const;
+
+/**
  * Wide 49 mm fork from the photo: gloss black sliders with an axle lug, a short band of
  * black-chrome stanchion above the dust seals, gloss shrouds up through the clamps, sculpted
  * triple clamps. Leg heights are measured along the leg from the axle.
@@ -2403,8 +2490,24 @@ export const BIKE_MATERIAL_CONFIG = {
   darkChrome: { roughness: 0.09, metalness: 1 },
   /** Polished copper: wheel inserts, pin stripes, pushrod tubes, accents. */
   copper: { roughness: 0.26, metalness: 1 },
-  /** Brake disc steel, lightly brushed. */
+  /** Brake disc steel, lightly brushed; also the bright-cut lip of the front wheel. */
   steel: { roughness: 0.3, metalness: 1 },
+  /**
+   * Machined aluminium of the front wheel's face, ribs and hub (WHEEL_FACE_DETAIL), dark
+   * anodised under a clear coat: a metal of moderate roughness with a fine finish round the
+   * axle (anisotropy along the tangents the wheel gives it, so its highlights sweep round
+   * in soft arcs) and a hard clear coat for the crisp reflections. Its studio reflections are
+   * weak (BIKE_REFLECTIONS), so the broad face reads dark, as on the photo, instead of the
+   * grey plate the bright side of the studio made of it.
+   */
+  billet: {
+    roughness: 0.3,
+    metalness: 1,
+    anisotropy: 0.7,
+    anisotropyRotation: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+  },
   /** Tyre rubber; roughness comes from the tread map (G channel). */
   rubber: {
     roughness: 1,
@@ -2448,10 +2551,10 @@ export const BIKE_MATERIAL_CONFIG = {
  * environment map directly, so these per-surface levels apply (three.js ignores
  * envMapIntensity for materials lit only through scene.environment).
  *
- * The engine bay (cast, satin, gloss covers and frame) and the deep gloss
- * parts mirror it weakly: a broad face then reflects the dim room and the floor glow as
- * black, while the bright strips still draw crisp highlights, so these parts read deep
- * black and glossy rather than grey.
+ * The engine bay (cast, satin, gloss covers and frame), the deep gloss parts and the
+ * machined front wheel face (billet) mirror it weakly: a broad face then reflects the dim
+ * room and the floor glow as black, while the bright strips still draw crisp highlights, so
+ * these parts read deep black and glossy rather than grey.
  */
 export const BIKE_REFLECTIONS = {
   paint: 1,
@@ -2464,6 +2567,7 @@ export const BIKE_REFLECTIONS = {
   darkChrome: 1,
   copper: 1.1,
   steel: 0.9,
+  billet: 0.3,
   rubber: 0.35,
   grip: 0.4,
   leather: 0.4,

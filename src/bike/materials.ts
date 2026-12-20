@@ -22,9 +22,10 @@ import { tyreSection } from './tyre.ts';
  * black of the clamps, mufflers, forward pegs, lower fairing, crankcase and gearbox side
  * cover, gloss black powder coat, gloss black cast covers and cases of the lower engine,
  * black cast metal with a procedural sand-cast grain, matte black, black chrome,
- * copper, steel, tyre rubber with a procedural tread, grip rubber, leather with a pebbled
- * grain, black seat thread, headlight glass, reflector, LED emitters and the red tail-light
- * lens. Colours come from tokens.css.
+ * copper, steel, the machined dark aluminium of the front wheel face (billet), tyre rubber
+ * with a procedural tread, grip rubber, leather with a pebbled grain, black seat thread,
+ * headlight glass, reflector, LED emitters and the red tail-light lens. Colours come from
+ * tokens.css.
  */
 export const BIKE_MATERIAL_IDS = [
   'paint',
@@ -37,6 +38,7 @@ export const BIKE_MATERIAL_IDS = [
   'darkChrome',
   'copper',
   'steel',
+  'billet',
   'rubber',
   'grip',
   'leather',
@@ -100,6 +102,7 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
     darkChrome: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.darkChrome }),
     copper: new MeshPhysicalMaterial({ color: colors.copper, ...config.copper }),
     steel: new MeshPhysicalMaterial({ color: colors.steel, ...config.steel }),
+    billet: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.billet }),
     rubber: new MeshPhysicalMaterial({
       color: colors.graphite,
       roughness: rubberConfig.roughness,
