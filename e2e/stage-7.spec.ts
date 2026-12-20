@@ -3,6 +3,7 @@ import { DEVICE_CONFIG } from '../src/config/device.ts';
 import { DISASSEMBLY_CONFIG } from '../src/config/disassembly.ts';
 import { QUALITY_MEMORY_CONFIG } from '../src/config/quality.ts';
 import { COPY } from '../src/data/copy.ts';
+import { finalShare, SCROLL_PLANS } from './scroll-plan.ts';
 import {
   DESKTOP_FRAME,
   READY_TIMEOUT,
@@ -109,7 +110,22 @@ test.describe('the final screen cannot be skipped', () => {
       expect(await states()).not.toContain('outro');
       await expect(html(page)).toHaveAttribute('data-state', 'ready');
 
-      /* Once the final screen has been up long enough, the same move goes on to the ride-off. */
+      /*
+       * The scene glides on through the show to the end of the scroll (src/core/scroll.ts),
+       * then the scroll glides back to the final screen: once it stands there and has been up
+       * long enough, the same move goes on to the ride-off.
+       */
+      const hold = finalShare(SCROLL_PLANS.full);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () => window.scrollY / (document.documentElement.scrollHeight - window.innerHeight),
+            ),
+          { timeout: 20_000 },
+        )
+        .toBeCloseTo(hold, 2);
+      await expect(html(page)).not.toHaveClass(/lenis-locked/);
       await page.waitForTimeout(DISASSEMBLY_CONFIG.finalMinShownMs + 500);
       await skip(page);
       await expect(html(page)).toHaveAttribute('data-state', 'outro', { timeout: 10_000 });

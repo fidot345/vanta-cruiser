@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISASSEMBLY_CONFIG } from '../config/disassembly.ts';
-import { dragGoal, stepOrbit, type OrbitOffset } from './drag-orbit.ts';
+import { dragGoal, stepOrbit, turnsOrbit, type OrbitOffset } from './drag-orbit.ts';
 
 const CONFIG = DISASSEMBLY_CONFIG.orbit;
 const ZERO: OrbitOffset = { azimuth: 0, elevation: 0 };
@@ -39,5 +39,18 @@ describe('exploded view mouse orbit', () => {
     const at30 = run(ZERO, goal, 200, 1000 / 30);
     expect(at30.azimuth).toBeCloseTo(at60.azimuth, 6);
     expect(at30.elevation).toBeCloseTo(at60.elevation, 6);
+  });
+
+  it('turns with the left or the middle button of a mouse or a pen, never a touch', () => {
+    for (const pointer of ['mouse', 'pen']) {
+      expect(turnsOrbit(0, pointer)).toBe(true);
+      /* The wheel pressed: taken by the orbit, so the browser's autoscroll never starts. */
+      expect(turnsOrbit(1, pointer)).toBe(true);
+      expect(turnsOrbit(2, pointer)).toBe(false);
+      expect(turnsOrbit(3, pointer)).toBe(false);
+      expect(turnsOrbit(4, pointer)).toBe(false);
+    }
+    expect(turnsOrbit(0, 'touch')).toBe(false);
+    expect(turnsOrbit(1, 'touch')).toBe(false);
   });
 });

@@ -44,6 +44,15 @@ export function dragGoal(
   };
 }
 
+/**
+ * A press that turns the exploded view: the left button, or the middle one (the wheel
+ * pressed, as in 3D editors), with a mouse or a pen. Unhandled, the middle button starts the
+ * browser's autoscroll, which would scroll the page and run the reassembly by itself.
+ */
+export function turnsOrbit(button: number, pointerType: string): boolean {
+  return (button === 0 || button === 1) && pointerType !== 'touch';
+}
+
 export interface DragOrbit {
   /** Current offset, degrees. */
   readonly offset: OrbitOffset;
@@ -56,7 +65,8 @@ export interface DragOrbit {
 /**
  * Limited mouse orbit of the exploded view (BRIEF section 1, item 3): dragging on the scene
  * turns the camera round the diagram within the limits, and it returns on release. Only
- * mouse and pen drags; `isEnabled` says whether the exploded view is up.
+ * mouse and pen drags (turnsOrbit); `isEnabled` says whether the exploded view is up. The
+ * drag never moves the page scroll.
  */
 export function createDragOrbit(
   element: HTMLElement,
@@ -76,7 +86,7 @@ export function createDragOrbit(
   };
 
   const onDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || event.pointerType === 'touch' || !isEnabled()) {
+    if (!turnsOrbit(event.button, event.pointerType) || !isEnabled()) {
       return;
     }
     press = { id: event.pointerId, x: event.clientX, y: event.clientY, start: { ...offset } };

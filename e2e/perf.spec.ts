@@ -200,11 +200,13 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
   const started = Date.now();
   /*
    * On to the ride-off: the final screen holds the scroll until it has been up long enough
-   * (src/animation/final-guard.ts), so the wheel goes on until the ride-off starts.
+   * (src/animation/final-guard.ts), so the wheel goes on until the ride-off starts. The
+   * scene stops on the exploded view and glides the reassembly in its own time
+   * (src/core/scroll.ts), so the run takes ~45 s.
    */
   while (
     (await page.locator('html').getAttribute('data-state')) !== 'outro' &&
-    Date.now() - started < 40_000
+    Date.now() - started < 70_000
   ) {
     await page.mouse.wheel(0, 250);
     await page.waitForTimeout(40);
