@@ -38,6 +38,15 @@ html[data-scroll='free'] {
   height: 100%;
 }
 
+/* The text over the scene takes its colours from the studio behind it (tokens.css). */
+.hero,
+.callouts,
+.parts,
+.orbit-hint,
+.final {
+  color: var(--color-text);
+}
+
 /*
  * Text for screen readers only (src/ui/page-text.ts). Fixed, not absolute: the box stays in
  * the viewport, so a screen reader moving into it never scrolls the page, and the scroll

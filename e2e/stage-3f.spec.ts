@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import {
   DESKTOP_FRAME,
   HERO_FRAME,
+  OBSIDIAN_ONLY,
+  OBSIDIAN_STUDIO,
   PHOTO_FRAME,
   expectStudio,
   luma,
@@ -120,6 +122,7 @@ const FIXTURES: Readonly<Record<string, string>> = Object.fromEntries(
 test('the top light brightens the bike and keeps the black gloss and the dark studio', async ({
   page,
 }) => {
+  test.skip(!OBSIDIAN_STUDIO, OBSIDIAN_ONLY);
   test.setTimeout(240_000);
   for (const shot of SHOT_IDS) {
     await renderView(page, shot, SHOTS[shot], now(shot));

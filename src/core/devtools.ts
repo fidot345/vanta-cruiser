@@ -2,8 +2,8 @@ import GUI from 'lil-gui';
 import Stats from 'stats.js';
 import { Color } from 'three';
 import type { App } from '../app.ts';
-import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { QUALITY_TIERS, type QualityTier } from '../config/quality.ts';
+import { STUDIO_LOOK, studioLookValues } from '../scene/studio-look.ts';
 import { SCENE_COLOR_TOKENS, type SceneColorName } from './tokens.ts';
 
 /**
@@ -60,19 +60,20 @@ export function mountDevtools(app: App): () => void {
   lightFolder.add(lights.accentLeftFront, 'intensity', 0, 80, 0.1).name('accent left front');
 
   /*
-   * The obsidian studio: the tones as they show on screen (the scene takes their pre-images
-   * through AgX, and the shade behind the text follows the main tone), the glow's anchor and
-   * size, and the output dithering.
+   * The studio of the page (obsidian or light): the tones as they show on screen (the scene
+   * takes their pre-images through AgX, and the shade behind the text follows the main tone),
+   * the glow's anchor and size, and the output dithering.
    */
   const root = document.documentElement;
   const tokenOf = (name: SceneColorName): string => SCENE_COLOR_TOKENS[name];
+  const studioTones = studioLookValues(STUDIO_LOOK).tones;
   const tones = {
-    base: getComputedStyle(root).getPropertyValue(tokenOf(BACKDROP_CONFIG.tones.base)).trim(),
-    glow: getComputedStyle(root).getPropertyValue(tokenOf(BACKDROP_CONFIG.tones.glow)).trim(),
+    base: getComputedStyle(root).getPropertyValue(tokenOf(studioTones.base)).trim(),
+    glow: getComputedStyle(root).getPropertyValue(tokenOf(studioTones.glow)).trim(),
   };
   const applyTones = (): void => {
     backdrop.setTones(new Color(tones.base), new Color(tones.glow));
-    root.style.setProperty(tokenOf(BACKDROP_CONFIG.tones.base), tones.base);
+    root.style.setProperty(tokenOf(studioTones.base), tones.base);
   };
   const backdropFolder = gui.addFolder('Backdrop');
   backdropFolder.addColor(tones, 'base').name('main tone').onChange(applyTones);

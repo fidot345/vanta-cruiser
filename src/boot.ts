@@ -27,6 +27,7 @@ import {
 import type { ObjectId } from './bike/object-ids.ts';
 import { COPY } from './data/copy.ts';
 import { OBJECT_SPECS } from './data/specs.ts';
+import { driveInForLook, STUDIO_LOOK } from './scene/studio-look.ts';
 import { createFinalUi } from './ui/final.ts';
 import { createHeroUi } from './ui/hero.ts';
 import { createCallouts } from './ui/labels.ts';
@@ -84,13 +85,19 @@ function createScrollUi(
 
 /** Builds and runs the scene on a desktop with WebGL 2 (src/main.ts has checked both). */
 export async function boot({ container, ui, gate, loader }: BootOptions): Promise<void> {
+  /* The text over the scene takes the light studio's colours (tokens.css). */
+  if (STUDIO_LOOK === 'light') {
+    document.documentElement.dataset.studio = 'light';
+  }
   const scroll = createScrollLock();
   resetScroll();
 
   const search = window.location.search;
   const { cameraView, driveOutAt, scrollAt, introMode, still } = parsePageMode(search);
   const reducedMotion = window.matchMedia(REDUCED_MOTION).matches;
-  const plan = reducedMotion ? INTRO_CONFIG.reduced : INTRO_CONFIG.full;
+  const plan = reducedMotion
+    ? INTRO_CONFIG.reduced
+    : driveInForLook(INTRO_CONFIG.full, STUDIO_LOOK);
   const scrollPlan = reducedMotion ? DISASSEMBLY_CONFIG.reduced : DISASSEMBLY_CONFIG.full;
   const driveOutPlan = reducedMotion ? DRIVE_OUT_CONFIG.reduced : DRIVE_OUT_CONFIG.full;
   const scrollTimeline = buildScrollPlan({

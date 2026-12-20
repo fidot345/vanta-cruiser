@@ -7,6 +7,8 @@ import { SCROLL_PLANS, finalShare } from './scroll-plan.ts';
 import {
   DESKTOP_FRAME,
   HERO_FRAME,
+  OBSIDIAN_ONLY,
+  OBSIDIAN_STUDIO,
   READY_TIMEOUT,
   expectStudio,
   luma,
@@ -192,6 +194,7 @@ test('the final screen: the call to action in the middle, over the bike, its lin
 test('the final screen dims the light on the bike and the floor, not the studio backdrop', async ({
   page,
 }) => {
+  test.skip(!OBSIDIAN_STUDIO, OBSIDIAN_ONLY);
   test.setTimeout(120_000);
   await openStill(page, `scrollAt=${String(finalShare(FULL))}`, HERO_FRAME);
   await page.screenshot({ path: 'test-results/stage-6-final.png' });

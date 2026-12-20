@@ -17,6 +17,8 @@ export const TEST_COLORS: SceneColors = {
   graphite: new Color(0x1a1a1a),
   obsidian: new Color(0x080b10),
   obsidianGlow: new Color(0x111a23),
+  studio: new Color(0xd7d9dc),
+  studioGlow: new Color(0xf4f4f3),
   copper: new Color(0xb87333),
   copperLight: new Color(0xe0a070),
   text: new Color(0xf2f2f2),

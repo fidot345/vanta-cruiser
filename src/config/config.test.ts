@@ -110,6 +110,42 @@ describe('design tokens', () => {
     );
   });
 
+  it('keep the text over the light studio at 4.5 : 1 on its grey edges (WCAG AA)', () => {
+    const block = tokensCss.slice(tokensCss.indexOf(":root[data-studio='light']"));
+    expect(block.length).toBeLessThan(tokensCss.length);
+    const hex = (token: string): number[] => {
+      const digits = new RegExp(`${token}:\\s*#([0-9a-f]{6});`).exec(tokensCss)?.[1] ?? '';
+      return [0, 2, 4].map((at) => Number.parseInt(digits.slice(at, at + 2), 16));
+    };
+    const linear = (value: number): number => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r = 0, g = 0, b = 0]: readonly number[]): number =>
+      0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const contrast = (text: readonly number[], background: readonly number[]): number => {
+      const [high, low] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+      return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+    };
+    const ink = hex('--color-ink');
+    /* The grey edge of the studio as the vignette darkens it beside the parts list. */
+    const edge = hex('--color-studio').map((value) => value * 0.95);
+    expect(block).toMatch(/--color-text:\s*var\(--color-ink\);/);
+    expect(block).toMatch(/--color-copper-light:\s*var\(--color-copper-deep\);/);
+    expect(contrast(ink, edge)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex('--color-copper-deep'), edge)).toBeGreaterThanOrEqual(4.5);
+    for (const token of ['--color-text-muted', '--color-text-dim', '--color-text-done']) {
+      const match = new RegExp(`${token}:\\s*rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\);`).exec(
+        block,
+      );
+      const rgb = [match?.[1], match?.[2], match?.[3]].map(Number);
+      const alpha = Number(match?.[4]);
+      expect(rgb, token).toEqual(ink);
+      const shown = rgb.map((value, index) => value * alpha + (edge[index] ?? 0) * (1 - alpha));
+      expect(contrast(shown, edge), token).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('serve the font from our own domain', () => {
     expect(tokensCss).toContain("url('/fonts/InterVariable-latin.woff2')");
     expect(tokensCss).not.toMatch(/https?:\/\//);

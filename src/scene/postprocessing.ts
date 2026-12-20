@@ -23,6 +23,7 @@ import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import type { QualityPreset } from '../config/quality.ts';
 import type { BackdropGlowEffect } from './backdrop.ts';
+import { studioLookValues, type StudioLook } from './studio-look.ts';
 
 export interface PostFx {
   composer: EffectComposer;
@@ -41,7 +42,8 @@ export interface PostFx {
  * Chain: scene → N8AO → backdrop glow → depth of field → bloom + AgX tone mapping + vignette
  * + film noise, dithered on output. The glow has its own pass ahead of the DOF, so the blur
  * takes it along with the studio; DOF is a convolution effect, so it gets its own EffectPass;
- * the rest merge into one shader.
+ * the rest merge into one shader. The studio's look sets the exposure, the bloom threshold and
+ * the vignette (src/scene/studio-look.ts).
  */
 export function createPostFx(
   renderer: WebGLRenderer,
@@ -50,8 +52,9 @@ export function createPostFx(
   focusTarget: Vector3,
   size: { width: number; height: number },
   backdrop: BackdropGlowEffect,
-  options: { still: boolean },
+  options: { still: boolean; look: StudioLook },
 ): PostFx {
+  const look = studioLookValues(options.look);
   const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
 
@@ -75,7 +78,7 @@ export function createPostFx(
 
   const bloom = new BloomEffect({
     mipmapBlur: true,
-    luminanceThreshold: POSTFX_CONFIG.bloom.luminanceThreshold,
+    luminanceThreshold: look.bloomThreshold,
     luminanceSmoothing: POSTFX_CONFIG.bloom.luminanceSmoothing,
     intensity: POSTFX_CONFIG.bloom.intensity,
     radius: POSTFX_CONFIG.bloom.radius,
@@ -83,10 +86,10 @@ export function createPostFx(
   });
   const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   /* The AgX shader reads the renderer's exposure; the scene materials are not tone mapped. */
-  renderer.toneMappingExposure = POSTFX_CONFIG.toneMapping.exposure;
+  renderer.toneMappingExposure = look.exposure;
   const vignette = new VignetteEffect({
-    offset: POSTFX_CONFIG.vignette.offset,
-    darkness: POSTFX_CONFIG.vignette.darkness,
+    offset: look.vignette.offset,
+    darkness: look.vignette.darkness,
   });
   const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
   noise.blendMode.opacity.value = POSTFX_CONFIG.noise.opacity;

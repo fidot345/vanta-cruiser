@@ -13,7 +13,7 @@ import { TEST_COLORS, worldBox } from '../bike/test-utils.ts';
 import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import { createCamera } from '../core/camera.ts';
-import { createBackdrop } from './backdrop.ts';
+import { createBackdrop, createGlowUniforms } from './backdrop.ts';
 import { createStudio } from './stage.ts';
 import { agxToneMap } from './tone-mapping.ts';
 
@@ -27,9 +27,10 @@ const expectSame = (actual: Color, expected: Color, digits = 7): void => {
 };
 
 describe('obsidian backdrop', () => {
-  const studio = createStudio(TEST_COLORS, new Texture());
+  const glowUniforms = createGlowUniforms('obsidian');
+  const studio = createStudio(TEST_COLORS, new Texture(), 'obsidian', glowUniforms);
   const { camera } = createCamera(16 / 9);
-  const backdrop = createBackdrop(studio, camera, TEST_COLORS, EXPOSURE);
+  const backdrop = createBackdrop(studio, camera, TEST_COLORS, 'obsidian', glowUniforms);
   const base = TEST_COLORS[BACKDROP_CONFIG.tones.base];
   const glow = TEST_COLORS[BACKDROP_CONFIG.tones.glow];
 
@@ -48,6 +49,7 @@ describe('obsidian backdrop', () => {
       expectSame(floor.emissive, background);
       expect(floor.emissiveIntensity).toBe(1);
     }
+    expect(studio.reflective).toEqual([floor]);
   });
 
   it('lifts the studio to the glow tone behind the bike, in every channel', () => {
@@ -74,7 +76,13 @@ describe('obsidian backdrop', () => {
   it('centres the glow on its anchor and drops it while the anchor is behind the camera', () => {
     const look = new PerspectiveCamera(40, 16 / 9, 0.1, 60);
     const { anchor } = backdrop.effect;
-    const check = createBackdrop(studio, look, TEST_COLORS, EXPOSURE).effect;
+    const check = createBackdrop(
+      studio,
+      look,
+      TEST_COLORS,
+      'obsidian',
+      createGlowUniforms('obsidian'),
+    ).effect;
     const centre = (): Vector2 => {
       look.updateMatrixWorld();
       check.update();
