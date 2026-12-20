@@ -338,7 +338,8 @@ export const DISASSEMBLY_CONFIG = {
         fork: shot(70, 6, 3.2, 1.06, 0.64, 0),
         'triple-clamps': shot(74, 10, 2.5, 0.47, 1.08, 0.03),
         'fender-front': shot(66, 8, 2.5, 1.72, 1, 0),
-        'brake-front': shot(56, 8, 2.4, 1.77, 0.32, -0.46),
+        /** Further round the front than the fender's view, so the front wheel does not hide it. */
+        'brake-front': shot(45, 8, 2.4, 1.74, 0.32, -0.67),
         'brake-rear': shot(82, 8, 2.4, -1.68, 0.32, 0.49),
         'fender-rear': shot(96, 12, 2.6, -1.15, 1.09, 0),
         'tail-light': shot(104, 10, 2.3, -2, 0.84, 0),

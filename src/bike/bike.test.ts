@@ -18,6 +18,7 @@ import {
   BIKE_LAYOUT,
   BIKE_MATERIAL_CONFIG,
   BIKE_REFLECTIONS,
+  BRAKE_DIMENSIONS,
   ENGINE_DIMENSIONS,
   EXHAUST_DIMENSIONS,
   FORK_DIMENSIONS,
@@ -25,6 +26,7 @@ import {
   HANDLEBAR_DIMENSIONS,
   TYRES,
   WHEEL_DIMENSIONS,
+  WHEEL_FACE_DETAIL,
 } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import { LIGHTING_CONFIG } from '../config/lighting.ts';
@@ -41,6 +43,7 @@ import { seatSurface } from './shared/seat.ts';
 import {
   beltSeats,
   countTriangles,
+  meshBoxes,
   meshes,
   openEdges,
   splitNormals,
@@ -86,6 +89,54 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(LAYOUT.frontAxle.x - LAYOUT.rearAxle.x).toBeCloseTo(1.665, 6);
     const front = worldBox(bike.objects['wheel-front']);
     expect(front.max.z - front.min.z).toBeCloseTo(0.24, 2);
+  });
+
+  it('machines the front wheel face clear of its brake; the rear keeps the plain face', () => {
+    const front = bike.objects['wheel-front'];
+    const named = (name: string) => meshes(front).find((each) => each.name === name);
+    for (const part of ['lip', 'face', 'hub', 'hub-flange', 'hub-bolts', 'ribs']) {
+      expect(named(`wheel-front-${part}`), part).toBeDefined();
+    }
+    expect(meshes(bike.objects['wheel-rear']).map((each) => each.name)).toEqual([
+      'wheel-rear-tyre',
+      'wheel-rear-body',
+      'wheel-rear-rings',
+      'wheel-rear-inserts',
+    ]);
+    /* Points in the frame of the front axle, where both the wheel and its brake sit. */
+    const axle = LAYOUT.frontAxle;
+    const local = (box: Box3): Box3 => box.clone().translate(axle.clone().negate());
+    const boxesOf = (root: Mesh | undefined): Box3[] =>
+      root === undefined ? [] : meshBoxes(root).map(local);
+    const ribs = boxesOf(named('wheel-front-ribs'));
+    expect(ribs).toHaveLength(WHEEL_FACE_DETAIL.ribs.count);
+    expect(ribs.every((box) => box.min.z > 0)).toBe(true);
+    /* The brake side: the disc carrier over the hub and the caliper's inner half over the face. */
+    const brake = bike.objects['brake-front'];
+    const nearest = (part: string): number => {
+      const found = meshes(brake).find((each) => each.name === `brake-front-${part}`);
+      expect(found, part).toBeDefined();
+      return Math.min(...boxesOf(found).map((box) => -box.max.z));
+    };
+    const carrier = nearest('carrier');
+    const caliper = nearest('caliper-inner');
+    const caliperInner = BRAKE_DIMENSIONS.caliper.inner;
+    for (const part of ['lip', 'face', 'hub', 'hub-flange', 'hub-bolts']) {
+      const mesh = named(`wheel-front-${part}`);
+      const left = meshBoxes(mesh ?? front).map(local);
+      for (const box of left.filter((each) => each.min.z < 0)) {
+        expect(-box.min.z, part).toBeLessThan(carrier);
+      }
+      if (mesh !== undefined && !('isInstancedMesh' in mesh)) {
+        const position = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < position.count; i += 1) {
+          const p = new Vector3().fromBufferAttribute(position, i);
+          if (p.z < 0 && Math.hypot(p.x, p.y) > caliperInner) {
+            expect(-p.z, part).toBeLessThan(caliper);
+          }
+        }
+      }
+    }
   });
 
   it('stays within the 700k triangle budget (BRIEF 7.1)', () => {

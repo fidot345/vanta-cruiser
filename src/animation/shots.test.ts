@@ -1,10 +1,10 @@
-import { Box3, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, PerspectiveCamera, Raycaster, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { explodeObject } from '../bike/assembly.ts';
 import { createBike } from '../bike/bike.ts';
 import type { ObjectId } from '../bike/object-ids.ts';
-import { TEST_COLORS } from '../bike/test-utils.ts';
-import { DISASSEMBLY_CONFIG, type OrbitKey } from '../config/disassembly.ts';
+import { meshes, TEST_COLORS } from '../bike/test-utils.ts';
+import { DISASSEMBLY_CONFIG, DISASSEMBLY_LAYERS, type OrbitKey } from '../config/disassembly.ts';
 
 const DEG = Math.PI / 180;
 const { shots, wheelTurn } = DISASSEMBLY_CONFIG.full;
@@ -35,6 +35,63 @@ function cameraOf(key: OrbitKey, aspect: number): PerspectiveCamera {
 
 describe('close-ups of the disassembly (stage 5b)', () => {
   const bike = createBike(TEST_COLORS);
+
+  /**
+   * Share of a part that the camera of its close-up sees: rays from the camera to points
+   * of the part (every vertex of its meshes, thinned to about `samples`) whose first hit is
+   * the part itself. The scene is that of the part's step: every part before it off the bike
+   * and turned as the scroll scene turns it, the rest still on.
+   */
+  function visibleShare(id: ObjectId, samples: number): number {
+    const order = DISASSEMBLY_LAYERS.flatMap((layer) => layer.objects);
+    const before = order.slice(0, order.indexOf(id) + 1);
+    for (const each of before) {
+      explodeObject(bike.objects[each], each, 1);
+      bike.objects[each].rotation.set(0, (TURNS[each] ?? 0) * DEG, 0);
+    }
+    bike.group.updateMatrixWorld(true);
+    const key = KEYS.find(([each]) => each === id)?.[1];
+    if (key === undefined) {
+      throw new Error(`no close-up for ${id}`);
+    }
+    const camera = cameraOf(key, 1920 / 1080);
+    const part = bike.objects[id];
+    const points: Vector3[] = [];
+    /* Instanced details (bolts, bobbins) are left out: their vertices need each instance. */
+    for (const mesh of meshes(part).filter((each) => !('isInstancedMesh' in each))) {
+      const position = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < position.count; i += 1) {
+        points.push(new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld));
+      }
+    }
+    const stride = Math.max(1, Math.floor(points.length / samples));
+    const ofPart = (object: Object3D | null): boolean =>
+      object !== null && (object === part || ofPart(object.parent));
+    const raycaster = new Raycaster();
+    let seen = 0;
+    let total = 0;
+    for (let i = 0; i < points.length; i += stride) {
+      const point = points[i];
+      if (point === undefined) {
+        continue;
+      }
+      const direction = point.clone().sub(camera.position).normalize();
+      raycaster.set(camera.position, direction);
+      const [first] = raycaster.intersectObject(bike.group, true);
+      total += 1;
+      seen += first !== undefined && ofPart(first.object) ? 1 : 0;
+    }
+    for (const each of before) {
+      explodeObject(bike.objects[each], each, 0);
+      bike.objects[each].rotation.set(0, 0, 0);
+    }
+    bike.group.updateMatrixWorld(true);
+    return seen / total;
+  }
+
+  it('shows the front brake on its close-up, clear of the front wheel (step 19)', () => {
+    expect(visibleShare('brake-front', 400)).toBeGreaterThan(0.9);
+  });
 
   it('frames each part off the bike in the free part of the frame, beside the parts list', () => {
     for (const [width, height] of [

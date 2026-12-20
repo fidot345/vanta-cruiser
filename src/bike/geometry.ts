@@ -1145,6 +1145,22 @@ export function buttonBoltGeometry(): BufferGeometry {
 }
 
 /**
+ * Socket-head cap screw standing on the origin along +y: unit size 1 across the round head,
+ * 0.6 high, a chamfered top edge and a hex socket half the head across, 0.3 deep.
+ */
+export function socketBoltGeometry(): BufferGeometry {
+  const head = new LatheGeometry(
+    [new Vector2(0.5, 0), new Vector2(0.5, 0.54), new Vector2(0.44, 0.6), new Vector2(0.25, 0.6)],
+    16,
+  );
+  const socket = new LatheGeometry(
+    [new Vector2(0.289, 0.599), new Vector2(0.289, 0.3), new Vector2(0, 0.25)],
+    6,
+  );
+  return merge([head, socket]);
+}
+
+/**
  * Stack of superellipse rings along +z, skinned into a shell and closed by a fan at the
  * last ring: a domed oval cover, a trim ring, a backplate. `profile` is [inset, z] per
  * ring, the inset shrinking both half axes (negative grows them).

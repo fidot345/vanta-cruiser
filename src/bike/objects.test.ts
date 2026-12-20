@@ -1,13 +1,14 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { FORK_DIMENSIONS } from '../config/bike.ts';
 import { EXPLODE_CONFIG } from '../config/explode.ts';
 import { COPY } from '../data/copy.ts';
 import { OBJECT_SPECS } from '../data/specs.ts';
-import { ASSEMBLY } from './assembly.ts';
+import { ASSEMBLY, explodeObject } from './assembly.ts';
 import { createBike } from './bike.ts';
 import { GROUP_IDS, MAX_OBJECTS, OBJECT_IDS, type ObjectId } from './object-ids.ts';
 import { BIKE_OBJECTS } from './objects.ts';
-import { meshBoxes, overlapRatio, TEST_COLORS, worldBox } from './test-utils.ts';
+import { meshBoxes, meshes, overlapRatio, TEST_COLORS, worldBox } from './test-utils.ts';
 
 /**
  * Maker and model names that must never reach the site (AGENTS.md rule 7): motorcycle,
@@ -158,6 +159,50 @@ describe('object registry (BRIEF section 7)', () => {
       const box = worldBox(bike.objects[id]).expandByScalar(0.06);
       expect(box.containsPoint(new Vector3(...ASSEMBLY[id].point))).toBe(true);
     }
+  });
+
+  it('takes the front brake off clear of both fork legs, the fork already off (step 19)', () => {
+    /* The disc sits between the wheel and the left leg, 5 cm inboard of it: on its way out
+       to the left it must clear that leg's slider and axle lug before it reaches them. */
+    const fork = FORK_DIMENSIONS;
+    const slider = fork.sliderProfile.map(([radius, height]) => ({ radius, height }));
+    const sliderRadius = Math.max(...slider.map((point) => point.radius));
+    const from = Math.min(...slider.map((point) => point.height));
+    const to = Math.max(...slider.map((point) => point.height));
+    explodeObject(bike.objects.fork, 'fork', 1);
+    const brake = bike.objects['brake-front'];
+    let clearance = Infinity;
+    for (let k = 0; k <= 50; k += 1) {
+      explodeObject(brake, 'brake-front', k / 50);
+      bike.group.updateMatrixWorld(true);
+      for (const name of ['fork-leg-left', 'fork-leg-right']) {
+        const leg = bike.objects.fork.getObjectByName(name);
+        if (leg === undefined) {
+          throw new Error(`${name} missing`);
+        }
+        const toLeg = leg.matrixWorld.clone().invert();
+        for (const mesh of meshes(brake).filter((each) => !('isInstancedMesh' in each))) {
+          const position = mesh.geometry.getAttribute('position');
+          for (let i = 0; i < position.count; i += 1) {
+            /* Leg frame: y up the leg from the axle, the lug along z round the axle. */
+            const p = new Vector3()
+              .fromBufferAttribute(position, i)
+              .applyMatrix4(mesh.matrixWorld)
+              .applyMatrix4(toLeg);
+            if (p.y > from && p.y < to) {
+              clearance = Math.min(clearance, Math.hypot(p.x, p.z) - sliderRadius);
+            }
+            if (Math.abs(p.z) < fork.lug.length / 2) {
+              clearance = Math.min(clearance, Math.hypot(p.x, p.y) - fork.lug.radius);
+            }
+          }
+        }
+      }
+    }
+    explodeObject(brake, 'brake-front', 0);
+    explodeObject(bike.objects.fork, 'fork', 0);
+    bike.group.updateMatrixWorld(true);
+    expect(clearance).toBeGreaterThan(0.02);
   });
 
   it('separates neighbouring objects in the exploded view', () => {
