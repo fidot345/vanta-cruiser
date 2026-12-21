@@ -924,7 +924,7 @@ export function sweep(path: readonly Vector3[], options: SweepOptions): BufferGe
     for (let j = 0; j < radial; j += 1) {
       const a = i * ring + j;
       const b = a + ring;
-      indices.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
     }
   }
 
@@ -965,39 +965,6 @@ export function sweep(path: readonly Vector3[], options: SweepOptions): BufferGe
   geometry.setAttribute('normal', new Float32BufferAttribute(normalData, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
-  return geometry;
-}
-
-/**
- * Turns every triangle to face the way its vertex normals point; positions and normals stay.
- * The walls of `sweep` are wound the other way round: drawn one-sided, such a part shows the
- * inside of its far wall, whose normals point away from the camera, so the clear coat mirrors
- * the studio at full strength, as at a grazing angle, and a black lacquer reads as an even grey.
- */
-export function faceNormals(geometry: BufferGeometry): BufferGeometry {
-  const { index } = geometry;
-  if (index === null) {
-    throw new Error('faceNormals needs an indexed geometry');
-  }
-  const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const corners = [new Vector3(), new Vector3(), new Vector3()] as const;
-  const [a, b, c] = corners;
-  const outward = new Vector3();
-  const each = new Vector3();
-  for (let t = 0; t < index.count; t += 3) {
-    outward.set(0, 0, 0);
-    corners.forEach((corner, k) => {
-      const i = index.getX(t + k);
-      corner.fromBufferAttribute(position, i);
-      outward.add(each.fromBufferAttribute(normal, i));
-    });
-    if (b.sub(a).cross(c.sub(a)).dot(outward) < 0) {
-      const second = index.getX(t + 1);
-      index.setX(t + 1, index.getX(t + 2));
-      index.setX(t + 2, second);
-    }
-  }
   return geometry;
 }
 

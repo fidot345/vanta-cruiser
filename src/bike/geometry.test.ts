@@ -5,13 +5,12 @@ import {
   crown,
   crownNormal,
   denseSlab,
-  faceNormals,
   roundedHullPlate,
   roundedRect,
   sweep,
   type HeightField,
 } from './geometry.ts';
-import { openEdges, splitNormals } from './test-utils.ts';
+import { facing, openEdges, splitNormals } from './test-utils.ts';
 
 /** Test panel: a 200 × 100 mm rounded rectangle with a rounded slot through it. */
 const panel = () => {
@@ -162,35 +161,23 @@ describe('crown', () => {
   });
 });
 
-describe('face normals', () => {
-  /** Triangles turned against the normals of their corners. */
-  const insideOut = (geometry: BufferGeometry): number =>
-    triangles(geometry).filter(({ p: [a, b, c], n }) => {
-      if (a === undefined || b === undefined || c === undefined) {
-        return true;
-      }
-      const facing = b.clone().sub(a).cross(c.clone().sub(a));
-      return facing.dot(n.reduce((sum, each) => sum.add(each), new Vector3())) < 0;
-    }).length;
-  const bar = () =>
-    sweep([new Vector3(0, 0.2, 0), new Vector3(0, 0, 0)], {
-      radius: 0.02,
-      radiusB: 0.08,
-      radial: 16,
-      caps: true,
-    });
+describe('sweep', () => {
+  /* Session 31c-2: its walls were wound inwards while its normals and caps faced outwards. */
+  const bend = [new Vector3(0, 0.2, 0), new Vector3(0, 0, 0), new Vector3(0.1, -0.1, 0.05)];
+  const ring = Array.from({ length: 48 }, (_, k) => {
+    const angle = (k / 48) * Math.PI * 2;
+    return new Vector3(Math.cos(angle) * 0.2, Math.sin(angle) * 0.2, 0);
+  });
 
-  it('turns the walls of a sweep outwards and keeps its caps, points and normals', () => {
-    const plain = bar();
-    const turned = faceNormals(bar());
-    expect(insideOut(plain)).toBe(32);
-    expect(insideOut(turned)).toBe(0);
-    for (const name of ['position', 'normal', 'uv']) {
-      expect(turned.getAttribute(name).array).toEqual(plain.getAttribute(name).array);
-    }
-    /* Once turned, it stays. */
-    const order = Array.from(turned.index?.array ?? []);
-    expect(Array.from(faceNormals(turned).index?.array ?? [])).toEqual(order);
+  it.each([
+    ['a round tube', sweep(bend, { radius: 0.01, radial: 16 })],
+    ['an oval bar with caps', sweep(bend, { radius: 0.01, radiusB: 0.03, radial: 16, caps: true })],
+    ['a tapering lever', sweep(bend, { radius: (t) => 0.02 - 0.015 * t, radial: 12, caps: true })],
+    ['a closed belt', sweep(ring, { radius: 0.02, radiusB: 0.004, radial: 12, closed: true })],
+  ])('faces outwards: %s', (_, geometry) => {
+    const { against, volume } = facing(geometry);
+    expect(against).toBe(0);
+    expect(volume).toBeGreaterThan(0);
   });
 });
 

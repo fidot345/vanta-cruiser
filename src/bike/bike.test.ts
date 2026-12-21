@@ -12,6 +12,7 @@ import {
   Vector2,
   Vector3,
   type BufferGeometry,
+  type MeshPhysicalMaterial,
 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
@@ -44,6 +45,8 @@ import { seatSurface } from './shared/seat.ts';
 import {
   beltSeats,
   countTriangles,
+  facing,
+  insideOut,
   meshBoxes,
   meshes,
   openEdges,
@@ -70,6 +73,59 @@ describe('bike model (stage 3e lower engine)', () => {
         expect(Array.from(position.array).every(Number.isFinite)).toBe(true);
       }
     }
+  });
+
+  it('draws every part from the outside, none inside out', () => {
+    /*
+     * Two open sheets have no outside to measure a volume from: the bowl of the headlight's
+     * reflector, seen from inside, and the panel lying on the seat. They face the viewer.
+     */
+    const sheets: Readonly<Record<string, Vector3>> = {
+      'headlight-reflector': new Vector3(1, 0, 0),
+      'seat-panel': new Vector3(0, 1, 0),
+    };
+    bike.group.updateWorldMatrix(true, true);
+    const all = meshes(bike.group);
+    const found = all
+      .filter((mesh) => !(mesh.name in sheets))
+      .flatMap((mesh) => {
+        const reason = insideOut(mesh);
+        return reason === null ? [] : [`${mesh.name}: ${reason}`];
+      });
+    expect(found).toEqual([]);
+    for (const [name, viewer] of Object.entries(sheets)) {
+      const sheet = all.find((mesh) => mesh.name === name);
+      if (sheet === undefined) {
+        throw new Error(`${name} missing`);
+      }
+      const { against, toward } = facing(sheet.geometry);
+      expect(against, name).toBe(0);
+      expect(toward.transformDirection(sheet.matrixWorld).dot(viewer), name).toBeGreaterThan(0.9);
+    }
+  });
+
+  it('softens the coats of long thin parts: the bar, the belt guard and the levers', () => {
+    /* Session 31c-2: turned outwards, they caught the lamps as a blown-out spot or as beads. */
+    const { lacquer, leverChrome, paint, darkChrome } = bike.materials;
+    const users = (material: MeshPhysicalMaterial): string[] =>
+      meshes(bike.group)
+        .filter((mesh) => mesh.material === material)
+        .map((mesh) => mesh.name)
+        .sort();
+    expect(users(lacquer)).toEqual([
+      'belt-guard',
+      'belt-guard-lip',
+      'handlebar-bar',
+      'handlebar-bar-left',
+      'handlebar-bar-right',
+    ]);
+    expect(users(leverChrome)).toEqual(['handlebar-lever', 'handlebar-lever']);
+    expect(lacquer.clearcoat).toBe(BIKE_MATERIAL_CONFIG.lacquer.clearcoat);
+    expect(lacquer.clearcoat).toBeLessThan(paint.clearcoat);
+    expect(lacquer.clearcoatRoughness).toBeGreaterThan(paint.clearcoatRoughness);
+    expect(leverChrome.roughness).toBe(BIKE_MATERIAL_CONFIG.leverChrome.roughness);
+    expect(leverChrome.roughness).toBeGreaterThan(darkChrome.roughness);
+    expect(leverChrome.color.equals(darkChrome.color)).toBe(true);
   });
 
   it('has real-scale proportions', () => {

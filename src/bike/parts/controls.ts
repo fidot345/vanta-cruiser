@@ -119,7 +119,7 @@ export function createControls(materials: BikeMaterials): Group {
         radial: 12,
         caps: true,
       }),
-      materials.darkChrome,
+      materials.leverChrome,
       controls,
     );
     const pivot = mesh(

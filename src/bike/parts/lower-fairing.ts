@@ -8,7 +8,6 @@ import {
   degToRad,
   denseSlab,
   densify,
-  faceNormals,
   instanced,
   mesh,
   placement,
@@ -178,21 +177,16 @@ export function createLowerFairing(materials: BikeMaterials): Group {
   const [noseTop, noseBottom] = d.nose.span;
   mesh(
     'lower-fairing-nose',
-    faceNormals(
-      sweep(
-        densify([new Vector3(d.noseX, noseTop, 0), new Vector3(d.noseX, noseBottom, 0)], 0.02),
-        {
-          radius: d.nose.depth,
-          radiusB: (t) =>
-            d.noseHalfWidth +
-            d.thickness / 2 +
-            bow(noseTop + (noseBottom - noseTop) * t) * Math.cos(yaw),
-          normalHint: new Vector3(1, 0, 0),
-          radial: 32,
-          caps: true,
-        },
-      ),
-    ),
+    sweep(densify([new Vector3(d.noseX, noseTop, 0), new Vector3(d.noseX, noseBottom, 0)], 0.02), {
+      radius: d.nose.depth,
+      radiusB: (t) =>
+        d.noseHalfWidth +
+        d.thickness / 2 +
+        bow(noseTop + (noseBottom - noseTop) * t) * Math.cos(yaw),
+      normalHint: new Vector3(1, 0, 0),
+      radial: 32,
+      caps: true,
+    }),
     materials.fairingNose,
     group,
   );

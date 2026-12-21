@@ -791,11 +791,11 @@ export const TANK_DIMENSIONS = {
         [0.0034, 0.0028],
       ] satisfies readonly Pair[],
       lens: [
-        [0, 0.0034],
-        [0.0026, 0.003],
-        [0.0036, 0.0018],
-        [0.0036, 0],
         [0, 0],
+        [0.0036, 0],
+        [0.0036, 0.0018],
+        [0.0026, 0.003],
+        [0, 0.0034],
       ] satisfies readonly Pair[],
     },
   },
@@ -2423,15 +2423,17 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.03,
   },
   /**
-   * Gloss black lacquer on thin tubes (the bar): the same coat as the paint, but it mirrors
-   * the studio more softly (BIKE_REFLECTIONS) so a 1 in tube reads black, not chrome.
+   * Gloss black lacquer on long thin parts (the bar, the belt guard): a thinner, softer coat
+   * than the paint. It mirrors the studio more weakly (BIKE_REFLECTIONS), so a 1 in tube
+   * reads black, not chrome, and a lamp runs along it as one line of light instead of a
+   * blown-out spot with a glow.
    */
   lacquer: {
     roughness: 0.18,
     metalness: 0,
-    specularIntensity: 0.35,
-    clearcoat: 1,
-    clearcoatRoughness: 0.04,
+    specularIntensity: 0.2,
+    clearcoat: 0.4,
+    clearcoatRoughness: 0.12,
   },
   /**
    * Deep gloss black, the tank lacquer look, on the parts marked in the hero view: triple
@@ -2499,8 +2501,13 @@ export const BIKE_MATERIAL_CONFIG = {
   },
   /** Matte black: gaskets, seams, rubber-coated brackets. */
   matte: { roughness: 0.62, metalness: 0, specularIntensity: 0.6 },
-  /** Black chrome: fork tubes, axle nuts, bolts, levers, mirror backs. */
+  /** Black chrome: fork tubes, axle nuts, bolts, mirror backs. */
   darkChrome: { roughness: 0.09, metalness: 1 },
+  /**
+   * Black chrome of the brake and clutch levers, a little softer: on a lever a few pixels
+   * thick the mirror-sharp highlight broke up into beads, like a twisted cord.
+   */
+  leverChrome: { roughness: 0.2, metalness: 1 },
   /** Polished copper: wheel inserts, pin stripes, pushrod tubes, accents. */
   copper: { roughness: 0.26, metalness: 1 },
   /** Brake disc steel, lightly brushed; also the bright-cut lip of the front wheel. */
@@ -2579,6 +2586,7 @@ export const BIKE_REFLECTIONS = {
   satin: 0.3,
   matte: 0.3,
   darkChrome: 1,
+  leverChrome: 1,
   copper: 1.1,
   steel: 0.9,
   billet: 0.3,

@@ -209,7 +209,8 @@ function createBeltTeeth(): BeltTeeth {
   const point = new Vector3();
   const along = new Vector3();
   const inward = new Vector3();
-  const across = new Vector3(0, 0, belt.halfWidth * 1.9);
+  /* Along × inward: a right-handed frame, or the teeth would be drawn inside out. */
+  const across = new Vector3(0, 0, -belt.halfWidth * 1.9);
   const matrix = new Matrix4();
   const lift = belt.halfThickness + t.height / 2 - 0.0004;
 
@@ -367,7 +368,7 @@ export function createBeltDrive(materials: BikeMaterials): Group {
       radial: 16,
       caps: true,
     }),
-    materials.gloss,
+    materials.lacquer,
     group,
   );
   /* Rolled lip along the guard's outer edge, turned down over the belt. */
@@ -379,7 +380,7 @@ export function createBeltDrive(materials: BikeMaterials): Group {
       radial: 10,
       caps: true,
     }),
-    materials.gloss,
+    materials.lacquer,
     group,
   );
   return group;

@@ -158,6 +158,82 @@ export function splitNormals(geometry: BufferGeometry): number {
   return split.size;
 }
 
+/** Which way the triangles of a geometry face, summed over its surface: see facing. */
+export interface Facing {
+  /** Share of the area wound against the vertex normals. */
+  against: number;
+  /** Signed volume about the centre of the box: below 0 the surface faces inwards. */
+  volume: number;
+  /** Sum of the triangles' area vectors: the way an open sheet faces. */
+  toward: Vector3;
+}
+
+export function facing(geometry: BufferGeometry): Facing {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const count = geometry.index?.count ?? position.count;
+  const centre = new Box3().setFromArray(position.array).getCenter(new Vector3());
+  const corners = [new Vector3(), new Vector3(), new Vector3()] as const;
+  const [a, b, c] = corners;
+  const ab = new Vector3();
+  const face = new Vector3();
+  const outward = new Vector3();
+  const each = new Vector3();
+  const toward = new Vector3();
+  let area = 0;
+  let against = 0;
+  let volume = 0;
+  for (let t = 0; t < count; t += 3) {
+    outward.set(0, 0, 0);
+    corners.forEach((corner, k) => {
+      const i = geometry.index?.getX(t + k) ?? t + k;
+      corner.fromBufferAttribute(position, i).sub(centre);
+      outward.add(each.fromBufferAttribute(normal, i));
+    });
+    /* Half the cross product of two sides: as long as the triangle is large. */
+    face.crossVectors(ab.subVectors(b, a), each.subVectors(c, a)).multiplyScalar(0.5);
+    const size = face.length();
+    area += size;
+    against += face.dot(outward) < 0 ? size : 0;
+    volume += face.dot(a) / 3;
+    toward.add(face);
+  }
+  return { against: against / area, volume, toward };
+}
+
+/**
+ * The part of a mesh's area that may be wound against its smooth normals: slivers in tight
+ * bends, and the folds in the flat middle of the air cleaner's cover and plate (10 %), which
+ * lie under faces that are drawn. A part built inside out has more than half its area so.
+ */
+const FOLDED = 0.2;
+
+/**
+ * What draws a mesh inside out, or null. Materials are one-sided, so such a part shows the
+ * inside of its far wall with the normals turned away from the camera, and a black lacquer
+ * reads as an even grey. three.js turns the faces of a mirrored mesh back, but not those of a
+ * mirrored instance.
+ */
+export function insideOut(mesh: Mesh): string | null {
+  const { against, volume } = facing(mesh.geometry);
+  if (against > FOLDED) {
+    return `${(against * 100).toFixed(0)} % of the area is wound against the normals`;
+  }
+  if (volume < 0) {
+    return 'the whole surface faces inwards';
+  }
+  if (isInstanced(mesh)) {
+    const instance = new Matrix4();
+    for (let index = 0; index < mesh.count; index += 1) {
+      mesh.getMatrixAt(index, instance);
+      if (instance.determinant() < 0) {
+        return `instance ${String(index)} is mirrored`;
+      }
+    }
+  }
+  return null;
+}
+
 /** How the belt's teeth sit on the rear pulley: see beltSeats. */
 export interface BeltSeats {
   /** Corners of the pulley's groove roots round one turn: two per groove. */
