@@ -8,13 +8,13 @@ export interface LightStudioConfig {
    */
   enabled: boolean;
   /**
-   * Colour tokens (src/core/tokens.ts) of the studio's light grey edges and of the white middle
+   * Colour tokens (src/core/tokens.ts) of the studio's grey edges and of the light grey middle
    * behind the bike, as they show on screen at the rest exposure where the vignette leaves the
-   * frame untouched. The floor takes the same tones, so it has no horizon.
+   * frame untouched. The floor starts from the same tones at the horizon, so none shows.
    */
   tones: Readonly<{ base: SceneColorName; glow: SceneColorName }>;
   glow: Readonly<{
-    /** Half-width and half-height of the white middle on screen, in frame heights. */
+    /** Half-width and half-height of the light middle on screen, in frame heights. */
     radius: Readonly<{ x: number; y: number }>;
     /**
      * View depths, metres, over which the glow pass lifts the scene to the backdrop's glow
@@ -32,6 +32,19 @@ export interface LightStudioConfig {
      * so its edge stays far beyond the glow's depth range.
      */
     size: number;
+    /**
+     * The grey of the floor against the backdrop, so the bike reads as standing on a surface.
+     * It comes in from nothing at the horizon, so none shows.
+     */
+    shade: Readonly<{
+      /** How much of the studio's scene light the floor takes away where it is greyest, 0…1. */
+      strength: number;
+      /**
+       * Sine of the angle below the horizon, as the camera sees the floor, at which it is
+       * greyest. The floor also turns back into the backdrop over glow.depth.
+       */
+      slope: number;
+    }>;
   }>;
   /** The soft shadow of the bike on the floor, from the lights that cast shadows (lighting.ts). */
   shadow: Readonly<{
@@ -62,17 +75,18 @@ export interface LightStudioConfig {
    */
   exposure: number;
   /**
-   * Bloom threshold in linear scene light. The white studio is a pre-image through AgX of about
-   * 4–6: the threshold stays above it, so only the lamp and the brightest highlights glow.
+   * Bloom threshold in linear scene light. The studio's light middle is a pre-image through AgX
+   * of about 1.3 (4–6 for a white one): the threshold stays above both, so only the lamp and the
+   * brightest highlights glow.
    */
   bloom: Readonly<{ luminanceThreshold: number }>;
   /** A lighter vignette than the obsidian studio's: it only greys the corners. */
   vignette: Readonly<{ offset: number; darkness: number }>;
   /**
-   * The full drive-in (the reduced-motion fade stays as it is). The white studio is some hundred
+   * The full drive-in (the reduced-motion fade stays as it is). The light studio is some hundred
    * times brighter than the obsidian one, so at the obsidian studio's flash exposure it already
    * shows mid grey: here the headlight flashes in a studio still dark, and then the studio
-   * lights come up to white.
+   * lights come up.
    */
   driveIn: Readonly<{
     /** The exposure, in place of INTRO_CONFIG.full.tracks.exposure. */
@@ -86,18 +100,18 @@ export interface LightStudioConfig {
 }
 
 /**
- * Light studio (session 31): a white photo studio behind the bike only, the rest of the site
- * as it was. White in the middle behind the bike, light grey towards the edges, and a floor in
- * the same tones that runs into the backdrop without a horizon, with a soft shadow under the
- * bike. The numbers are the customer's to tune; the colours live in tokens.css.
+ * Light studio (session 31, calmer in 31b): a light grey photo studio behind the bike only, the
+ * rest of the site as it was. Lightest in the middle behind the bike, greyer towards the edges,
+ * and a floor a little greyer still that runs into the backdrop without a horizon, with a soft
+ * shadow under the bike. The numbers are the customer's to tune; the colours live in tokens.css.
  */
 export const LIGHT_STUDIO_CONFIG: Readonly<LightStudioConfig> = {
   enabled: true,
   tones: { base: 'studio', glow: 'studioGlow' },
   glow: { radius: { x: 1.25, y: 0.85 }, depth: { near: 12, far: 40 } },
-  floor: { size: 100 },
+  floor: { size: 100, shade: { strength: 0.34, slope: 0.16 } },
   shadow: {
-    strength: 0.96,
+    strength: 0.82,
     softness: 0.04,
     bake: { size: 256, taps: 4 },
   },

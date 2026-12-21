@@ -17,13 +17,13 @@ import {
 } from './stills.ts';
 
 /**
- * Stage 10 (session 31), the light studio behind the bike (LIGHT_STUDIO_CONFIG.enabled):
- * - a white middle that greys towards the edges, a floor that meets it without a horizon and
- *   a soft shadow under the bike;
+ * Stage 10 (sessions 31 and 31b), the light studio behind the bike (LIGHT_STUDIO_CONFIG.enabled):
+ * - a light grey middle that greys towards the edges, a floor a little greyer that meets it
+ *   without a horizon and a soft shadow under the bike;
  * - the text over the scene in dark ink (tokens.css, :root[data-studio='light']), the rest of
  *   the page in its own colours.
- * Previews in docs/previews/stage-10-*.png. The stills before this stage
- * (stage-10-before-*.png) were taken once from a build of main, so later runs keep them.
+ * Previews in docs/previews/stage-10b-*.png; the sheet sets them beside the stills of
+ * session 31 (stage-10-*.png), which later runs keep.
  */
 
 const PREVIEWS = 'docs/previews';
@@ -42,6 +42,14 @@ const SIDE_STRIP: Rect = [20, 300, 380, 775];
 const UNDER_ENGINE: Rect = [1000, 920, 150, 15];
 const FLOOR_LEFT: Rect = [60, 920, 150, 15];
 const FLOOR_RIGHT: Rect = [1700, 920, 150, 15];
+/**
+ * Hero frame: the studio as far above the middle of the frame as FLOOR_LEFT and FLOOR_RIGHT
+ * are below it. The glow and the vignette are the same there, so only the floor's grey differs.
+ */
+const MIRROR_LEFT: Rect = [60, 145, 150, 15];
+const MIRROR_RIGHT: Rect = [1700, 145, 150, 15];
+/** Exploded view: the studio left of the parts, over the horizon and the floor below it. */
+const EXPLODED_STRIP: Rect = [20, 60, 300, 840];
 /** Hero frame: the studio above the bike, middle and left edge. */
 const TOP_MIDDLE: Rect = [900, 20, 120, 40];
 const LEFT_EDGE: Rect = [10, 520, 60, 40];
@@ -66,7 +74,7 @@ async function rowLumas(page: Page, src: string, [x, y, w, h]: Rect): Promise<nu
 
 test.skip(!LIGHT_STUDIO_CONFIG.enabled, 'the light studio is off (src/config/studio.ts)');
 
-test('the light studio: a white middle, grey edges, no horizon, a soft shadow under the bike', async ({
+test('the light studio: a calm grey, a greyer floor, no horizon, a soft shadow under the bike', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -77,7 +85,7 @@ test('the light studio: a white middle, grey edges, no horizon, a soft shadow un
       timeout: READY_TIMEOUT,
     });
     await nextFrames(page);
-    await page.screenshot({ path: `${PREVIEWS}/stage-10-${name}.png` });
+    await page.screenshot({ path: `${PREVIEWS}/stage-10b-${name}.png` });
   }
 
   await expect(page.locator('html')).toHaveAttribute('data-studio', 'light');
@@ -97,8 +105,8 @@ test('the light studio: a white middle, grey edges, no horizon, a soft shadow un
     page,
     Object.fromEntries(
       STILLS.flatMap(([name]) => [
-        [`before-${name}.png`, `${PREVIEWS}/stage-10-before-${name}.png`],
-        [`after-${name}.png`, `${PREVIEWS}/stage-10-${name}.png`],
+        [`before-${name}.png`, `${PREVIEWS}/stage-10-${name}.png`],
+        [`after-${name}.png`, `${PREVIEWS}/stage-10b-${name}.png`],
       ]),
     ),
   );
@@ -108,7 +116,7 @@ test('the light studio: a white middle, grey edges, no horizon, a soft shadow un
       sources: [fixture('before', name), fixture('after', name)],
       frame: HERO_FRAME,
     })),
-    `${PREVIEWS}/stage-10-sheet.png`,
+    `${PREVIEWS}/stage-10b-sheet.png`,
   );
 
   const hero = fixture('after', 'hero');
@@ -118,26 +126,43 @@ test('the light studio: a white middle, grey edges, no horizon, a soft shadow un
   const under = await colourOf(UNDER_ENGINE);
   const left = await colourOf(FLOOR_LEFT);
   const right = await colourOf(FLOOR_RIGHT);
-  const rows = await rowLumas(page, hero, SIDE_STRIP);
-  const jump = Math.max(...rows.slice(1).map((value, i) => Math.abs(value - (rows[i] ?? 0))));
+  const mirrorLeft = await colourOf(MIRROR_LEFT);
+  const mirrorRight = await colourOf(MIRROR_RIGHT);
+  const largestStep = async (src: string, rect: Rect): Promise<number> => {
+    const rows = await rowLumas(page, src, rect);
+    return Math.max(...rows.slice(1).map((value, i) => Math.abs(value - (rows[i] ?? 0))));
+  };
+  const jump = await largestStep(hero, SIDE_STRIP);
+  const explodedJump = await largestStep(fixture('after', 'exploded'), EXPLODED_STRIP);
   const floor = Math.min(luma(left), luma(right));
   await note(
     'light studio in the hero',
     [
       `studio above the bike ${rgbText(top)}, at the left edge ${rgbText(edge)}`,
       `floor under the engine ${rgbText(under)}, beside the bike ${rgbText(left)} | ${rgbText(right)}`,
-      `largest step between two rows beside the bike ${jump.toFixed(2)}`,
+      `studio as far above the middle ${rgbText(mirrorLeft)} | ${rgbText(mirrorRight)}`,
+      `largest step between two rows beside the bike ${jump.toFixed(2)}, exploded ${explodedJump.toFixed(2)}`,
     ].join('\n'),
   );
-  // Session 31, quality high: above the bike luma 235.3, left edge 227.9; under the engine
-  // 191.7 against 217.3 and 219.9 beside the bike; largest row step 0.41.
-  expect(luma(top)).toBeGreaterThan(225);
-  expect(luma(edge)).toBeGreaterThan(200);
+  // Session 31b, quality high: above the bike luma 210.7 (235.3 in session 31), left edge 204.7
+  // (227.9); under the engine 158.7 against 187.1 and 188.9 beside the bike, where the studio
+  // mirrored above is 196.0 and 197.9; largest row step 0.55, exploded view 0.56.
+  expect(luma(top)).toBeGreaterThan(200);
+  expect(luma(top)).toBeLessThan(222);
+  expect(luma(edge)).toBeGreaterThan(190);
   expect(luma(top)).toBeGreaterThan(luma(edge));
   for (const colour of [top, edge, left, right]) {
     expect(Math.max(...colour) - Math.min(...colour)).toBeLessThan(6);
   }
+  for (const [ground, studio] of [
+    [left, mirrorLeft],
+    [right, mirrorRight],
+  ] as const) {
+    expect(luma(studio) - luma(ground)).toBeGreaterThan(4);
+    expect(luma(studio) - luma(ground)).toBeLessThan(20);
+  }
   expect(jump).toBeLessThan(1.2);
+  expect(explodedJump).toBeLessThan(1.2);
   expect(luma(under)).toBeLessThan(floor * 0.94);
   expect(luma(under)).toBeGreaterThan(floor * 0.75);
 });

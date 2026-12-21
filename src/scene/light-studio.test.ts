@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createBike } from '../bike/bike.ts';
 import { TEST_COLORS, worldBox } from '../bike/test-utils.ts';
 import { BACKDROP_CONFIG } from '../config/backdrop.ts';
+import { BIKE_LAYOUT } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import { DISASSEMBLY_CONFIG } from '../config/disassembly.ts';
 import { INTRO_CONFIG } from '../config/intro.ts';
@@ -110,7 +111,7 @@ describe('light studio', () => {
     throw new Error('no background colour');
   }
 
-  it('shows its grey edge tone and its white middle, lighter in every channel', () => {
+  it('shows its grey edge tone and its light middle, lighter in every channel', () => {
     expectSame(onScreen(background), TEST_COLORS.studio);
     const { lift } = backdrop.effect;
     expect(Math.min(lift.r, lift.g, lift.b)).toBeGreaterThan(0);
@@ -152,6 +153,30 @@ describe('light studio', () => {
     /* A blur of several texels of the baked target, each texel over a whole block of taps. */
     expect(softness * bake.size).toBeGreaterThanOrEqual(4);
     expect(bake.taps).toBeGreaterThanOrEqual(2);
+  });
+
+  it('greys the floor a little under the bike, from nothing at the horizon', () => {
+    const { strength, slope } = LIGHT_STUDIO_CONFIG.floor.shade;
+    const floor = studio.floor.material;
+    expect(floor).toBeInstanceOf(ShaderMaterial);
+    if (floor instanceof ShaderMaterial) {
+      expect(floor.uniforms.shadeStrength?.value).toBe(strength);
+      expect(floor.uniforms.shadeSlope?.value).toBe(slope);
+    }
+    /* A step down from the backdrop on screen that the eye takes for a surface, not a band. */
+    const { lift } = backdrop.effect;
+    for (const tone of [background.clone(), background.clone().add(lift)]) {
+      const level = (color: Color): number => onScreen(color).convertLinearToSRGB().g * 255;
+      const step = level(tone) - level(tone.clone().multiplyScalar(1 - strength));
+      expect(step).toBeGreaterThan(6);
+      expect(step).toBeLessThan(24);
+    }
+    /* In the hero the floor has taken over half of its grey where both tyres stand on it. */
+    const { x, y, z } = CAMERA_CONFIG.views.threeQuarter.position;
+    for (const wheel of [BIKE_LAYOUT.wheelbase / 2, -BIKE_LAYOUT.wheelbase / 2]) {
+      const t = Math.min(y / Math.hypot(x - wheel, y, z) / slope, 1);
+      expect(t * t * (3 - 2 * t)).toBeGreaterThan(0.5);
+    }
   });
 
   it('meets the backdrop at the floor edge every camera sees, past the glow range', () => {
@@ -200,7 +225,7 @@ describe('light studio', () => {
     expect(farthest).toBeLessThan(LIGHT_STUDIO_CONFIG.glow.depth.near);
   });
 
-  it('keeps the white studio out of the bloom and the headlight flashes in it', () => {
+  it('keeps the studio out of the bloom and the headlight flashes in it', () => {
     const white = sceneColorForDisplay(TEST_COLORS.studioGlow, LIGHT.exposure);
     expect(luma([white.r, white.g, white.b])).toBeLessThan(LIGHT.bloomThreshold);
     for (const tier of QUALITY_TIERS) {
@@ -219,7 +244,7 @@ describe('light studio', () => {
     const white = sceneColorForDisplay(TEST_COLORS.studioGlow, LIGHT.exposure);
     const shown = (value: number, share: number): number =>
       luma(agxToneMap([value, value, value], LIGHT.exposure * share));
-    /* At the obsidian studio's flash exposure the white studio would already show mid grey. */
+    /* At the obsidian studio's flash exposure the light studio would already show mid grey. */
     const obsidianFlash = INTRO_CONFIG.full.tracks.exposure.steps[0].to;
     expect(shown(white.g, obsidianFlash)).toBeGreaterThan(0.1);
     /* Here it stays a dark grey, no lighter than #303030 on screen (linear 0.03). */

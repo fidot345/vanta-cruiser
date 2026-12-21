@@ -15,10 +15,11 @@ import { createFloorShadow } from './floor-shadow.ts';
  * The floor of the light studio: the backdrop itself laid on the ground. Unlit, it shows at
  * each pixel the tone the backdrop shows there (the main tone plus the glow behind the bike,
  * src/scene/backdrop.ts), so it meets the backdrop without a horizon at any distance and in
- * any light. Only the shadows of the lights that cast them take some of it away, blurred wide
- * like the shadow of a softbox (baked once a frame, src/scene/floor-shadow.ts). The backdrop's
- * glow pass adds the glow at the fog's share of the depth; this shader adds the rest, so the
- * sum is the backdrop's tone.
+ * any light. Towards the camera it greys a little, so the bike reads as standing on it: by the
+ * angle below the horizon, from nothing at the horizon itself. Only the shadows of the lights
+ * that cast them take more of it away, blurred wide like the shadow of a softbox (baked once a
+ * frame, src/scene/floor-shadow.ts). The backdrop's glow pass adds the glow at the fog's share
+ * of the depth; this shader adds the rest, so the sum is the backdrop's tone.
  */
 
 const vertexShader = /* glsl */ `
@@ -51,6 +52,8 @@ uniform vec2 glowCentre;
 uniform vec2 glowRadius;
 uniform float fogNear;
 uniform float fogFar;
+uniform float shadeStrength;
+uniform float shadeSlope;
 uniform float shadowStrength;
 
 #include <common>
@@ -115,7 +118,9 @@ void main() {
   vec2 offset = ( uv - glowCentre ) * vec2( vAspect, 1.0 ) / glowRadius;
   float glow = 1.0 - smoothstep( 0.0, 1.0, length( offset ) );
   float fog = smoothstep( fogNear, fogFar, vViewPosition.z );
-  float shade = 1.0 - shadowStrength * ( 1.0 - floorLight() );
+  float slope = dot( normalize( vViewPosition ), normalize( vNormal ) );
+  float grey = shadeStrength * smoothstep( 0.0, shadeSlope, slope ) * ( 1.0 - fog );
+  float shade = ( 1.0 - grey ) * ( 1.0 - shadowStrength * ( 1.0 - floorLight() ) );
   gl_FragColor = vec4( ( studioBase + glowLift * ( glow * ( 1.0 - fog ) ) ) * shade, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -150,6 +155,8 @@ export function createLightFloorMaterial(glow: GlowUniforms): LightFloorMaterial
       glowRadius: glow.radius,
       fogNear: glow.near,
       fogFar: glow.far,
+      shadeStrength: new Uniform(LIGHT_STUDIO_CONFIG.floor.shade.strength),
+      shadeSlope: new Uniform(LIGHT_STUDIO_CONFIG.floor.shade.slope),
       shadowStrength: new Uniform(LIGHT_STUDIO_CONFIG.shadow.strength),
       floorShadows: new Uniform(shadow.textures),
     },

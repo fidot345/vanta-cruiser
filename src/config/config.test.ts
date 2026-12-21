@@ -1,12 +1,15 @@
 import tokensCss from '../styles/tokens.css?raw';
+import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { GROUP_IDS, MAX_OBJECTS, OBJECT_IDS } from '../bike/object-ids.ts';
 import { TEST_COLORS } from '../bike/test-utils.ts';
 import { parseTokenColor, SCENE_COLOR_TOKENS } from '../core/tokens.ts';
 import { COPY } from '../data/copy.ts';
 import { OBJECT_SPECS } from '../data/specs.ts';
+import { agxToneMap, sceneColorForDisplay } from '../scene/tone-mapping.ts';
 import { ADAPTIVE_CONFIG, QUALITY_PRESETS, QUALITY_TIERS } from './quality.ts';
 import { DEVICE_CONFIG } from './device.ts';
+import { LIGHT_STUDIO_CONFIG } from './studio.ts';
 
 describe('quality presets', () => {
   it('get cheaper from tier to tier', () => {
@@ -110,7 +113,7 @@ describe('design tokens', () => {
     );
   });
 
-  it('keep the text over the light studio at 4.5 : 1 on its grey edges (WCAG AA)', () => {
+  it('keep the text over the light studio at 4.5 : 1 on its edges, floor and list shade (WCAG AA)', () => {
     const block = tokensCss.slice(tokensCss.indexOf(":root[data-studio='light']"));
     expect(block.length).toBeLessThan(tokensCss.length);
     const hex = (token: string): number[] => {
@@ -129,11 +132,26 @@ describe('design tokens', () => {
     };
     const ink = hex('--color-ink');
     /* The grey edge of the studio as the vignette darkens it beside the parts list. */
-    const edge = hex('--color-studio').map((value) => value * 0.95);
+    const studio = hex('--color-studio');
+    const edge = studio.map((value) => value * 0.95);
+    /* The floor where it is greyest, at the grey edge of the studio. */
+    const { exposure, floor } = LIGHT_STUDIO_CONFIG;
+    const base = sceneColorForDisplay(TEST_COLORS.studio, exposure);
+    base.multiplyScalar(1 - floor.shade.strength);
+    const greyest = new Color(...agxToneMap([base.r, base.g, base.b], exposure));
+    greyest.convertLinearToSRGB();
+    const ground = [greyest.r, greyest.g, greyest.b].map((value) => value * 255);
+    /* The shade behind the parts list: the studio's tone with a share of ink. */
+    const share =
+      Number(/--color-scrim:\s*color-mix\(in srgb, var\(--color-studio\) (\d+)%/.exec(block)?.[1]) /
+      100;
+    const shade = studio.map((value, index) => value * share + (ink[index] ?? 0) * (1 - share));
     expect(block).toMatch(/--color-text:\s*var\(--color-ink\);/);
     expect(block).toMatch(/--color-copper-light:\s*var\(--color-copper-deep\);/);
-    expect(contrast(ink, edge)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(hex('--color-copper-deep'), edge)).toBeGreaterThanOrEqual(4.5);
+    for (const background of [edge, ground, shade]) {
+      expect(contrast(ink, background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex('--color-copper-deep'), background)).toBeGreaterThanOrEqual(4.5);
+    }
     for (const token of ['--color-text-muted', '--color-text-dim', '--color-text-done']) {
       const match = new RegExp(`${token}:\\s*rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\);`).exec(
         block,
@@ -141,8 +159,12 @@ describe('design tokens', () => {
       const rgb = [match?.[1], match?.[2], match?.[3]].map(Number);
       const alpha = Number(match?.[4]);
       expect(rgb, token).toEqual(ink);
-      const shown = rgb.map((value, index) => value * alpha + (edge[index] ?? 0) * (1 - alpha));
-      expect(contrast(shown, edge), token).toBeGreaterThanOrEqual(4.5);
+      for (const background of [edge, ground, shade]) {
+        const shown = rgb.map(
+          (value, index) => value * alpha + (background[index] ?? 0) * (1 - alpha),
+        );
+        expect(contrast(shown, background), token).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
