@@ -2446,6 +2446,19 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoat: 1,
     clearcoatRoughness: 0.03,
   },
+  /**
+   * Polished gloss black on the nose of the lower fairing, the tall panel behind the front
+   * wheel: a smoother base and a harder clear coat than the paint, with the full reflection
+   * of the studio (BIKE_REFLECTIONS), so its rounded edge draws one crisp line of light and
+   * the broad front stays black.
+   */
+  fairingNose: {
+    roughness: 0.08,
+    metalness: 0,
+    specularIntensity: 0.35,
+    clearcoat: 1,
+    clearcoatRoughness: 0.015,
+  },
   /** Gloss black powder coat: frame, swingarm, engine covers, controls. */
   gloss: {
     roughness: 0.16,
@@ -2560,6 +2573,7 @@ export const BIKE_REFLECTIONS = {
   paint: 1,
   lacquer: 0.5,
   deepGloss: 0.5,
+  fairingNose: 1,
   gloss: 0.7,
   cast: 0.2,
   satin: 0.3,

@@ -24,6 +24,7 @@ import {
   FORK_DIMENSIONS,
   FRAME_DIMENSIONS,
   HANDLEBAR_DIMENSIONS,
+  LOWER_FAIRING_DIMENSIONS,
   TYRES,
   WHEEL_DIMENSIONS,
   WHEEL_FACE_DETAIL,
@@ -596,7 +597,6 @@ describe('bike model (stage 3e lower engine)', () => {
         'lower-fairing-vent-face',
         'lower-fairing-side-face',
         'lower-fairing-vent-plate',
-        'lower-fairing-nose',
       ],
       'cylinder-heads': [
         'engine-rocker-front',
@@ -648,6 +648,36 @@ describe('bike model (stage 3e lower engine)', () => {
       expect(accent?.material).toBe(bike.materials.copper);
       expect(gasket?.material).toBe(bike.materials.matte);
     }
+  });
+
+  it('polishes the nose of the lower fairing: its own gloss coat, drawn from the outside', () => {
+    /* Session 31c, the tall panel behind the front wheel in the hero view. */
+    const { fairingNose, deepGloss, paint } = bike.materials;
+    const users = meshes(bike.group).filter((m) => m.material === fairingNose);
+    expect(users.map((m) => m.name)).toEqual(['lower-fairing-nose']);
+    expect(fairingNose.roughness).toBe(BIKE_MATERIAL_CONFIG.fairingNose.roughness);
+    expect(fairingNose.clearcoatRoughness).toBe(
+      BIKE_MATERIAL_CONFIG.fairingNose.clearcoatRoughness,
+    );
+    expect(fairingNose.clearcoat).toBe(1);
+    expect(fairingNose.roughness).toBeLessThan(Math.min(paint.roughness, deepGloss.roughness));
+    expect(fairingNose.clearcoatRoughness).toBeLessThan(paint.clearcoatRoughness);
+    expect(BIKE_REFLECTIONS.fairingNose).toBe(BIKE_REFLECTIONS.paint);
+    /* The hero camera meets its front, and the normals there face the camera. */
+    const nose = users[0];
+    if (nose === undefined) {
+      throw new Error('lower-fairing-nose missing');
+    }
+    const { position } = CAMERA_CONFIG.views.threeQuarter;
+    const eye = new Vector3(position.x, position.y, position.z);
+    const aim = new Vector3(LOWER_FAIRING_DIMENSIONS.noseX, 0.4, 0);
+    const [hit] = new Raycaster(eye, aim.clone().sub(eye).normalize()).intersectObject(nose);
+    expect(hit?.point.x).toBeGreaterThan(LOWER_FAIRING_DIMENSIONS.noseX);
+    const seen = new Vector3().fromBufferAttribute(
+      nose.geometry.getAttribute('normal'),
+      hit?.face?.a ?? 0,
+    );
+    expect(seen.dot(eye.clone().sub(aim).normalize())).toBeGreaterThan(0.5);
   });
 
   it('paints both exhaust headers like the tank, and nothing around them', () => {

@@ -969,6 +969,39 @@ export function sweep(path: readonly Vector3[], options: SweepOptions): BufferGe
 }
 
 /**
+ * Turns every triangle to face the way its vertex normals point; positions and normals stay.
+ * The walls of `sweep` are wound the other way round: drawn one-sided, such a part shows the
+ * inside of its far wall, whose normals point away from the camera, so the clear coat mirrors
+ * the studio at full strength, as at a grazing angle, and a black lacquer reads as an even grey.
+ */
+export function faceNormals(geometry: BufferGeometry): BufferGeometry {
+  const { index } = geometry;
+  if (index === null) {
+    throw new Error('faceNormals needs an indexed geometry');
+  }
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const corners = [new Vector3(), new Vector3(), new Vector3()] as const;
+  const [a, b, c] = corners;
+  const outward = new Vector3();
+  const each = new Vector3();
+  for (let t = 0; t < index.count; t += 3) {
+    outward.set(0, 0, 0);
+    corners.forEach((corner, k) => {
+      const i = index.getX(t + k);
+      corner.fromBufferAttribute(position, i);
+      outward.add(each.fromBufferAttribute(normal, i));
+    });
+    if (b.sub(a).cross(c.sub(a)).dot(outward) < 0) {
+      const second = index.getX(t + 1);
+      index.setX(t + 1, index.getX(t + 2));
+      index.setX(t + 2, second);
+    }
+  }
+  return geometry;
+}
+
+/**
  * Cuts one end of a straight swept tube on a mitre plane: the ring at that end is slid
  * along the tube axis onto the plane through `corner` with normal `planeNormal`. Two tubes
  * cut on the same plane meet in a sharp welded corner with a crisp crease (the pointed

@@ -5,8 +5,10 @@ import {
   crown,
   crownNormal,
   denseSlab,
+  faceNormals,
   roundedHullPlate,
   roundedRect,
+  sweep,
   type HeightField,
 } from './geometry.ts';
 import { openEdges, splitNormals } from './test-utils.ts';
@@ -157,6 +159,38 @@ describe('crown', () => {
       const set = n.reduce((sum, normal) => sum.add(normal), new Vector3()).normalize();
       expect(geometric.angleTo(set)).toBeLessThan(0.02);
     }
+  });
+});
+
+describe('face normals', () => {
+  /** Triangles turned against the normals of their corners. */
+  const insideOut = (geometry: BufferGeometry): number =>
+    triangles(geometry).filter(({ p: [a, b, c], n }) => {
+      if (a === undefined || b === undefined || c === undefined) {
+        return true;
+      }
+      const facing = b.clone().sub(a).cross(c.clone().sub(a));
+      return facing.dot(n.reduce((sum, each) => sum.add(each), new Vector3())) < 0;
+    }).length;
+  const bar = () =>
+    sweep([new Vector3(0, 0.2, 0), new Vector3(0, 0, 0)], {
+      radius: 0.02,
+      radiusB: 0.08,
+      radial: 16,
+      caps: true,
+    });
+
+  it('turns the walls of a sweep outwards and keeps its caps, points and normals', () => {
+    const plain = bar();
+    const turned = faceNormals(bar());
+    expect(insideOut(plain)).toBe(32);
+    expect(insideOut(turned)).toBe(0);
+    for (const name of ['position', 'normal', 'uv']) {
+      expect(turned.getAttribute(name).array).toEqual(plain.getAttribute(name).array);
+    }
+    /* Once turned, it stays. */
+    const order = Array.from(turned.index?.array ?? []);
+    expect(Array.from(faceNormals(turned).index?.array ?? [])).toEqual(order);
   });
 });
 

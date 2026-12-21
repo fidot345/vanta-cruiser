@@ -8,6 +8,7 @@ import {
   degToRad,
   denseSlab,
   densify,
+  faceNormals,
   instanced,
   mesh,
   placement,
@@ -170,21 +171,29 @@ export function createLowerFairing(materials: BikeMaterials): Group {
   }
   group.add(left);
 
-  /* Rounded nose joining both vent faces along the front edge; it widens with their bow. */
+  /*
+   * Rounded nose joining both vent faces along the front edge; it widens with their bow. A
+   * polished black of its own (BIKE_MATERIAL_CONFIG.fairingNose).
+   */
   const [noseTop, noseBottom] = d.nose.span;
   mesh(
     'lower-fairing-nose',
-    sweep(densify([new Vector3(d.noseX, noseTop, 0), new Vector3(d.noseX, noseBottom, 0)], 0.02), {
-      radius: d.nose.depth,
-      radiusB: (t) =>
-        d.noseHalfWidth +
-        d.thickness / 2 +
-        bow(noseTop + (noseBottom - noseTop) * t) * Math.cos(yaw),
-      normalHint: new Vector3(1, 0, 0),
-      radial: 32,
-      caps: true,
-    }),
-    materials.deepGloss,
+    faceNormals(
+      sweep(
+        densify([new Vector3(d.noseX, noseTop, 0), new Vector3(d.noseX, noseBottom, 0)], 0.02),
+        {
+          radius: d.nose.depth,
+          radiusB: (t) =>
+            d.noseHalfWidth +
+            d.thickness / 2 +
+            bow(noseTop + (noseBottom - noseTop) * t) * Math.cos(yaw),
+          normalHint: new Vector3(1, 0, 0),
+          radial: 32,
+          caps: true,
+        },
+      ),
+    ),
+    materials.fairingNose,
     group,
   );
   return group;
