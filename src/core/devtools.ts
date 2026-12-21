@@ -78,11 +78,11 @@ export function mountDevtools(app: App): () => void {
   const backdropFolder = gui.addFolder('Backdrop');
   backdropFolder.addColor(tones, 'base').name('main tone').onChange(applyTones);
   backdropFolder.addColor(tones, 'glow').name('glow').onChange(applyTones);
-  backdropFolder.add(backdrop.effect.anchor, 'x', -3, 3, 0.05).name('glow anchor x');
-  backdropFolder.add(backdrop.effect.anchor, 'y', 0, 3, 0.05).name('glow anchor y');
-  backdropFolder.add(backdrop.effect.anchor, 'z', -3, 3, 0.05).name('glow anchor z');
-  backdropFolder.add(backdrop.effect.radius, 'x', 0.1, 2, 0.01).name('glow half-width');
-  backdropFolder.add(backdrop.effect.radius, 'y', 0.1, 2, 0.01).name('glow half-height');
+  backdropFolder.add(backdrop.glow.anchor, 'x', -3, 3, 0.05).name('glow anchor x');
+  backdropFolder.add(backdrop.glow.anchor, 'y', 0, 3, 0.05).name('glow anchor y');
+  backdropFolder.add(backdrop.glow.anchor, 'z', -3, 3, 0.05).name('glow anchor z');
+  backdropFolder.add(backdrop.glow.radius, 'x', 0.1, 2, 0.01).name('glow half-width');
+  backdropFolder.add(backdrop.glow.radius, 'y', 0.1, 2, 0.01).name('glow half-height');
   backdropFolder.add(postFx.output, 'dithering').name('dithering');
 
   const fxFolder = gui.addFolder('Post-processing');

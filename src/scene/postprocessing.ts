@@ -8,7 +8,6 @@ import {
 import {
   BlendFunction,
   BloomEffect,
-  DepthOfFieldEffect,
   EffectComposer,
   EffectMaterial,
   EffectPass,
@@ -22,14 +21,15 @@ import { N8AOPostPass } from 'n8ao';
 import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import type { QualityPreset } from '../config/quality.ts';
-import type { BackdropGlowEffect } from './backdrop.ts';
+import { EdgeResolveEffect } from './edge-resolve.ts';
+import { FocusBlurEffect } from './focus-blur.ts';
 import { studioLookValues, type StudioLook } from './studio-look.ts';
 
 export interface PostFx {
   composer: EffectComposer;
   ao: N8AOPostPass;
   bloom: BloomEffect;
-  dof: DepthOfFieldEffect;
+  dof: FocusBlurEffect;
   /** The last pass, to the screen: bloom, tone mapping, vignette, noise and dithering. */
   output: EffectPass;
   applyQuality: (preset: QualityPreset) => void;
@@ -39,10 +39,11 @@ export interface PostFx {
 }
 
 /**
- * Chain: scene → N8AO → backdrop glow → depth of field → bloom + AgX tone mapping + vignette
- * + film noise, dithered on output. The glow has its own pass ahead of the DOF, so the blur
- * takes it along with the studio; DOF is a convolution effect, so it gets its own EffectPass;
- * the rest merge into one shader. The studio's look sets the exposure, the bloom threshold and
+ * Chain: scene → edge resolve → N8AO → depth of field → bloom + AgX tone mapping + vignette
+ * + film noise, dithered on output. The scene comes with weighed samples (src/scene/
+ * edge-resolve.ts), so the resolve goes first and everything after it sees linear light; the
+ * depth of field blurs a frame of its own, so it gets its own EffectPass; the rest merge into
+ * one shader. The studio's look sets the exposure, the bloom threshold and
  * the vignette (src/scene/studio-look.ts).
  */
 export function createPostFx(
@@ -51,12 +52,12 @@ export function createPostFx(
   camera: PerspectiveCamera,
   focusTarget: Vector3,
   size: { width: number; height: number },
-  backdrop: BackdropGlowEffect,
   options: { still: boolean; look: StudioLook },
 ): PostFx {
   const look = studioLookValues(options.look);
   const composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new EffectPass(camera, new EdgeResolveEffect()));
 
   const ao = new N8AOPostPass(scene, camera, size.width, size.height);
   ao.configuration.aoRadius = POSTFX_CONFIG.ao.radius;
@@ -65,14 +66,8 @@ export function createPostFx(
   ao.autosetGamma = false;
   ao.configuration.gammaCorrection = false;
   composer.addPass(ao);
-  composer.addPass(new EffectPass(camera, backdrop));
 
-  const dof = new DepthOfFieldEffect(camera, {
-    focusRange: POSTFX_CONFIG.dof.focusRange,
-    bokehScale: POSTFX_CONFIG.dof.bokehScale,
-    resolutionScale: POSTFX_CONFIG.dof.resolutionScale,
-  });
-  dof.target = focusTarget;
+  const dof = new FocusBlurEffect(camera, focusTarget);
   const dofPass = new EffectPass(camera, dof);
   composer.addPass(dofPass);
 
@@ -102,6 +97,11 @@ export function createPostFx(
 
   const applyQuality = (preset: QualityPreset): void => {
     composer.multisampling = preset.multisampling;
+    /* Only the scene has edges to smooth: the passes over the whole frame write plain buffers. */
+    if (composer.outputBuffer.samples !== 0) {
+      composer.outputBuffer.samples = 0;
+      composer.outputBuffer.dispose();
+    }
     if (preset.ao === false) {
       ao.enabled = false;
     } else {

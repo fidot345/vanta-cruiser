@@ -23,6 +23,12 @@ describe('quality presets', () => {
     }
   });
 
+  it('smooth the edges of the parts on every tier, however low the quality drops', () => {
+    for (const tier of QUALITY_TIERS) {
+      expect(QUALITY_PRESETS[tier].multisampling, tier).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it('have a valid DPR range and a sane adaptive window', () => {
     for (const tier of QUALITY_TIERS) {
       const preset = QUALITY_PRESETS[tier];

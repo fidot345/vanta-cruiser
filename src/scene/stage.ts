@@ -14,13 +14,16 @@ import {
 import { LIGHTING_CONFIG } from '../config/lighting.ts';
 import { disposeObject } from '../core/dispose.ts';
 import type { SceneColors } from '../core/tokens.ts';
-import type { GlowUniforms } from './backdrop.ts';
+import type { EdgeWeightScale } from './edge-resolve.ts';
+import type { GlowUniforms } from './glow.ts';
 import { createLightFloorMaterial } from './light-floor.ts';
 import { studioLookValues, type StudioLook } from './studio-look.ts';
 
 export interface Studio {
   scene: Scene;
   floor: Mesh<PlaneGeometry, MeshPhysicalMaterial | ShaderMaterial>;
+  /** The background's tone, linear scene light (setTone). */
+  background: Color;
   /** The floor's material if it reflects the studio environment (the obsidian studio's). */
   reflective: readonly MeshStandardMaterial[];
   /**
@@ -53,9 +56,10 @@ function createFloorMaterial(
   environment: Texture,
   look: StudioLook,
   glow: GlowUniforms,
+  edgeScale: EdgeWeightScale,
 ): FloorMaterial {
   if (look === 'light') {
-    const light = createLightFloorMaterial(glow);
+    const light = createLightFloorMaterial(glow, edgeScale);
     return {
       material: light.material,
       reflective: [],
@@ -98,6 +102,7 @@ export function createStudio(
   environment: Texture,
   look: StudioLook,
   glow: GlowUniforms,
+  edgeScale: EdgeWeightScale,
 ): Studio {
   const scene = new Scene();
   const background = new Color();
@@ -108,7 +113,7 @@ export function createStudio(
     scene.fog = fog;
   }
 
-  const floorMaterial = createFloorMaterial(colors, environment, look, glow);
+  const floorMaterial = createFloorMaterial(colors, environment, look, glow, edgeScale);
   const size = values.floorSize;
   const floor = new Mesh(new PlaneGeometry(size, size), floorMaterial.material);
   floor.name = 'floor';
@@ -125,6 +130,7 @@ export function createStudio(
   return {
     scene,
     floor,
+    background,
     reflective: floorMaterial.reflective,
     setTone: (tone) => {
       background.copy(tone);

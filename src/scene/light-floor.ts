@@ -8,8 +8,9 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { LIGHT_STUDIO_CONFIG } from '../config/studio.ts';
-import type { GlowUniforms } from './backdrop.ts';
+import { edgeWeightGlsl, edgeWeightParsGlsl, type EdgeWeightScale } from './edge-resolve.ts';
 import { createFloorShadow } from './floor-shadow.ts';
+import { glowGlsl, type GlowUniforms } from './glow.ts';
 
 /*
  * The floor of the light studio: the backdrop itself laid on the ground. Unlit, it shows at
@@ -18,8 +19,8 @@ import { createFloorShadow } from './floor-shadow.ts';
  * any light. Towards the camera it greys a little, so the bike reads as standing on it: by the
  * angle below the horizon, from nothing at the horizon itself. Only the shadows of the lights
  * that cast them take more of it away, blurred wide like the shadow of a softbox (baked once a
- * frame, src/scene/floor-shadow.ts). The backdrop's glow pass adds the glow at the fog's share
- * of the depth; this shader adds the rest, so the sum is the backdrop's tone.
+ * frame, src/scene/floor-shadow.ts); over the glow's depths the floor turns into the backdrop,
+ * its glow out of the shadow's reach.
  */
 
 const vertexShader = /* glsl */ `
@@ -47,15 +48,13 @@ void main() {
 
 const fragmentShader = /* glsl */ `
 uniform vec3 studioBase;
-uniform vec3 glowLift;
-uniform vec2 glowCentre;
-uniform vec2 glowRadius;
 uniform float fogNear;
 uniform float fogFar;
 uniform float shadeStrength;
 uniform float shadeSlope;
 uniform float shadowStrength;
-
+${glowGlsl}
+${edgeWeightParsGlsl}
 #include <common>
 #include <bsdfs>
 #include <lights_pars_begin>
@@ -115,15 +114,15 @@ float floorLight() {
 
 void main() {
   vec2 uv = vClip.xy / vClip.w * 0.5 + 0.5;
-  vec2 offset = ( uv - glowCentre ) * vec2( vAspect, 1.0 ) / glowRadius;
-  float glow = 1.0 - smoothstep( 0.0, 1.0, length( offset ) );
+  vec3 glow = backdropGlow( uv, vAspect );
   float fog = smoothstep( fogNear, fogFar, vViewPosition.z );
   float slope = dot( normalize( vViewPosition ), normalize( vNormal ) );
   float grey = shadeStrength * smoothstep( 0.0, shadeSlope, slope ) * ( 1.0 - fog );
   float shade = ( 1.0 - grey ) * ( 1.0 - shadowStrength * ( 1.0 - floorLight() ) );
-  gl_FragColor = vec4( ( studioBase + glowLift * ( glow * ( 1.0 - fog ) ) ) * shade, 1.0 );
+  gl_FragColor = vec4( ( studioBase + glow * ( 1.0 - fog ) ) * shade + glow * fog, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  ${edgeWeightGlsl}
 }
 `;
 
@@ -141,8 +140,11 @@ export interface LightFloorMaterial {
   dispose: () => void;
 }
 
-/** The floor of the light studio, sharing the glow's uniforms with the backdrop's pass. */
-export function createLightFloorMaterial(glow: GlowUniforms): LightFloorMaterial {
+/** The floor of the light studio, sharing the glow's uniforms with the backdrop. */
+export function createLightFloorMaterial(
+  glow: GlowUniforms,
+  edgeScale: EdgeWeightScale,
+): LightFloorMaterial {
   const base = new Uniform(new Color());
   const shadow = createFloorShadow();
   const material = new ShaderMaterial({
@@ -155,6 +157,7 @@ export function createLightFloorMaterial(glow: GlowUniforms): LightFloorMaterial
       glowRadius: glow.radius,
       fogNear: glow.near,
       fogFar: glow.far,
+      edgeWeightScale: edgeScale,
       shadeStrength: new Uniform(LIGHT_STUDIO_CONFIG.floor.shade.strength),
       shadeSlope: new Uniform(LIGHT_STUDIO_CONFIG.floor.shade.slope),
       shadowStrength: new Uniform(LIGHT_STUDIO_CONFIG.shadow.strength),

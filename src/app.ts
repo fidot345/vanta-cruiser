@@ -29,8 +29,10 @@ import { createRenderer } from './core/renderer.ts';
 import { measure, observeDevicePixelRatio, observeResize } from './core/resize.ts';
 import type { ScrollSource } from './core/scroll.ts';
 import { readSceneColors } from './core/tokens.ts';
-import { createBackdrop, createGlowUniforms, type Backdrop } from './scene/backdrop.ts';
+import { createBackdrop, type Backdrop } from './scene/backdrop.ts';
+import { createEdgeWeightScale, weighSceneEdges } from './scene/edge-resolve.ts';
 import { createEnvironment } from './scene/environment.ts';
+import { createGlowUniforms } from './scene/glow.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
@@ -154,15 +156,16 @@ export async function createApp({
   await done('environment');
 
   const glow = createGlowUniforms(STUDIO_LOOK);
-  const studio = createStudio(colors, environment.texture, STUDIO_LOOK, glow);
+  const edgeScale = createEdgeWeightScale();
+  const studio = createStudio(colors, environment.texture, STUDIO_LOOK, glow, edgeScale);
   const { scene } = studio;
   scene.environment = environment.texture;
   scene.environmentIntensity = environment.intensity;
   const lights = createLights(colors);
   scene.add(lights.group);
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
-  const backdrop = createBackdrop(studio, camera, colors, STUDIO_LOOK, glow);
-  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect, {
+  const backdrop = createBackdrop(studio, camera, colors, STUDIO_LOOK, glow, edgeScale);
+  const postFx = createPostFx(renderer, scene, camera, target, size, {
     still,
     look: STUDIO_LOOK,
   });
@@ -173,6 +176,7 @@ export async function createApp({
     bike.setExplode(EXPLODE_CONFIG.previewAmount);
   }
   scene.add(bike.group);
+  weighSceneEdges(scene, edgeScale, glow);
   await done('model');
 
   let publishedTier: QualityTier = quality.current.tier;
@@ -440,6 +444,7 @@ export async function createApp({
       stopDprWatch();
       bike.dispose();
       lights.dispose();
+      backdrop.dispose();
       studio.dispose();
       postFx.dispose();
       environment.dispose();

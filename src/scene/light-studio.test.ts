@@ -13,7 +13,9 @@ import { POSTFX_CONFIG } from '../config/postfx.ts';
 import { QUALITY_TIERS } from '../config/quality.ts';
 import { LIGHT_STUDIO_CONFIG } from '../config/studio.ts';
 import { createCamera } from '../core/camera.ts';
-import { createBackdrop, createGlowUniforms } from './backdrop.ts';
+import { createBackdrop } from './backdrop.ts';
+import { createEdgeWeightScale } from './edge-resolve.ts';
+import { createGlowUniforms } from './glow.ts';
 import { createStudio } from './stage.ts';
 import { driveInFlashForLook, driveInForLook, studioLookValues } from './studio-look.ts';
 import { agxToneMap, sceneColorForDisplay, type Rgb } from './tone-mapping.ts';
@@ -103,9 +105,10 @@ describe('studio looks', () => {
 
 describe('light studio', () => {
   const glow = createGlowUniforms('light');
-  const studio = createStudio(TEST_COLORS, new Texture(), 'light', glow);
+  const edgeScale = createEdgeWeightScale();
+  const studio = createStudio(TEST_COLORS, new Texture(), 'light', glow, edgeScale);
   const { camera } = createCamera(16 / 9);
-  const backdrop = createBackdrop(studio, camera, TEST_COLORS, 'light', glow);
+  const backdrop = createBackdrop(studio, camera, TEST_COLORS, 'light', glow, edgeScale);
   const { background } = studio.scene;
   if (!(background instanceof Color)) {
     throw new Error('no background colour');
@@ -113,7 +116,7 @@ describe('light studio', () => {
 
   it('shows its grey edge tone and its light middle, lighter in every channel', () => {
     expectSame(onScreen(background), TEST_COLORS.studio);
-    const { lift } = backdrop.effect;
+    const { lift } = backdrop.glow;
     expect(Math.min(lift.r, lift.g, lift.b)).toBeGreaterThan(0);
     expectSame(onScreen(background.clone().add(lift)), TEST_COLORS.studioGlow, 6);
     const { radius } = LIGHT_STUDIO_CONFIG.glow;
@@ -138,7 +141,8 @@ describe('light studio', () => {
     expect(uniforms.glowRadius).toBe(glow.radius);
     expect(uniforms.fogNear).toBe(glow.near);
     expect(uniforms.fogFar).toBe(glow.far);
-    expect(backdrop.effect.lift).toBe(glow.lift.value);
+    expect(uniforms.edgeWeightScale).toBe(edgeScale);
+    expect(backdrop.glow.lift).toBe(glow.lift.value);
     const base = uniforms.studioBase?.value as unknown;
     expect(base).toBeInstanceOf(Color);
     if (base instanceof Color) {
@@ -164,7 +168,7 @@ describe('light studio', () => {
       expect(floor.uniforms.shadeSlope?.value).toBe(slope);
     }
     /* A step down from the backdrop on screen that the eye takes for a surface, not a band. */
-    const { lift } = backdrop.effect;
+    const { lift } = backdrop.glow;
     for (const tone of [background.clone(), background.clone().add(lift)]) {
       const level = (color: Color): number => onScreen(color).convertLinearToSRGB().g * 255;
       const step = level(tone) - level(tone.clone().multiplyScalar(1 - strength));
