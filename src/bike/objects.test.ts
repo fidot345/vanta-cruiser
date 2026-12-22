@@ -6,9 +6,19 @@ import { COPY } from '../data/copy.ts';
 import { OBJECT_SPECS } from '../data/specs.ts';
 import { ASSEMBLY, explodeObject } from './assembly.ts';
 import { createBike } from './bike.ts';
+import { LAYOUT } from './layout.ts';
 import { GROUP_IDS, MAX_OBJECTS, OBJECT_IDS, type ObjectId } from './object-ids.ts';
 import { BIKE_OBJECTS } from './objects.ts';
-import { meshBoxes, meshes, overlapRatio, TEST_COLORS, worldBox } from './test-utils.ts';
+import {
+  barClearance,
+  meshBoxes,
+  meshes,
+  overlapRatio,
+  smallest,
+  surfacePoints,
+  TEST_COLORS,
+  worldBox,
+} from './test-utils.ts';
 
 /**
  * Maker and model names that must never reach the site (AGENTS.md rule 7): motorcycle,
@@ -170,6 +180,53 @@ describe('object registry (BRIEF section 7)', () => {
     explodeObject(bike.objects.seat, 'seat', 0);
     bike.group.updateMatrixWorld(true);
     expect(gap).toBeGreaterThan(0.1);
+  });
+
+  const toBar = barClearance();
+  const lift = new Vector3(...ASSEMBLY.handlebar.explode);
+  /** Points of whole objects where they stand now, in the frame of the bar on the bike. */
+  const around = (ids: readonly ObjectId[]): Vector3[] =>
+    ids.flatMap((id) =>
+      meshes(bike.objects[id]).flatMap((mesh) =>
+        surfacePoints(mesh, 0.02).map((point) => point.sub(LAYOUT.upperClamp)),
+      ),
+    );
+  /** Their clearance from the bar while it stands `offset` off its place. */
+  const barGap = (points: readonly Vector3[], offset: Vector3): number =>
+    smallest(points.map((point) => toBar(point.clone().sub(offset))));
+
+  it('lifts the bar clear of the lifted tank and of everything round it (step 8)', () => {
+    const off = ['tank', 'tank-gauge', 'tank-cap'] as const;
+    for (const id of off) {
+      explodeObject(bike.objects[id], id, 1);
+    }
+    /* What the bar cannot reach on its way is left out: all that lies lower than its base. */
+    const reachable = (points: Vector3[]): Vector3[] => points.filter((point) => point.y > -0.05);
+    const lifted = reachable(around(off));
+    /* The controls stay out: their clamps and grips are closed round the tube. */
+    const rest = reachable(around(['mirrors', 'headlight-nacelle', 'fork', 'triple-clamps']));
+    for (const id of off) {
+      explodeObject(bike.objects[id], id, 0);
+    }
+    bike.group.updateMatrixWorld(true);
+    for (let k = 0; k <= 10; k += 1) {
+      const offset = lift.clone().multiplyScalar(k / 10);
+      expect(barGap(lifted, offset), `tank at ${String(k / 10)}`).toBeGreaterThan(0.015);
+      expect(barGap(rest, offset), `the rest at ${String(k / 10)}`).toBeGreaterThan(0.003);
+    }
+  });
+
+  it('flies the controls and the mirrors past the lifted bar (steps 9 and 10)', () => {
+    for (const id of ['controls', 'mirrors'] as const) {
+      let gap = Infinity;
+      for (let k = 0; k <= 10; k += 1) {
+        explodeObject(bike.objects[id], id, k / 10);
+        gap = Math.min(gap, barGap(around([id]), lift));
+      }
+      explodeObject(bike.objects[id], id, 0);
+      expect(gap, id).toBeGreaterThan(0.1);
+    }
+    bike.group.updateMatrixWorld(true);
   });
 
   it('takes the front brake off clear of both fork legs, the fork already off (step 19)', () => {

@@ -1,29 +1,44 @@
 import { Quaternion, Vector3 } from 'three';
 import { HANDLEBAR_DIMENSIONS, type Triple } from '../../config/bike.ts';
-import { at, mirrorZ, vec } from '../geometry.ts';
+import { densify, filletPath, mirrorZ, pathLength, vec } from '../geometry.ts';
+import { LAYOUT } from '../layout.ts';
 
 /**
- * Handlebar layout shared by the bar, the controls, the mirrors and the cables. Handlebar
- * frame: origin at the top of the upper fork clamp on the steering axis; bike axes.
+ * Handlebar layout shared by the bar, the controls and the mirrors. Handlebar frame: origin at
+ * the top of the upper fork clamp on the steering axis; bike axes.
  */
 
 const d = HANDLEBAR_DIMENSIONS;
 
-/** Centre of the riser clamp block, where the bar's straight centre section runs. */
-export const BAR_CLAMP_CENTER = new Vector3(0, d.riser.height + d.clamp.height / 2, 0);
+/** Middle of the bar, on its axis between the riser clamps; the risers stand on the raked clamp. */
+export const BAR_CLAMP_CENTER = new Vector3()
+  .addScaledVector(LAYOUT.steeringForward, d.riser.forward)
+  .addScaledVector(LAYOUT.steeringUp, d.riser.height);
 
-/** Right-hand bar corners: centre, bottom bend, pointed top corner, bar end. */
-export const BAR_CORNERS: readonly Vector3[] = d.barCorners.map((point) =>
-  vec(point).add(BAR_CLAMP_CENTER),
-);
+const corner = (point: Triple): Vector3 => vec(point).add(BAR_CLAMP_CENTER);
+
+/** Right-hand corners of the bar's axis: the welded points, the bend and the grip's end. */
+export const BAR_CORNERS = {
+  bottom: corner(d.bar.bottom),
+  top: corner(d.bar.top),
+  knee: corner(d.bar.knee),
+  end: corner(d.bar.end),
+} as const;
+
+/** A stretch of the bar: its axis and the tube's radius by length fraction 0..1. */
+export interface BarTube {
+  path: Vector3[];
+  radius: (t: number) => number;
+}
 
 export interface HandlebarSide {
   side: 1 | -1;
-  /** Bottom bend, pointed top corner and bar end on this side. */
+  /** Welded points, the bend and the grip's end on this side. */
   bottom: Vector3;
   top: Vector3;
+  knee: Vector3;
   barEnd: Vector3;
-  /** Unit vector along the grip section, outwards to the bar end. */
+  /** Unit vector along the grip, outwards to the bar end. */
   along: Vector3;
   gripStart: Vector3;
   housingStart: Vector3;
@@ -39,16 +54,16 @@ export interface HandlebarSide {
 
 export function handlebarSide(side: 1 | -1): HandlebarSide {
   const flip = (point: Vector3): Vector3 => (side > 0 ? point.clone() : mirrorZ(point));
-  const bottom = flip(at(BAR_CORNERS, 1));
-  const top = flip(at(BAR_CORNERS, 2));
-  const barEnd = flip(at(BAR_CORNERS, 3));
-  const along = barEnd.clone().sub(top).normalize();
+  const bottom = flip(BAR_CORNERS.bottom);
+  const top = flip(BAR_CORNERS.top);
+  const knee = flip(BAR_CORNERS.knee);
+  const barEnd = flip(BAR_CORNERS.end);
+  const along = barEnd.clone().sub(knee).normalize();
   const gripStart = barEnd.clone().addScaledVector(along, -d.grip.length);
   const housingEnd = gripStart.clone().addScaledVector(along, -0.003);
   const housingStart = housingEnd.clone().addScaledVector(along, -d.switchHousing.length);
   const perchCenter = housingStart.clone().addScaledVector(along, -d.perch.length / 2);
-  const outward = new Vector3(along.x, 0, along.z).normalize();
-  const quaternion = new Quaternion().setFromUnitVectors(new Vector3(0, 0, side), outward);
+  const quaternion = new Quaternion().setFromUnitVectors(new Vector3(0, 0, side), along);
   const local = (point: Triple): Vector3 => new Vector3(point[0], point[1], point[2] * side);
   const toFrame = (point: Triple): Vector3 =>
     local(point).applyQuaternion(quaternion).add(perchCenter);
@@ -56,6 +71,7 @@ export function handlebarSide(side: 1 | -1): HandlebarSide {
     side,
     bottom,
     top,
+    knee,
     barEnd,
     along,
     gripStart,
@@ -66,4 +82,69 @@ export function handlebarSide(side: 1 | -1): HandlebarSide {
     local,
     toFrame,
   };
+}
+
+const smoothstep = (value: number): number => {
+  const t = Math.min(Math.max(value, 0), 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** Radius of the base section `z` metres off the middle: thin, a shoulder, then the taper. */
+function baseRadius(z: number): number {
+  const { baseTaper, radius, thinRadius } = d.bar;
+  if (z < baseTaper.to) {
+    const t = smoothstep((z - baseTaper.to + baseTaper.shoulder) / baseTaper.shoulder);
+    return thinRadius + (baseTaper.radius - thinRadius) * t;
+  }
+  const t = Math.min((z - baseTaper.to) / (baseTaper.from - baseTaper.to), 1);
+  return baseTaper.radius + (radius - baseTaper.radius) * t;
+}
+
+/** Radius of the grip section `s` metres along it from the top corner. */
+export function gripSectionRadius(s: number): number {
+  const { gripTaper, radius, thinRadius } = d.bar;
+  const t = Math.min(Math.max((s - gripTaper.from) / (gripTaper.to - gripTaper.from), 0), 1);
+  /* A cone with softened ends: half straight, half eased. */
+  return radius + ((thinRadius - radius) * (t + smoothstep(t))) / 2;
+}
+
+/** Distance of the perch centre along the grip section from the top corner. */
+export function perchDistance(s: HandlebarSide): number {
+  return s.top.distanceTo(s.knee) + s.knee.distanceTo(s.perchCenter);
+}
+
+/** Straight base section between the bottom corners, right to left through both clamps. */
+export function baseTube(): BarTube {
+  const { bottom } = BAR_CORNERS;
+  const { baseTaper } = d.bar;
+  const shoulder = [0, 0.25, 0.5, 0.75, 1].map((k) => baseTaper.to - baseTaper.shoulder * k);
+  const half = [bottom.z, baseTaper.from + 0.004, baseTaper.from - 0.004, ...shoulder];
+  const stations = [...half, ...[...half].reverse().map((z) => -z)];
+  return {
+    path: stations.map((z) => new Vector3(bottom.x, bottom.y, z)),
+    radius: (t) => baseRadius(Math.abs(1 - 2 * t) * bottom.z),
+  };
+}
+
+/** Bowed upright from the bottom corner to the top one, straight at both ends for the mitres. */
+export function uprightTube(s: HandlebarSide): BarTube {
+  const { bow, bowRadius, radius } = d.bar;
+  const control = s.bottom
+    .clone()
+    .lerp(s.top, 0.5)
+    .add(vec([bow[0], bow[1], bow[2] * s.side]));
+  return { path: filletPath([s.bottom, control, s.top], bowRadius, 18), radius: () => radius };
+}
+
+/** Grip section from the top corner through the bend to the open tube end inside the grip. */
+export function gripTube(s: HandlebarSide): BarTube {
+  const end = s.barEnd.clone().addScaledVector(s.along, -d.bar.tubeEnd.inset);
+  const bend = filletPath([s.top, s.knee, end], d.bar.kneeRadius, 12);
+  const length = pathLength(bend);
+  /* Rings where the tube bends or tapers; the straight thin run needs none of its own. */
+  const straight = length - d.bar.gripTaper.to;
+  const path = densify(bend, 0.011).filter(
+    (point, i, all) => i === all.length - 1 || point.distanceTo(end) >= straight - 0.011,
+  );
+  return { path, radius: (t) => gripSectionRadius(t * length) };
 }

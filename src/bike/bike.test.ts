@@ -36,16 +36,17 @@ import { LIGHTING_CONFIG } from '../config/lighting.ts';
 import { OBJECT_SPECS } from '../data/specs.ts';
 import { ASSEMBLY } from './assembly.ts';
 import { createBike } from './bike.ts';
-import { degToRad } from './geometry.ts';
+import { degToRad, mirrorZ } from './geometry.ts';
 import { LAYOUT, tyreSize } from './layout.ts';
 import { BIKE_MATERIAL_IDS } from './materials.ts';
 import { GROUP_IDS, OBJECT_IDS, type ObjectId } from './object-ids.ts';
 import { beltTeeth } from './parts/belt-drive.ts';
 import { rearFenderTop } from './shared/fender.ts';
-import { BAR_CORNERS } from './shared/handlebar.ts';
+import { BAR_CORNERS, handlebarSide, uprightTube } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
 import { tyreSection } from './tyre.ts';
 import {
+  barClearance,
   beltSeats,
   countTriangles,
   facing,
@@ -54,7 +55,9 @@ import {
   meshes,
   openEdges,
   pathDistance,
+  smallest,
   splitNormals,
+  surfacePoints,
   TEST_COLORS,
   worldBox,
 } from './test-utils.ts';
@@ -108,7 +111,7 @@ describe('bike model (stage 3e lower engine)', () => {
     }
   });
 
-  it('softens the coats of long thin parts: the bar, the belt guard and the levers', () => {
+  it('softens the coats of long thin parts: the bar, the master cylinder, the belt guard, the levers', () => {
     /* Session 31c-2: turned outwards, they caught the lamps as a blown-out spot or as beads. */
     const { lacquer, leverChrome, paint, darkChrome } = bike.materials;
     const users = (material: MeshPhysicalMaterial): string[] =>
@@ -120,10 +123,9 @@ describe('bike model (stage 3e lower engine)', () => {
       'belt-guard',
       'belt-guard-lip',
       'handlebar-bar',
-      'handlebar-bar-left',
-      'handlebar-bar-right',
+      'handlebar-master-cylinder',
     ]);
-    expect(users(leverChrome)).toEqual(['handlebar-lever', 'handlebar-lever']);
+    expect(users(leverChrome)).toEqual(['handlebar-lever']);
     expect(lacquer.clearcoat).toBe(BIKE_MATERIAL_CONFIG.lacquer.clearcoat);
     expect(lacquer.clearcoat).toBeLessThan(paint.clearcoat);
     expect(lacquer.clearcoatRoughness).toBeGreaterThan(paint.clearcoatRoughness);
@@ -241,25 +243,147 @@ describe('bike model (stage 3e lower engine)', () => {
     expect(worldBox(bike.objects.mufflers).min.z).toBeGreaterThan(0);
   });
 
-  it('builds the bar from the photo: a 1 in gloss black lacquer tube, pointed top', () => {
-    expect(HANDLEBAR_DIMENSIONS.barRadius * 2).toBeCloseTo(0.0254, 4);
-    const bar = bike.objects.handlebar.getObjectByName('handlebar-bar');
-    expect(bar !== undefined && 'material' in bar ? bar.material : null).toBe(
-      bike.materials.lacquer,
-    );
-    /* Mitred top: the upright and the grip section meet at a sharp angle, no arc. */
-    const [, bottom, top, end] = BAR_CORNERS;
-    if (bottom === undefined || top === undefined || end === undefined) {
-      throw new Error('bar corners missing');
+  it('builds the bar from the photo: 2 in uprights bowed back, 1 in where it is clamped', () => {
+    const { bar } = HANDLEBAR_DIMENSIONS;
+    expect(bar.radius * 2).toBeCloseTo(0.0508, 6);
+    expect(bar.thinRadius * 2).toBeCloseTo(0.0254, 6);
+    const tubes = meshes(bike.objects.handlebar).find((mesh) => mesh.name === 'handlebar-bar');
+    expect(tubes?.material).toBe(bike.materials.lacquer);
+    /* Both corners are welded points: the tubes turn sharply on them, with no arc. */
+    const { bottom, top, knee, end } = BAR_CORNERS;
+    const side = handlebarSide(1);
+    const { path } = uprightTube(side);
+    const [foot, next, before, head] = [path[0], path[1], path.at(-2), path.at(-1)];
+    if (!foot || !next || !before || !head) {
+      throw new Error('the upright has no path');
     }
-    const rise = top.clone().sub(bottom).normalize();
-    const reach = end.clone().sub(top).normalize();
-    expect((Math.acos(rise.dot(reach)) * 180) / Math.PI).toBeGreaterThan(90);
+    const angle = (a: Vector3, c: Vector3): number => (a.angleTo(c) * 180) / Math.PI;
+    expect(angle(new Vector3(0, 0, 1), next.clone().sub(foot))).toBeGreaterThan(70);
+    expect(angle(head.clone().sub(before), knee.clone().sub(top))).toBeGreaterThan(90);
+    /* The middle of the upright bows back off its chord by 15 mm or so, as on the photo. */
+    const chord = top.clone().sub(bottom).normalize();
+    const bows = path.map((point) => {
+      const off = point.clone().sub(bottom);
+      return off.addScaledVector(chord, -off.dot(chord));
+    });
+    const bow = bows.reduce((a, c) => (c.length() > a.length() ? c : a));
+    expect(bow.length()).toBeGreaterThan(0.012);
+    expect(bow.length()).toBeLessThan(0.02);
+    expect(bow.x).toBeLessThan(0);
     /* From the point the bar runs back to the grip almost level (within 15°). */
-    const drop = Math.asin(-reach.y) * (180 / Math.PI);
+    const drop = Math.asin(-side.along.y) * (180 / Math.PI);
     expect(drop).toBeGreaterThan(0);
     expect(drop).toBeLessThan(15);
-    expect(reach.x).toBeLessThan(0);
+    expect(side.along.x).toBeLessThan(0);
+    /* The callout says what the model is. */
+    expect(top.y - bottom.y).toBeCloseTo(0.3, 3);
+    expect(end.z * 2).toBeCloseTo(1.2, 3);
+    expect(OBJECT_SPECS.handlebar.facts).toEqual([
+      '2 in (51 mm) steel ape-hanger',
+      'Tapers to 1 in at the grips',
+      '300 mm rise, 1,200 mm wide',
+    ]);
+  });
+
+  /** Points of a mesh in the handlebar frame, about `step` apart. */
+  const barPoints = (mesh: Mesh, step: number): Vector3[] =>
+    surfacePoints(mesh, step).map((point) => point.sub(LAYOUT.upperClamp));
+
+  it('welds the tubes of the bar without cracks, on the axes the clearances are taken from', () => {
+    const clearance = barClearance();
+    const bars = meshes(bike.objects.handlebar).filter((mesh) => mesh.name === 'handlebar-bar');
+    const vertices = bars.flatMap((mesh) => {
+      const position = mesh.geometry.getAttribute('position');
+      return Array.from({ length: position.count }, (_, i) =>
+        new Vector3().fromBufferAttribute(position, i),
+      );
+    });
+    const { radial, radius, thinRadius } = HANDLEBAR_DIMENSIONS.bar;
+    /* Only the four points of the welds stand proud of the round tubes. */
+    const proud = vertices.filter((point) => clearance(point) > 0.0005);
+    const { bottom, top } = BAR_CORNERS;
+    const corners = [bottom, top].flatMap((corner) => [corner, mirrorZ(corner)]);
+    for (const point of proud) {
+      expect(Math.min(...corners.map((each) => each.distanceTo(point)))).toBeLessThan(radius * 1.8);
+    }
+    /* On each mitre plane the rings of the two tubes are one ring. */
+    const side = handlebarSide(1);
+    const { path } = uprightTube(side);
+    const rise = (path[1] ?? top).clone().sub(bottom).normalize();
+    const crest = top
+      .clone()
+      .sub(path.at(-2) ?? bottom)
+      .normalize();
+    const reach = side.knee.clone().sub(top).normalize();
+    for (const [corner, plane] of [
+      [bottom, new Vector3(0, 0, 1).add(rise).normalize()],
+      [top, crest.add(reach).normalize()],
+    ] as const) {
+      const ring = vertices.filter(
+        (point) =>
+          point.distanceTo(corner) < radius * 2 &&
+          Math.abs(point.clone().sub(corner).dot(plane)) < 2e-6,
+      );
+      const distinct: Vector3[] = [];
+      for (const point of ring) {
+        if (!distinct.some((each) => each.distanceTo(point) < 5e-6)) {
+          distinct.push(point);
+        }
+      }
+      expect(ring.length).toBeGreaterThanOrEqual(2 * radial);
+      expect(distinct.length).toBe(radial);
+    }
+    expect(smallest(vertices.map(clearance))).toBeGreaterThan(-thinRadius - 1e-6);
+  });
+
+  it('sits the controls, the mirrors and the risers on the bar and the clamp, no cuts, no gaps', () => {
+    const clearance = barClearance();
+    const nearest = (id: ObjectId, name?: string): number => {
+      const found = meshes(bike.objects[id]).filter(
+        (mesh) => name === undefined || mesh.name === name,
+      );
+      expect(found.length, name ?? id).toBeGreaterThan(0);
+      return smallest(found.flatMap((mesh) => barPoints(mesh, 0.008).map(clearance)));
+    };
+    /* Nothing cuts the 2 in tube: the parts beside it stay clear, what holds it has a bore. */
+    for (const id of [
+      'headlight-nacelle',
+      'fork',
+      'triple-clamps',
+      'tank',
+      'tank-gauge',
+    ] as const) {
+      expect(nearest(id), id).toBeGreaterThan(0.003);
+    }
+    for (const name of new Set(meshes(bike.objects.controls).map((mesh) => mesh.name))) {
+      expect(nearest('controls', name), name).toBeGreaterThan(0);
+    }
+    for (const name of ['handlebar-grip', 'handlebar-switch', 'handlebar-perch']) {
+      expect(nearest('controls', name), name).toBeLessThan(0.0005);
+    }
+    /* The mirror's boss is let into the perch, short of the tube. */
+    const { perch, bar } = HANDLEBAR_DIMENSIONS;
+    const wall = perch.radius - bar.thinRadius;
+    expect(nearest('mirrors', 'mirror-mount')).toBeLessThan(wall);
+    expect(nearest('mirrors', 'mirror-mount')).toBeGreaterThan(wall / 2);
+    /* Both risers stand flat on the raked upper clamp. */
+    const plate = meshes(bike.objects['triple-clamps']).find(
+      (mesh) => mesh.name === 'fork-clamp-upper',
+    );
+    const riser = meshes(bike.objects.handlebar).find((mesh) => mesh.name === 'handlebar-riser');
+    if (plate === undefined || riser === undefined) {
+      throw new Error('the riser or the clamp is missing');
+    }
+    const down = LAYOUT.steeringUp.clone().negate();
+    const feet = surfacePoints(riser, 0.004).filter(
+      (point) => Math.abs(point.clone().sub(LAYOUT.upperClamp).dot(LAYOUT.steeringUp)) < 1e-5,
+    );
+    expect(feet.length).toBeGreaterThan(32);
+    for (const foot of feet) {
+      const from = foot.clone().addScaledVector(down, -0.001);
+      const [hit] = new Raycaster(from, down).intersectObject(plate, false);
+      expect(hit?.distance ?? Infinity).toBeLessThan(0.0012);
+    }
   });
 
   it('hangs the mirrors below the grips, glass facing back, tilted 10–15°', () => {
