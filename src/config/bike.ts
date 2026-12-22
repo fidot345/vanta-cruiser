@@ -441,27 +441,63 @@ export const AXLE_DIMENSIONS = {
 } as const;
 
 /**
- * Pointed ape-hanger from the photo, a thin 1 in tube: a straight centre section in the
- * riser clamp, tight bottom bends, uprights leaning out and back, then a sharp welded point
- * (mitre) into the grip sections, which run back almost level. Corners were solved from the
- * photo in ?view=reference. Origin: top of the upper fork clamp on the steering axis.
+ * Pointed ape-hanger from the photo, a fat 2 in tube that tapers to 1 in where something is
+ * clamped to it: a straight base section in two riser clamps, uprights bowed back, and the
+ * grip sections. The base meets the uprights and the uprights meet the grip sections in sharp
+ * welded points (mitres, no arc). The shape was solved from the edges of the bar in the photo
+ * (docs/decisions.md, session 31h). Origin: top of the upper fork clamp on the steering axis.
  */
 export const HANDLEBAR_DIMENSIONS = {
-  /** Risers on the upper clamp and the clamp block on top of them. */
-  riser: { halfSpacing: 0.05, height: 0.05, radius: 0.02 },
-  clamp: { width: 0.15, depth: 0.05, height: 0.042, corner: 0.012, bevel: 0.006 },
-  /** Bar corners for the right half, from the centre, relative to the clamp centre. */
-  barCorners: [
-    [0, 0, 0],
-    [0, 0, 0.19],
-    [-0.041, 0.3, 0.232],
-    [-0.166, 0.205, 0.6],
-  ] satisfies readonly Triple[],
-  /** Fillet radius of the bottom bends; the top corners are mitred (no radius). */
-  bottomBendRadius: 0.032,
-  /** 1 in (25.4 mm) tube all along, and its segments around. */
-  barRadius: 0.0127,
-  barRadial: 24,
+  /**
+   * Two turned risers, square to the raked upper clamp, each with a split round clamp on top
+   * that holds the thin middle of the bar. Heights from the clamp plate along the steering
+   * axis; the bar's axis is `height` up.
+   */
+  riser: {
+    halfSpacing: 0.055,
+    /** Foot of the post ahead of the steering axis. */
+    forward: 0.0355,
+    height: 0.0615,
+    /** Post [radius, height]: a flared foot, a waist and a wider seat for the clamp. */
+    post: [
+      [0, 0],
+      [0.02, 0],
+      [0.02, 0.004],
+      [0.016, 0.014],
+      [0.0155, 0.028],
+      [0.0175, 0.042],
+      [0.0175, 0.05],
+      [0, 0.05],
+    ] satisfies readonly Pair[],
+    /** Round clamp: outer radius, width along the bar, chamfer and the split between halves. */
+    clamp: { radius: 0.0195, width: 0.04, chamfer: 0.002, split: 0.0016 },
+    /** Bolt ears fore and aft: reach from the axis, half height, width along the bar. */
+    ear: { from: 0.012, to: 0.029, half: 0.0065, width: 0.024, corner: 0.003, bevel: 0.0012 },
+    bolt: { at: 0.0243, size: 0.0095 },
+  },
+  bar: {
+    /** Corners of the right half, relative to the bar's middle between the clamps. */
+    bottom: [0, 0, 0.195] satisfies Triple,
+    top: [-0.061, 0.3, 0.23] satisfies Triple,
+    /** Gentle bend outboard of the top corner, where the bar levels out to the grip. */
+    knee: [-0.073, 0.274, 0.298] satisfies Triple,
+    /** Outer face of the grip. */
+    end: [-0.17, 0.204, 0.6] satisfies Triple,
+    /** Control point of the bowed upright, off the middle of its chord, and the bow's radius. */
+    bow: [-0.024, 0, -0.003] satisfies Triple,
+    bowRadius: 0.65,
+    kneeRadius: 0.2,
+    /** 2 in uprights and corners, 1 in under the clamps and the controls. */
+    radius: INCH,
+    thinRadius: INCH / 2,
+    /** Base section: full size outboard of `from`, `radius` at `to`, then a short shoulder. */
+    baseTaper: { from: 0.15, to: 0.079, radius: 0.0185, shoulder: 0.0025 },
+    /** Grip section: distances along it from the top corner. */
+    gripTaper: { from: 0.072, to: 0.172 },
+    radial: 32,
+    /** Open tube end inside the grip: short of the grip's face, wall and bore depth. */
+    tubeEnd: { inset: 0.006, wall: 0.003, depth: 0.03 },
+  },
   /** Grip covers the last part of the bar: ribbed rubber, flange and bar-end cap. */
   grip: {
     length: 0.13,
@@ -473,37 +509,93 @@ export const HANDLEBAR_DIMENSIONS = {
   },
   /** Switch housing inboard of the grip: length, radii (oval) and button size. */
   switchHousing: { length: 0.058, radius: 0.029, radiusB: 0.024 },
-  /** Lever perch clamp just inboard of the switch housing. */
-  perch: { length: 0.03, radius: 0.023 },
-  /** Front brake master cylinder reservoir on the right perch: size and lid. */
-  reservoir: { width: 0.056, depth: 0.04, height: 0.026, corner: 0.008, lift: 0.024 },
+  /** Lever perch clamp just inboard of the switch housing: a band round the 1 in tube. */
+  perch: { length: 0.034, radius: 0.023 },
+  /** Hole for the 1 in tube through the grips, the switch housings and the perches: radius. */
+  controlBore: 0.013,
   /**
-   * Lever blade, from the pivot ahead of the perch out along the grip, offsets in bike axes
-   * (x forward, y up, z outward) from the perch centre.
+   * Front brake master cylinder reservoir on the right perch: size, height of its middle over
+   * the bar's axis and offset inboard, clear of the switch housing.
+   */
+  reservoir: {
+    width: 0.068,
+    depth: 0.044,
+    height: 0.03,
+    corner: 0.008,
+    lift: 0.035,
+    inboard: 0.019,
+  },
+  /** Master cylinder under the reservoir, ahead of the bar: middle [x, y], reach along it. */
+  masterCylinder: { at: [0.031, 0.009] satisfies Pair, radius: 0.013, from: -0.047, to: 0.002 },
+  /**
+   * Lever blade, from the pivot ahead of the perch out along the grip, in the controls frame
+   * (x forward, y up, z outward along the bar) from the perch centre; the pivot turns between
+   * the two lugs of a bracket on the perch.
    */
   lever: {
     radius: 0.0055,
     flat: 0.0105,
     path: [
-      [0.045, 0.004, 0.012],
-      [0.07, -0.004, 0.05],
-      [0.068, -0.008, 0.12],
-      [0.056, -0.008, 0.175],
+      [0.045, 0, 0.012],
+      [0.07, 0, 0.05],
+      [0.068, 0.002, 0.12],
+      [0.056, 0.004, 0.175],
     ] satisfies readonly Triple[],
-    pivotRadius: 0.011,
+    pivotRadius: 0.009,
+    bracket: {
+      root: 0.024,
+      rootRadius: 0.012,
+      webRadius: 0.0085,
+      lugRadius: 0.0125,
+      lug: 0.0055,
+      gap: 0.001,
+    },
+  },
+  /**
+   * Lines under each grip section, as in the photo: the brake hose or clutch cable from the
+   * perch and the switch loom from its housing dip under the bar and enter it through rubber
+   * grommets in the taper. Controls frame: `x` across, `path` [y, z], and the
+   * distance along the bar where the line enters.
+   */
+  lines: {
+    grommet: { radius: 0.0075, height: 0.003 },
+    /** Gap between a line's end and the tube, inside the grommet. */
+    gap: 0.0018,
+    runs: [
+      {
+        radius: 0.0042,
+        x: 0.006,
+        path: [
+          [-0.019, -0.008],
+          [-0.036, -0.03],
+          [-0.036, -0.066],
+        ],
+        entry: -0.088,
+      },
+      {
+        radius: 0.0034,
+        x: -0.007,
+        path: [
+          [-0.022, 0.03],
+          [-0.038, 0.004],
+          [-0.041, -0.05],
+        ],
+        entry: -0.101,
+      },
+    ] satisfies readonly { radius: number; x: number; path: readonly Pair[]; entry: number }[],
   },
   /**
    * Flat oval mirrors from the photo, hanging below the grips. Head centre for the right
-   * side relative to the clamp centre (the left mirrors z), solved from both mirrors in the
+   * side relative to the bar's middle (the left mirrors z), solved from both mirrors in the
    * photo; the stalk foot under the perch in the controls frame (x forward, y up, z out).
    */
   mirror: {
-    center: [-0.132, 0.109, 0.53] satisfies Triple,
-    mount: [0.018, -0.026, 0.004] satisfies Triple,
-    stalkRadius: 0.0045,
-    mountRadius: 0.0085,
+    center: [-0.136, 0.108, 0.53] satisfies Triple,
+    mount: [0.014, -0.0295, 0.004] satisfies Triple,
+    stalkRadius: 0.006,
+    mountRadius: 0.0095,
     mountLength: 0.02,
-    ballRadius: 0.0085,
+    ballRadius: 0.0095,
     /** Head: length outwards, height, thickness, edge rounding; narrower at the inner end. */
     length: 0.15,
     height: 0.075,
@@ -2471,8 +2563,8 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.03,
   },
   /**
-   * Gloss black lacquer on long thin parts (the bar, the belt guard): a thinner, softer coat
-   * than the paint. It mirrors the studio more weakly (BIKE_REFLECTIONS), so a 1 in tube
+   * Gloss black lacquer on long thin parts (the bar, the master cylinder, the belt guard): a thinner, softer coat
+   * than the paint. It mirrors the studio more weakly (BIKE_REFLECTIONS), so a tube
    * reads black, not chrome, and a lamp runs along it as one line of light instead of a
    * blown-out spot with a glow.
    */

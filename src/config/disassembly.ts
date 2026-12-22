@@ -327,7 +327,7 @@ export const DISASSEMBLY_CONFIG = {
         'tank-gauge': shot(60, 18, 2.3, 0.18, 1.82, 0),
         'tank-cap': shot(62, 18, 2.3, -0.04, 1.9, 0),
         seat: shot(66, 14, 2.6, -0.79, 1.42, 0),
-        handlebar: shot(66, 12, 3.1, 0.31, 1.95, 0),
+        handlebar: shot(66, 12, 3.1, 0.41, 1.95, 0),
         controls: shot(68, 14, 3.1, -0.06, 2.15, 0),
         mirrors: shot(64, 12, 3.1, 0.74, 1.88, 0),
         cables: shot(30, 30, 3.6, -0.12, 0.72, -0.95),
@@ -496,6 +496,11 @@ export const DISASSEMBLY_CONFIG = {
     returnMs: 450,
     restDeg: 1e-4,
   },
+  /**
+   * Parts whose right and left sides share their meshes: the middle of such a part is in the
+   * air between them, so the dot of its callout sits on the assembly point instead.
+   */
+  dotOnPoint: ['handlebar', 'controls'],
   callout: {
     rise: 70,
     maxRise: 240,
@@ -525,6 +530,7 @@ export const DISASSEMBLY_CONFIG = {
   finalLight: FinalLight;
   finalMinShownMs: number;
   orbit: DragOrbitConfig;
+  dotOnPoint: readonly ObjectId[];
   callout: CalloutLayout;
   lensShift: number;
   maxFrameStepMs: number;

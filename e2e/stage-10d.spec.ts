@@ -56,6 +56,13 @@ const EDGES: Readonly<Record<Still, Edge>> = {
   starter: { across: 'y', from: 800, count: 160, start: 415, reach: -100 },
 };
 
+/** The same two edges on the thicker, bowed bar of session 31h; the stills before keep theirs. */
+const EDGES_AFTER: Readonly<Record<Still, Edge>> = {
+  ...EDGES,
+  hero: { across: 'x', from: 150, count: 100, start: 940, reach: 80 },
+  exploded: { across: 'x', from: 185, count: 70, start: 924, reach: 40 },
+};
+
 /**
  * How far the edge strays from a straight line, RMS in pixels: on every line across it, the
  * place where the light falls to half the studio's, between two pixels. It is measured in
@@ -162,7 +169,7 @@ test('the edges of the parts are smooth, in the air, in focus and out of it', as
   );
   for (const [name] of STILLS) {
     const before = await edgeSteps(page, fixture(`before-${name}`), EDGES[name]);
-    const after = await edgeSteps(page, fixture(`after-${name}`), EDGES[name]);
+    const after = await edgeSteps(page, fixture(`after-${name}`), EDGES_AFTER[name]);
     await note(`edge, ${name}`, `stray ${before.toFixed(3)} px before, ${after.toFixed(3)} after`);
     /* The limit tells the two apart: the stills before do not keep it. */
     expect.soft(before, `${name}, before`).toBeGreaterThan(SMOOTH);
@@ -190,7 +197,7 @@ test('the edges stay smooth on the tiers a slower machine steps down to', async 
   }
   await openWorkbench(page, { 'medium.png': files.medium, 'low.png': files.low });
   for (const tier of ['medium', 'low'] as const) {
-    const stray = await edgeSteps(page, fixture(tier), EDGES.exploded);
+    const stray = await edgeSteps(page, fixture(tier), EDGES_AFTER.exploded);
     await note(`edge, ${tier}`, `stray ${stray.toFixed(3)} px`);
     expect.soft(stray, tier).toBeLessThan(SMOOTH);
   }

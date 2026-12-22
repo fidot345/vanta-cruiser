@@ -11,6 +11,8 @@ import {
 } from 'three';
 import { isMesh } from '../core/dispose.ts';
 import type { SceneColors } from '../core/tokens.ts';
+import { at, lengthFractions } from './geometry.ts';
+import { baseTube, gripTube, handlebarSide, uprightTube } from './shared/handlebar.ts';
 
 /** Token colours for tests (the app reads them from tokens.css). */
 export const TEST_COLORS: SceneColors = {
@@ -318,4 +320,112 @@ export function beltSeats(beltDrive: Object3D, axle: Vector3, root: number): Bel
       return { offset: angle - below - width / 2, width };
     });
   return { rootCorners: corners.length, teeth: seats };
+}
+
+/** Clearances from the bar are measured up to this far, metres. */
+const FAR = 0.3;
+
+/**
+ * Clearance of points (handlebar frame) from the outside of the bar, built from the axes and
+ * radii of its tubes: negative inside the tube. The tubes end flat inside the grips. Clearances
+ * over FAR are not measured: they read as FAR.
+ */
+export function barClearance(): (point: Vector3) => number {
+  const sides = [handlebarSide(1), handlebarSide(-1)];
+  const grips = sides.map(gripTube);
+  const tubes = [baseTube(), ...sides.map(uprightTube), ...grips].map((tube) => {
+    const fractions = lengthFractions(tube.path);
+    const segments = tube.path.slice(1).map((to, i) => ({
+      from: at(tube.path, i),
+      step: to.clone().sub(at(tube.path, i)),
+      radii: [tube.radius(at(fractions, i)), tube.radius(at(fractions, i + 1))] as const,
+    }));
+    const box = new Box3().setFromPoints(tube.path).expandByScalar(tube.radius(0));
+    return { segments, open: grips.includes(tube), box };
+  });
+  const offset = new Vector3();
+  return (point) => {
+    let nearest = FAR;
+    for (const { segments, open, box } of tubes) {
+      if (box.distanceToPoint(point) >= nearest) {
+        continue;
+      }
+      const along = segments.map(
+        ({ from, step }) => offset.subVectors(point, from).dot(step) / step.lengthSq(),
+      );
+      segments.forEach(({ from, step, radii }, i) => {
+        const share = at(along, i);
+        /* Beyond an inner joint the neighbouring segment answers for the point. */
+        const next = along[i + 1];
+        const previous = i > 0 ? along[i - 1] : undefined;
+        if ((share > 1 && (next ?? -1) >= 0) || (share < 0 && (previous ?? 2) <= 1)) {
+          return;
+        }
+        const t = Math.min(Math.max(share, 0), 1);
+        const radius = radii[0] + (radii[1] - radii[0]) * t;
+        offset.subVectors(point, from);
+        if (open && share > 1 && next === undefined) {
+          const across = offset.addScaledVector(step, -share).length();
+          const beyond = (share - 1) * step.length();
+          nearest = Math.min(nearest, Math.hypot(beyond, Math.max(across - radius, 0)));
+        } else {
+          nearest = Math.min(nearest, offset.addScaledVector(step, -t).length() - radius);
+        }
+      });
+    }
+    return nearest;
+  };
+}
+
+/** The smallest of many values (Math.min runs out of arguments on a whole surface). */
+export const smallest = (values: readonly number[]): number =>
+  values.reduce((least, value) => Math.min(least, value), Infinity);
+
+/**
+ * Points spread over the surface of a mesh (each instance of it), world space: its vertices, and
+ * a lattice over the triangles longer than `step`.
+ */
+export function surfacePoints(mesh: Mesh, step: number): Vector3[] {
+  mesh.updateWorldMatrix(true, false);
+  const position = mesh.geometry.getAttribute('position');
+  const { index } = mesh.geometry;
+  const matrices = isInstanced(mesh)
+    ? Array.from({ length: mesh.count }, (_, k) => {
+        const matrix = new Matrix4();
+        mesh.getMatrixAt(k, matrix);
+        return matrix.premultiply(mesh.matrixWorld);
+      })
+    : [mesh.matrixWorld];
+  const points: Vector3[] = [];
+  for (const matrix of matrices) {
+    const world = Array.from({ length: position.count }, (_, k) =>
+      new Vector3().fromBufferAttribute(position, k).applyMatrix4(matrix),
+    );
+    for (const vertex of world) {
+      points.push(vertex);
+    }
+    const count = index?.count ?? position.count;
+    for (let t = 0; t < count; t += 3) {
+      const a = at(world, index?.getX(t) ?? t);
+      const b = at(world, index?.getX(t + 1) ?? t + 1);
+      const c = at(world, index?.getX(t + 2) ?? t + 2);
+      const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+      const n = Math.max(1, Math.ceil(longest / step));
+      if (n === 1) {
+        continue;
+      }
+      for (let i = 0; i <= n; i += 1) {
+        for (let j = 0; j <= n - i; j += 1) {
+          points.push(
+            a
+              .clone()
+              .multiplyScalar((n - i - j) / n)
+              .addScaledVector(b, i / n)
+              .addScaledVector(c, j / n),
+          );
+        }
+      }
+    }
+  }
+  return points;
 }

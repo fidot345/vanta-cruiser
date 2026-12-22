@@ -55,7 +55,11 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   handlebar: {
     title: 'Handlebar',
-    facts: ['1 in (25.4 mm) steel ape-hanger', '300 mm rise', '1,200 mm wide'],
+    facts: [
+      '2 in (51 mm) steel ape-hanger',
+      'Tapers to 1 in at the grips',
+      '300 mm rise, 1,200 mm wide',
+    ],
   },
   controls: {
     title: 'Levers & grips',

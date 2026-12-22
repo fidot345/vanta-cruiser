@@ -27,8 +27,10 @@ export const EXPLODE_CONFIG = {
     'tank-gauge': [-0.21, 0.235, 0],
     'tank-cap': [-0.125, 0.23, 0],
     seat: [0, -0.02, 0],
-    handlebar: [-0.03, 0.2, 0],
-    controls: [-0.15, 0.28, 0],
+    /* The dots of the callouts sit on these two (`dotOnPoint` in src/config/disassembly.ts):
+     * half-way up the right upright, on the right switch housing. */
+    handlebar: [-0.047, 0.222, 0.211],
+    controls: [-0.118, 0.312, 0.439],
     mirrors: [-0.13, 0.18, 0],
     cables: [0.25, 0.75, 0],
     headlight: [0, 0, 0],
@@ -65,7 +67,8 @@ export const EXPLODE_CONFIG = {
     'tank-cap': { direction: [-0.4, 1, 0], distance: 1.05 },
     /* Back as well as up: its painted bridge must clear the tail of the lifted tank. */
     seat: { direction: [-0.5, 1, 0], distance: 0.82 },
-    handlebar: { direction: [0, 1, 0], distance: 0.8 },
+    /* A little forward: the base of the 2 in bar must clear the nose of the lifted tank. */
+    handlebar: { direction: [0.13, 1, 0], distance: 0.8 },
     controls: { direction: [-0.35, 0.94, 0], distance: 0.95 },
     mirrors: { direction: [0.5, 0.86, 0], distance: 0.95 },
     cables: { direction: [-0.1, 0.3, -1], distance: 1 },

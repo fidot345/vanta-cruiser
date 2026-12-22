@@ -44,8 +44,11 @@ const ROWS: readonly (readonly [Still, Rect])[] = [
 
 /** Headers close-up: the lower run of the front header, clear of the lamp's highlight. */
 const PIPE: Rect = [700, 700, 70, 28];
-/** Hero frame: the right upright of the bar. */
-const UPRIGHT: Rect = [1000, 195, 8, 20];
+/** Hero frame: the right upright of the bar, which session 31h made thicker and bowed. */
+const UPRIGHT: Readonly<Record<'before' | 'after', Rect>> = {
+  before: [1000, 195, 8, 20],
+  after: [990, 195, 8, 20],
+};
 /** Handlebar close-up: the grip end, where the lamp burnt out before the coat was softened. */
 const BAR_END: Rect = [585, 480, 60, 45];
 
@@ -93,7 +96,7 @@ test('the pipes and the bar show their outside: black with highlights, not grey,
 
   const measure = async (when: 'before' | 'after') => ({
     pipe: await tones(page, fixture(when, 'headers'), PIPE),
-    upright: await tones(page, fixture(when, 'hero'), UPRIGHT),
+    upright: await tones(page, fixture(when, 'hero'), UPRIGHT[when]),
     end: await tones(page, fixture(when, 'handlebar'), BAR_END),
   });
   const before = await measure('before');

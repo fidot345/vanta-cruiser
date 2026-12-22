@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { explodeObject } from '../bike/assembly.ts';
 import { createBike } from '../bike/bike.ts';
 import type { ObjectId } from '../bike/object-ids.ts';
-import { meshes, TEST_COLORS } from '../bike/test-utils.ts';
+import { meshes, surfacePoints, TEST_COLORS } from '../bike/test-utils.ts';
 import { DISASSEMBLY_CONFIG, DISASSEMBLY_LAYERS, type OrbitKey } from '../config/disassembly.ts';
+import { shapeOf } from './disassembly.ts';
 
 const DEG = Math.PI / 180;
 const { shots, wheelTurn } = DISASSEMBLY_CONFIG.full;
@@ -91,6 +92,51 @@ describe('close-ups of the disassembly (stage 5b)', () => {
 
   it('shows the front brake on its close-up, clear of the front wheel (step 19)', () => {
     expect(visibleShare('brake-front', 400)).toBeGreaterThan(0.9);
+  });
+
+  it('keeps the whole bar in the free part of the frame on its steps (8 to 10)', () => {
+    const { handlebar } = bike.objects;
+    explodeObject(handlebar, 'handlebar', 1);
+    const points = meshes(handlebar).flatMap((mesh) => surfacePoints(mesh, 0.05));
+    explodeObject(handlebar, 'handlebar', 0);
+    bike.group.updateMatrixWorld(true);
+    for (const [width, height] of [
+      [1024, 768],
+      [1280, 720],
+      [1440, 900],
+      [1920, 1080],
+    ] as const) {
+      for (const id of ['handlebar', 'controls', 'mirrors'] as const) {
+        const camera = cameraOf(shots.keys[id], width / height);
+        const seen = points.map((point) => point.clone().project(camera));
+        const xs = seen.map(({ x }) => ((x + 1) / 2) * width - SHIFT);
+        const ys = seen.map(({ y }) => ((1 - y) / 2) * height);
+        const where = `${id} at ${String(width)}×${String(height)}`;
+        expect(Math.min(...xs), where).toBeGreaterThan(margin);
+        expect(Math.max(...xs), where).toBeLessThan(width - listReserve - margin);
+        expect(Math.min(...ys), where).toBeGreaterThan(margin);
+        expect(Math.max(...ys), where).toBeLessThan(height - margin);
+      }
+    }
+  });
+
+  it('puts the dots of the bar and its controls on the parts, not between their two sides', () => {
+    for (const id of ['handlebar', 'controls'] as const) {
+      const node = bike.objects[id];
+      const dot = node.localToWorld(shapeOf(node, id).anchor.clone());
+      expect(dot.z, id).toBeGreaterThan(0.1);
+      const camera = cameraOf(shots.keys[id], 1920 / 1080);
+      explodeObject(node, id, 1);
+      bike.group.updateMatrixWorld(true);
+      const lifted = node.localToWorld(shapeOf(node, id).anchor.clone());
+      const from = camera.position;
+      const ray = new Raycaster(from, lifted.clone().sub(from).normalize());
+      const [hit] = ray.intersectObject(node, true);
+      const distance = from.distanceTo(lifted);
+      explodeObject(node, id, 0);
+      bike.group.updateMatrixWorld(true);
+      expect(Math.abs((hit?.distance ?? Infinity) - distance), id).toBeLessThan(0.04);
+    }
   });
 
   it('frames each part off the bike in the free part of the frame, beside the parts list', () => {

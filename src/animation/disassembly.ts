@@ -96,10 +96,11 @@ interface PartShape {
 
 /**
  * The dot of a part's callout is the centre of its meshes on the right side (the side the
- * camera circles), or of all of them; the box bounds the whole part. Both are taken at
- * rest, in the node's frame, so they move and turn with it.
+ * camera circles), or of all of them; the parts of `dotOnPoint` have it on their assembly
+ * point, the node's origin. The box bounds the whole part. Both are taken at rest, in the
+ * node's frame, so they move and turn with it.
  */
-function shapeOf(node: Bike['objects'][ObjectId]): PartShape {
+export function shapeOf(node: Bike['objects'][ObjectId], id: ObjectId): PartShape {
   node.updateWorldMatrix(true, true);
   const right = new Box3();
   const all = new Box3();
@@ -121,7 +122,9 @@ function shapeOf(node: Bike['objects'][ObjectId]): PartShape {
       new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z),
     ),
   );
-  return { anchor: node.worldToLocal(chosen.getCenter(new Vector3())), corners };
+  const onPoint = DISASSEMBLY_CONFIG.dotOnPoint.some((each) => each === id);
+  const anchor = onPoint ? new Vector3() : node.worldToLocal(chosen.getCenter(new Vector3()));
+  return { anchor, corners };
 }
 
 /**
@@ -160,7 +163,7 @@ export function createScrollScene(
     Object.entries(options.plan.wheelTurn).map(([id, deg]) => [id as ObjectId, deg * DEG]),
   );
   const shapes = new Map<ObjectId, PartShape>(
-    plan.steps.map((step) => [step.id, shapeOf(bike.objects[step.id])]),
+    plan.steps.map((step) => [step.id, shapeOf(bike.objects[step.id], step.id)]),
   );
   const drag: DragOrbit = createDragOrbit(element, options.orbit, () => state.orbit > 0.5);
   const root = document.documentElement;
