@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { LIGHT_STUDIO_CONFIG } from '../src/config/studio.ts';
 
 /**
  * Helpers shared by the stage specs: stills of the named views, a blank page on the app
@@ -7,6 +8,13 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 export const READY_TIMEOUT = 45_000;
+
+/**
+ * The obsidian studio is on (src/config/studio.ts). Checks tuned to it skip while the light
+ * studio is on, with this reason; e2e/stage-10.spec.ts checks the light one.
+ */
+export const OBSIDIAN_STUDIO = !LIGHT_STUDIO_CONFIG.enabled;
+export const OBSIDIAN_ONLY = 'checks the obsidian studio; the light one is on (stage-10.spec.ts)';
 export const PHOTO_FRAME = { width: 1080, height: 1350 } as const;
 export const DESKTOP_FRAME = { width: 1440, height: 900 } as const;
 export const HERO_FRAME = { width: 1920, height: 1080 } as const;

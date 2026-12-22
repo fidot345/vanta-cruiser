@@ -18,10 +18,11 @@ import { tyreSection } from './tyre.ts';
 
 /**
  * Surface library from BRIEF section 2, one shared MeshPhysicalMaterial per surface:
- * gloss lacquer with clear coat (and its softer variant for thin tubes), the deep gloss
+ * gloss lacquer with clear coat (and its softer variant for long thin parts), the deep gloss
  * black of the clamps, mufflers, forward pegs, lower fairing, crankcase and gearbox side
- * cover, gloss black powder coat, gloss black cast covers and cases of the lower engine,
- * black cast metal with a procedural sand-cast grain, matte black, black chrome,
+ * cover, the polished black of the lower fairing's nose, gloss black powder coat, gloss black
+ * cast covers and cases of the lower engine, black cast metal with a procedural sand-cast
+ * grain, matte black, black chrome (and its softer variant for the levers),
  * copper, steel, the machined dark aluminium of the front wheel face (billet), tyre rubber
  * with a procedural tread, grip rubber, leather with a pebbled grain, black seat thread,
  * headlight glass, reflector, LED emitters and the red tail-light lens. Colours come from
@@ -31,11 +32,13 @@ export const BIKE_MATERIAL_IDS = [
   'paint',
   'lacquer',
   'deepGloss',
+  'fairingNose',
   'gloss',
   'cast',
   'satin',
   'matte',
   'darkChrome',
+  'leverChrome',
   'copper',
   'steel',
   'billet',
@@ -85,6 +88,7 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
     paint: new MeshPhysicalMaterial({ color: colors.black, ...config.paint }),
     lacquer: new MeshPhysicalMaterial({ color: colors.black, ...config.lacquer }),
     deepGloss: new MeshPhysicalMaterial({ color: colors.black, ...config.deepGloss }),
+    fairingNose: new MeshPhysicalMaterial({ color: colors.black, ...config.fairingNose }),
     gloss: new MeshPhysicalMaterial({ color: colors.black, ...config.gloss }),
     cast: new MeshPhysicalMaterial({ color: colors.black, ...config.cast }),
     satin: new MeshPhysicalMaterial({
@@ -100,6 +104,7 @@ export function createBikeMaterials(colors: SceneColors, environment?: Texture):
     }),
     matte: new MeshPhysicalMaterial({ color: colors.black, ...config.matte }),
     darkChrome: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.darkChrome }),
+    leverChrome: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.leverChrome }),
     copper: new MeshPhysicalMaterial({ color: colors.copper, ...config.copper }),
     steel: new MeshPhysicalMaterial({ color: colors.steel, ...config.steel }),
     billet: new MeshPhysicalMaterial({ color: colors.chromeDark, ...config.billet }),

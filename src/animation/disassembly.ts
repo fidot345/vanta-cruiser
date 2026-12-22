@@ -6,7 +6,7 @@ import {
   type PerspectiveCamera,
   type SpotLight,
 } from 'three';
-import type { BloomEffect, DepthOfFieldEffect } from 'postprocessing';
+import type { BloomEffect } from 'postprocessing';
 import { explodeObject } from '../bike/assembly.ts';
 import type { Bike } from '../bike/bike.ts';
 import type { ObjectId } from '../bike/object-ids.ts';
@@ -19,6 +19,7 @@ import {
   type ReassemblyFlash,
   type ScrollPlan,
 } from '../config/disassembly.ts';
+import type { FocusBlurEffect } from '../scene/focus-blur.ts';
 import type { FinalUi } from '../ui/final.ts';
 import type { HeroUi } from '../ui/hero.ts';
 import type { CalloutAnchor, CalloutFrame, Callouts, Point2 } from '../ui/labels.ts';
@@ -39,7 +40,7 @@ export interface ScrollSceneTargets {
   camera: PerspectiveCamera;
   /** Look-at point; also the depth-of-field focus. */
   target: Vector3;
-  dof: DepthOfFieldEffect;
+  dof: FocusBlurEffect;
   bloom: BloomEffect;
   /**
    * What the final screen dims: the studio's spot lights and the materials that reflect the
@@ -267,7 +268,7 @@ export function createScrollScene(
       }
     }
     placeCamera();
-    dof.cocMaterial.focusRange = state.focusRange;
+    dof.focusRange = state.focusRange;
     dof.bokehScale = state.bokehScale;
     const flash = options.flash();
     bike.materials.led.emissiveIntensity = rest.led + state.flash * (flash.ledPeak - rest.led);

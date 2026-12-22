@@ -7,6 +7,11 @@ export interface QualityPreset {
   maxDpr: number;
   /** Lower DPR bound before the controller drops to the next tier. */
   minDpr: number;
+  /**
+   * MSAA samples of the scene's own buffer, the only one with edges to smooth: the passes
+   * after it write plain buffers (src/scene/postprocessing.ts), so four cost little even on
+   * medium, and low takes two. None would bring the steps along every edge back.
+   */
   multisampling: number;
   ao: false | { mode: AoQualityMode; halfRes: boolean };
   bloom: boolean;
@@ -38,7 +43,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
   medium: {
     maxDpr: 1.5,
     minDpr: 1,
-    multisampling: 2,
+    multisampling: 4,
     ao: { mode: 'Low', halfRes: true },
     bloom: true,
     dof: false,
@@ -48,7 +53,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityTier, QualityPreset>> = {
   low: {
     maxDpr: 1,
     minDpr: 0.75,
-    multisampling: 0,
+    multisampling: 2,
     ao: false,
     bloom: true,
     dof: false,

@@ -1,12 +1,15 @@
 import tokensCss from '../styles/tokens.css?raw';
+import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { GROUP_IDS, MAX_OBJECTS, OBJECT_IDS } from '../bike/object-ids.ts';
 import { TEST_COLORS } from '../bike/test-utils.ts';
 import { parseTokenColor, SCENE_COLOR_TOKENS } from '../core/tokens.ts';
 import { COPY } from '../data/copy.ts';
 import { OBJECT_SPECS } from '../data/specs.ts';
+import { agxToneMap, sceneColorForDisplay } from '../scene/tone-mapping.ts';
 import { ADAPTIVE_CONFIG, QUALITY_PRESETS, QUALITY_TIERS } from './quality.ts';
 import { DEVICE_CONFIG } from './device.ts';
+import { LIGHT_STUDIO_CONFIG } from './studio.ts';
 
 describe('quality presets', () => {
   it('get cheaper from tier to tier', () => {
@@ -17,6 +20,12 @@ describe('quality presets', () => {
       expect(cheaper.multisampling).toBeLessThanOrEqual(better.multisampling);
       expect(cheaper.shadowMapSize).toBeLessThanOrEqual(better.shadowMapSize);
       expect(Number(cheaper.topLightShadow)).toBeLessThanOrEqual(Number(better.topLightShadow));
+    }
+  });
+
+  it('smooth the edges of the parts on every tier, however low the quality drops', () => {
+    for (const tier of QUALITY_TIERS) {
+      expect(QUALITY_PRESETS[tier].multisampling, tier).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -108,6 +117,61 @@ describe('design tokens', () => {
     expect(translucent('--color-text-done').alpha).toBeGreaterThan(
       translucent('--color-text-dim').alpha,
     );
+  });
+
+  it('keep the text over the light studio at 4.5 : 1 on its edges, floor and list shade (WCAG AA)', () => {
+    const block = tokensCss.slice(tokensCss.indexOf(":root[data-studio='light']"));
+    expect(block.length).toBeLessThan(tokensCss.length);
+    const hex = (token: string): number[] => {
+      const digits = new RegExp(`${token}:\\s*#([0-9a-f]{6});`).exec(tokensCss)?.[1] ?? '';
+      return [0, 2, 4].map((at) => Number.parseInt(digits.slice(at, at + 2), 16));
+    };
+    const linear = (value: number): number => {
+      const c = value / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = ([r = 0, g = 0, b = 0]: readonly number[]): number =>
+      0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const contrast = (text: readonly number[], background: readonly number[]): number => {
+      const [high, low] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+      return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+    };
+    const ink = hex('--color-ink');
+    /* The grey edge of the studio as the vignette darkens it beside the parts list. */
+    const studio = hex('--color-studio');
+    const edge = studio.map((value) => value * 0.95);
+    /* The floor where it is greyest, at the grey edge of the studio. */
+    const { exposure, floor } = LIGHT_STUDIO_CONFIG;
+    const base = sceneColorForDisplay(TEST_COLORS.studio, exposure);
+    base.multiplyScalar(1 - floor.shade.strength);
+    const greyest = new Color(...agxToneMap([base.r, base.g, base.b], exposure));
+    greyest.convertLinearToSRGB();
+    const ground = [greyest.r, greyest.g, greyest.b].map((value) => value * 255);
+    /* The shade behind the parts list: the studio's tone with a share of ink. */
+    const share =
+      Number(/--color-scrim:\s*color-mix\(in srgb, var\(--color-studio\) (\d+)%/.exec(block)?.[1]) /
+      100;
+    const shade = studio.map((value, index) => value * share + (ink[index] ?? 0) * (1 - share));
+    expect(block).toMatch(/--color-text:\s*var\(--color-ink\);/);
+    expect(block).toMatch(/--color-copper-light:\s*var\(--color-copper-deep\);/);
+    for (const background of [edge, ground, shade]) {
+      expect(contrast(ink, background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex('--color-copper-deep'), background)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const token of ['--color-text-muted', '--color-text-dim', '--color-text-done']) {
+      const match = new RegExp(`${token}:\\s*rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\);`).exec(
+        block,
+      );
+      const rgb = [match?.[1], match?.[2], match?.[3]].map(Number);
+      const alpha = Number(match?.[4]);
+      expect(rgb, token).toEqual(ink);
+      for (const background of [edge, ground, shade]) {
+        const shown = rgb.map(
+          (value, index) => value * alpha + (background[index] ?? 0) * (1 - alpha),
+        );
+        expect(contrast(shown, background), token).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('serve the font from our own domain', () => {

@@ -170,7 +170,10 @@ export function createLowerFairing(materials: BikeMaterials): Group {
   }
   group.add(left);
 
-  /* Rounded nose joining both vent faces along the front edge; it widens with their bow. */
+  /*
+   * Rounded nose joining both vent faces along the front edge; it widens with their bow. A
+   * polished black of its own (BIKE_MATERIAL_CONFIG.fairingNose).
+   */
   const [noseTop, noseBottom] = d.nose.span;
   mesh(
     'lower-fairing-nose',
@@ -184,7 +187,7 @@ export function createLowerFairing(materials: BikeMaterials): Group {
       radial: 32,
       caps: true,
     }),
-    materials.deepGloss,
+    materials.fairingNose,
     group,
   );
   return group;

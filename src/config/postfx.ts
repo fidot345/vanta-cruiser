@@ -9,6 +9,17 @@ export const POSTFX_CONFIG = {
     distanceFalloff: 1,
     intensity: 1.8,
   },
+  /**
+   * Smooth edges in linear light (src/scene/edge-resolve.ts): every sample of a pixel weighs
+   * 1 / (its brightest channel + knee), linear scene light. At this knee a black part half over
+   * the light studio shows half-way between the two on screen, through AgX at its exposure.
+   * Past `highlight` a sample is brighter than the screen can show and its weight comes back:
+   * the lamp and the hard highlights keep their light for the bloom.
+   */
+  edgeResolve: {
+    knee: 0.5,
+    highlight: 4,
+  },
   bloom: {
     luminanceThreshold: 0.85,
     luminanceSmoothing: 0.18,
@@ -20,7 +31,18 @@ export const POSTFX_CONFIG = {
     /** Focus is kept on the camera target; range is the in-focus depth in metres. */
     focusRange: 2.6,
     bokehScale: 2.2,
-    resolutionScale: 0.5,
+    /**
+     * Taps of the blur's disc at full resolution (src/scene/focus-blur.ts): enough for a disc
+     * of the widest blur of the scene (DISASSEMBLY_CONFIG focus keys) without gaps.
+     */
+    taps: 36,
+    /** Radius of the disc for a bokeh scale of 1, pixels of the frame. */
+    discRadius: 1.5,
+    /**
+     * Highlights out of focus open into discs: a tap brighter than `from` (linear scene light,
+     * above the light studio) counts `gain` times more for every unit over it.
+     */
+    highlight: { from: 2, gain: 0.02 },
   },
   /**
    * AgX tone mapping exposure. Black lacquer barely reflects, so its black stays black;

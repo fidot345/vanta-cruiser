@@ -6,6 +6,8 @@ export const SCENE_COLOR_TOKENS = {
   graphite: '--color-graphite',
   obsidian: '--color-obsidian',
   obsidianGlow: '--color-obsidian-glow',
+  studio: '--color-studio',
+  studioGlow: '--color-studio-glow',
   copper: '--color-copper',
   copperLight: '--color-copper-light',
   text: '--color-text',

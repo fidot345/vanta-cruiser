@@ -30,10 +30,13 @@ import { measure, observeDevicePixelRatio, observeResize } from './core/resize.t
 import type { ScrollSource } from './core/scroll.ts';
 import { readSceneColors } from './core/tokens.ts';
 import { createBackdrop, type Backdrop } from './scene/backdrop.ts';
+import { createEdgeWeightScale, weighSceneEdges } from './scene/edge-resolve.ts';
 import { createEnvironment } from './scene/environment.ts';
+import { createGlowUniforms } from './scene/glow.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
+import { driveInFlashForLook, STUDIO_LOOK } from './scene/studio-look.ts';
 import type { FinalUi } from './ui/final.ts';
 import type { HeroUi } from './ui/hero.ts';
 import type { Callouts } from './ui/labels.ts';
@@ -149,19 +152,22 @@ export async function createApp({
   renderer.setSize(size.width, size.height, false);
   await done('renderer');
 
-  let environment = createEnvironment(renderer, colors);
+  let environment = createEnvironment(renderer, colors, STUDIO_LOOK);
   await done('environment');
 
-  const studio = createStudio(colors, environment.texture);
+  const glow = createGlowUniforms(STUDIO_LOOK);
+  const edgeScale = createEdgeWeightScale();
+  const studio = createStudio(colors, environment.texture, STUDIO_LOOK, glow, edgeScale);
   const { scene } = studio;
   scene.environment = environment.texture;
   scene.environmentIntensity = environment.intensity;
   const lights = createLights(colors);
   scene.add(lights.group);
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
-  const backdrop = createBackdrop(studio, camera, colors, POSTFX_CONFIG.toneMapping.exposure);
-  const postFx = createPostFx(renderer, scene, camera, target, size, backdrop.effect, {
+  const backdrop = createBackdrop(studio, camera, colors, STUDIO_LOOK, glow, edgeScale);
+  const postFx = createPostFx(renderer, scene, camera, target, size, {
     still,
+    look: STUDIO_LOOK,
   });
   await done('scene');
 
@@ -170,6 +176,7 @@ export async function createApp({
     bike.setExplode(EXPLODE_CONFIG.previewAmount);
   }
   scene.add(bike.group);
+  weighSceneEdges(scene, edgeScale, glow);
   await done('model');
 
   let publishedTier: QualityTier = quality.current.tier;
@@ -226,7 +233,7 @@ export async function createApp({
               lights: lights.spots,
               reflective: [
                 ...BIKE_MATERIAL_IDS.map((id) => bike.materials[id]),
-                studio.floor.material,
+                ...studio.reflective,
               ],
             },
             element: container,
@@ -272,7 +279,10 @@ export async function createApp({
       renderer,
       ui: introOptions.ui,
     },
-    { plan: introOptions.plan, flash: () => INTRO_CONFIG.flash[quality.current.tier] },
+    {
+      plan: introOptions.plan,
+      flash: () => driveInFlashForLook(INTRO_CONFIG.flash[quality.current.tier], STUDIO_LOOK),
+    },
   );
   const { mode } = introOptions;
   if (mode.kind === 'skip') {
@@ -357,7 +367,7 @@ export async function createApp({
       loop.stop();
     }
   };
-  const reflective = [...BIKE_MATERIAL_IDS.map((id) => bike.materials[id]), studio.floor.material];
+  const reflective = [...BIKE_MATERIAL_IDS.map((id) => bike.materials[id]), ...studio.reflective];
   const onContextLost = (): void => {
     if (contextLost) {
       return;
@@ -372,7 +382,7 @@ export async function createApp({
       return;
     }
     const lost = environment.texture;
-    environment = createEnvironment(renderer, colors);
+    environment = createEnvironment(renderer, colors, STUDIO_LOOK);
     scene.environment = environment.texture;
     for (const material of reflective) {
       if (material.envMap === lost) {
@@ -434,6 +444,7 @@ export async function createApp({
       stopDprWatch();
       bike.dispose();
       lights.dispose();
+      backdrop.dispose();
       studio.dispose();
       postFx.dispose();
       environment.dispose();

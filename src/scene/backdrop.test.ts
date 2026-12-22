@@ -14,6 +14,8 @@ import { BACKDROP_CONFIG } from '../config/backdrop.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import { createCamera } from '../core/camera.ts';
 import { createBackdrop } from './backdrop.ts';
+import { createEdgeWeightScale, edgeWeightScaleFor } from './edge-resolve.ts';
+import { createGlowUniforms } from './glow.ts';
 import { createStudio } from './stage.ts';
 import { agxToneMap } from './tone-mapping.ts';
 
@@ -27,9 +29,11 @@ const expectSame = (actual: Color, expected: Color, digits = 7): void => {
 };
 
 describe('obsidian backdrop', () => {
-  const studio = createStudio(TEST_COLORS, new Texture());
+  const glowUniforms = createGlowUniforms('obsidian');
+  const edgeScale = createEdgeWeightScale();
+  const studio = createStudio(TEST_COLORS, new Texture(), 'obsidian', glowUniforms, edgeScale);
   const { camera } = createCamera(16 / 9);
-  const backdrop = createBackdrop(studio, camera, TEST_COLORS, EXPOSURE);
+  const backdrop = createBackdrop(studio, camera, TEST_COLORS, 'obsidian', glowUniforms, edgeScale);
   const base = TEST_COLORS[BACKDROP_CONFIG.tones.base];
   const glow = TEST_COLORS[BACKDROP_CONFIG.tones.glow];
 
@@ -48,6 +52,7 @@ describe('obsidian backdrop', () => {
       expectSame(floor.emissive, background);
       expect(floor.emissiveIntensity).toBe(1);
     }
+    expect(studio.reflective).toEqual([floor]);
   });
 
   it('lifts the studio to the glow tone behind the bike, in every channel', () => {
@@ -55,26 +60,37 @@ describe('obsidian backdrop', () => {
     if (!(background instanceof Color)) {
       throw new Error('no background colour');
     }
-    const { lift } = backdrop.effect;
+    const { lift } = backdrop.glow;
     expect(lift.r).toBeGreaterThan(0);
     expect(lift.g).toBeGreaterThan(0);
     expect(lift.b).toBeGreaterThan(0);
     expectSame(onScreen(background.clone().add(lift)), glow);
   });
 
+  it('weighs the background as 1, the clear value of the frame', () => {
+    expect(edgeScale.value).toBe(edgeWeightScaleFor(studio.background));
+  });
+
   it('keeps the glow behind the middle of the bike, low and wide', () => {
     const bike = createBike(TEST_COLORS);
     const box = worldBox(bike.group);
     bike.dispose();
-    expect(box.containsPoint(backdrop.effect.anchor)).toBe(true);
+    expect(box.containsPoint(backdrop.glow.anchor)).toBe(true);
     const { radius } = BACKDROP_CONFIG.glow;
     expect(radius.x).toBeGreaterThan(radius.y);
   });
 
   it('centres the glow on its anchor and drops it while the anchor is behind the camera', () => {
     const look = new PerspectiveCamera(40, 16 / 9, 0.1, 60);
-    const { anchor } = backdrop.effect;
-    const check = createBackdrop(studio, look, TEST_COLORS, EXPOSURE).effect;
+    const { anchor } = backdrop.glow;
+    const check = createBackdrop(
+      studio,
+      look,
+      TEST_COLORS,
+      'obsidian',
+      createGlowUniforms('obsidian'),
+      createEdgeWeightScale(),
+    ).glow;
     const centre = (): Vector2 => {
       look.updateMatrixWorld();
       check.update();

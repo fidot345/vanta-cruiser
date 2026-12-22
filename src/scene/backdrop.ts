@@ -1,29 +1,46 @@
-import { Color, Uniform, Vector2, Vector3, type PerspectiveCamera } from 'three';
-import { Effect, EffectAttribute } from 'postprocessing';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  type Color,
+  Mesh,
+  type PerspectiveCamera,
+  ShaderMaterial,
+  type Vector2,
+  Vector3,
+} from 'three';
 import { BACKDROP_CONFIG } from '../config/backdrop.ts';
-import { LIGHTING_CONFIG } from '../config/lighting.ts';
 import type { SceneColors } from '../core/tokens.ts';
+import {
+  edgeWeightGlsl,
+  edgeWeightParsGlsl,
+  edgeWeightScaleFor,
+  type EdgeWeightScale,
+} from './edge-resolve.ts';
+import { glowGlsl, type GlowUniforms } from './glow.ts';
 import type { Studio } from './stage.ts';
+import { studioLookValues, type StudioLook } from './studio-look.ts';
 import { sceneColorForDisplay } from './tone-mapping.ts';
 
-/*
- * The glow behind the bike, added in the scene's linear light before the depth of field and
- * the tone mapping: the empty studio (far depth) takes all of it, the floor as much as the
- * fog has carried it into the backdrop (three.js linear fog by view depth, the same range),
- * so the far floor shows the same glow as the studio behind it.
- */
-const fragmentShader = /* glsl */ `
-uniform vec3 glowLift;
-uniform vec2 glowCentre;
-uniform vec2 glowRadius;
-uniform float fogNear;
-uniform float fogFar;
+/* One triangle over the whole frame, at the far end of the depth range. */
+const vertexShader = /* glsl */ `
+varying vec2 vUv;
 
-void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
-  float fog = smoothstep(fogNear, fogFar, -getViewZ(depth));
-  vec2 offset = (uv - glowCentre) * vec2(aspect, 1.0) / glowRadius;
-  float glow = 1.0 - smoothstep(0.0, 1.0, length(offset));
-  outputColor = vec4(inputColor.rgb + glowLift * (glow * fog), inputColor.a);
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4( position.xy, 1.0, 1.0 );
+}
+`;
+
+const fragmentShader = /* glsl */ `
+uniform vec3 studioBase;
+uniform vec2 glowFrame;
+${glowGlsl}
+${edgeWeightParsGlsl}
+varying vec2 vUv;
+
+void main() {
+  gl_FragColor = vec4( studioBase + backdropGlow( vUv, glowFrame.x / glowFrame.y ), 1.0 );
+  ${edgeWeightGlsl}
 }
 `;
 
@@ -31,7 +48,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 const OFF_FRAME = 1e3;
 
 /** Soft glow behind a world point, over the empty studio and the far floor. */
-export class BackdropGlowEffect extends Effect {
+export class BackdropGlow {
   /** World point the glow sits behind. */
   readonly anchor: Vector3;
   /** Glow colour minus the main tone, linear scene light. */
@@ -43,32 +60,17 @@ export class BackdropGlowEffect extends Effect {
   private readonly camera: PerspectiveCamera;
   private readonly point = new Vector3();
 
-  constructor(camera: PerspectiveCamera) {
-    const lift = new Uniform(new Color());
-    const centre = new Uniform(new Vector2());
-    const radius = new Uniform(
-      new Vector2(BACKDROP_CONFIG.glow.radius.x, BACKDROP_CONFIG.glow.radius.y),
-    );
-    super('BackdropGlowEffect', fragmentShader, {
-      attributes: EffectAttribute.DEPTH,
-      uniforms: new Map<string, Uniform>([
-        ['glowLift', lift],
-        ['glowCentre', centre],
-        ['glowRadius', radius],
-        ['fogNear', new Uniform(LIGHTING_CONFIG.fog.near)],
-        ['fogFar', new Uniform(LIGHTING_CONFIG.fog.far)],
-      ]),
-    });
+  constructor(camera: PerspectiveCamera, glow: GlowUniforms) {
     const { anchor } = BACKDROP_CONFIG.glow;
     this.anchor = new Vector3(anchor.x, anchor.y, anchor.z);
-    this.lift = lift.value;
-    this.radius = radius.value;
-    this.centre = centre.value;
+    this.lift = glow.lift.value;
+    this.radius = glow.radius.value;
+    this.centre = glow.centre.value;
     this.camera = camera;
   }
 
   /** Projects the anchor with the camera of the frame. */
-  override update(): void {
+  update(): void {
     const point = this.point.copy(this.anchor).applyMatrix4(this.camera.matrixWorldInverse);
     if (point.z >= -this.camera.near) {
       this.centre.set(OFF_FRAME, OFF_FRAME);
@@ -79,32 +81,82 @@ export class BackdropGlowEffect extends Effect {
   }
 }
 
-/** The obsidian studio: its tones in the scene and the glow effect of the post chain. */
+/** The studio backdrop: its tones in the scene and the glow behind the bike. */
 export interface Backdrop {
-  effect: BackdropGlowEffect;
+  glow: BackdropGlow;
   /** Sets the main tone and the glow as they show on screen at the rest exposure. */
   setTones: (base: Color, glow: Color) => void;
+  dispose: () => void;
 }
 
 /**
- * Sets the studio to the obsidian tones of tokens.css (BACKDROP_CONFIG): their pre-images
- * through AgX at the rest exposure go to the background, the fog and the unlit floor, the
- * glow to the effect.
+ * Sets the studio to its tones of tokens.css (BACKDROP_CONFIG, or LIGHT_STUDIO_CONFIG for the
+ * light studio): their pre-images through AgX at the studio's rest exposure go to the
+ * background, the fog and the floor, the glow to its uniforms. The empty studio with its glow
+ * is a mesh of the scene, drawn after the bike and the floor, only where they leave it free.
  */
 export function createBackdrop(
   studio: Studio,
   camera: PerspectiveCamera,
   colors: SceneColors,
-  exposure: number,
+  look: StudioLook,
+  uniforms: GlowUniforms,
+  edgeScale: EdgeWeightScale,
 ): Backdrop {
-  const effect = new BackdropGlowEffect(camera);
-  const setTones = (base: Color, glow: Color): void => {
+  const glow = new BackdropGlow(camera, uniforms);
+  const { tones, exposure } = studioLookValues(look);
+  const setTones = (base: Color, glowTone: Color): void => {
     const baseScene = sceneColorForDisplay(base, exposure);
-    const glowScene = sceneColorForDisplay(glow, exposure);
+    const glowScene = sceneColorForDisplay(glowTone, exposure);
     studio.setTone(baseScene);
-    effect.lift.copy(glowScene).sub(baseScene);
+    edgeScale.value = edgeWeightScaleFor(baseScene);
+    glow.lift.copy(glowScene).sub(baseScene);
   };
-  const { tones } = BACKDROP_CONFIG;
   setTones(colors[tones.base], colors[tones.glow]);
-  return { effect, setTones };
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3),
+  );
+  const material = new ShaderMaterial({
+    name: 'studio-backdrop',
+    uniforms: {
+      studioBase: { value: studio.background },
+      glowLift: uniforms.lift,
+      glowCentre: uniforms.centre,
+      glowRadius: uniforms.radius,
+      glowFrame: uniforms.frame,
+      edgeWeightScale: edgeScale,
+    },
+    vertexShader,
+    fragmentShader,
+    depthWrite: false,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.name = 'backdrop';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  studio.scene.add(mesh);
+
+  /* Before anything of the frame is drawn: the floor takes the same glow. */
+  studio.scene.onBeforeRender = (renderer) => {
+    glow.update();
+    const target = renderer.getRenderTarget();
+    if (target === null) {
+      renderer.getDrawingBufferSize(uniforms.frame.value);
+    } else {
+      uniforms.frame.value.set(target.width, target.height);
+    }
+  };
+
+  return {
+    glow,
+    setTones,
+    dispose: () => {
+      studio.scene.remove(mesh);
+      geometry.dispose();
+      material.dispose();
+    },
+  };
 }

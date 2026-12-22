@@ -924,7 +924,7 @@ export function sweep(path: readonly Vector3[], options: SweepOptions): BufferGe
     for (let j = 0; j < radial; j += 1) {
       const a = i * ring + j;
       const b = a + ring;
-      indices.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
     }
   }
 

@@ -30,6 +30,14 @@
    */
   --color-obsidian: #080b10;
   --color-obsidian-glow: #111a23;
+  /*
+   * Light studio (src/config/studio.ts): its grey edges and the light grey middle behind the
+   * bike, as they show on screen; the text over it in ink, its copper a deeper shade.
+   */
+  --color-studio: #c5c7ca;
+  --color-studio-glow: #dcddde;
+  --color-ink: #16181b;
+  --color-copper-deep: #6e3510;
   --color-copper: #b87333;
   --color-copper-light: #e0a070;
   --color-text: #f2f2f2;
@@ -58,4 +66,27 @@
 
   --tracking-caps: 0.32em;
   --line-thin: 1px;
+}
+
+/*
+ * The text over the light studio (html[data-studio='light'], src/config/studio.ts): dark on the
+ * light backdrop, at 4.5 : 1 on its grey edges and its grey floor, more on its middle. Only the
+ * layers over the scene; the loader, the notices and the page keep the dark palette, and the
+ * scene reads its colours from :root. The shade behind the text is denser than in the obsidian
+ * studio: dark text has to read over a black part flying behind it. In the studio's tone where
+ * the text sits, so over the empty studio it does not show as a patch: the callouts are over
+ * the light middle, the parts list at the grey edge, over the grey floor in most steps.
+ */
+:root[data-studio='light'] :is(.hero, .callouts, .parts, .orbit-hint, .final) {
+  --color-text: var(--color-ink);
+  --color-text-muted: rgb(22 24 27 / 0.76);
+  --color-text-dim: rgb(22 24 27 / 0.72);
+  --color-text-done: rgb(22 24 27 / 0.88);
+  --color-copper: var(--color-copper-deep);
+  --color-copper-light: var(--color-copper-deep);
+  --color-scrim: color-mix(in srgb, var(--color-studio-glow) 90%, transparent);
+}
+
+:root[data-studio='light'] .parts {
+  --color-scrim: color-mix(in srgb, var(--color-studio) 93%, var(--color-ink));
 }

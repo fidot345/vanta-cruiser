@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { SCROLL_PLANS, explodedShare, holdShare } from './scroll-plan.ts';
 import {
   HERO_FRAME,
+  OBSIDIAN_ONLY,
+  OBSIDIAN_STUDIO,
   READY_TIMEOUT,
   expectStudio,
   luma,
@@ -193,6 +195,7 @@ test('before | after of the hero view, the disassembly, the exploded view and th
 });
 
 test('the studio is a cold obsidian with a soft glow, without seams or bands', async ({ page }) => {
+  test.skip(!OBSIDIAN_STUDIO, OBSIDIAN_ONLY);
   test.setTimeout(180_000);
   for (const shot of SHOT_IDS) {
     await renderShot(page, shot, now(shot));

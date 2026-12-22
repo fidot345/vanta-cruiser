@@ -7,9 +7,10 @@ import {
   denseSlab,
   roundedHullPlate,
   roundedRect,
+  sweep,
   type HeightField,
 } from './geometry.ts';
-import { openEdges, splitNormals } from './test-utils.ts';
+import { facing, openEdges, splitNormals } from './test-utils.ts';
 
 /** Test panel: a 200 × 100 mm rounded rectangle with a rounded slot through it. */
 const panel = () => {
@@ -157,6 +158,26 @@ describe('crown', () => {
       const set = n.reduce((sum, normal) => sum.add(normal), new Vector3()).normalize();
       expect(geometric.angleTo(set)).toBeLessThan(0.02);
     }
+  });
+});
+
+describe('sweep', () => {
+  /* Session 31c-2: its walls were wound inwards while its normals and caps faced outwards. */
+  const bend = [new Vector3(0, 0.2, 0), new Vector3(0, 0, 0), new Vector3(0.1, -0.1, 0.05)];
+  const ring = Array.from({ length: 48 }, (_, k) => {
+    const angle = (k / 48) * Math.PI * 2;
+    return new Vector3(Math.cos(angle) * 0.2, Math.sin(angle) * 0.2, 0);
+  });
+
+  it.each([
+    ['a round tube', sweep(bend, { radius: 0.01, radial: 16 })],
+    ['an oval bar with caps', sweep(bend, { radius: 0.01, radiusB: 0.03, radial: 16, caps: true })],
+    ['a tapering lever', sweep(bend, { radius: (t) => 0.02 - 0.015 * t, radial: 12, caps: true })],
+    ['a closed belt', sweep(ring, { radius: 0.02, radiusB: 0.004, radial: 12, closed: true })],
+  ])('faces outwards: %s', (_, geometry) => {
+    const { against, volume } = facing(geometry);
+    expect(against).toBe(0);
+    expect(volume).toBeGreaterThan(0);
   });
 });
 

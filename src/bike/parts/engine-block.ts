@@ -324,7 +324,7 @@ export function createEngineBlock(materials: BikeMaterials): Group {
           .makeBasis(
             new Vector3(0, sump.ribs.height, 0),
             new Vector3(-sump.ribs.thickness, 0, 0),
-            new Vector3(0, 0, -sump.ribs.out * 2),
+            new Vector3(0, 0, sump.ribs.out * 2),
           )
           .setPosition(x + sump.ribs.thickness / 2, panY - 0.003, side * d.oilPan.halfDepth),
       );

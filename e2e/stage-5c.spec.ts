@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { SCROLL_PLANS, explodedShare, holdShare } from './scroll-plan.ts';
 import {
   HERO_FRAME,
+  OBSIDIAN_ONLY,
+  OBSIDIAN_STUDIO,
   READY_TIMEOUT,
   expectStudio,
   luma,
@@ -140,6 +142,7 @@ test('before | after of the hero view, two close-ups and the orbit of the explod
 test('the accent lights outline the parts without blowing them out or lighting the studio', async ({
   page,
 }) => {
+  test.skip(!OBSIDIAN_STUDIO, OBSIDIAN_ONLY);
   test.setTimeout(180_000);
   for (const angle of ANGLE_IDS) {
     await renderAngle(page, angle, now(angle));
