@@ -12,6 +12,7 @@ import { DRIVE_OUT_CONFIG } from './config/drive-out.ts';
 import { INTRO_CONFIG } from './config/intro.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
 import { SCROLL_CONFIG } from './config/scroll.ts';
+import { LIGHT_STUDIO_CONFIG } from './config/studio.ts';
 import { isDesktopCapable, readDeviceSignals, REDUCED_MOTION } from './core/device.ts';
 import { parsePageMode } from './core/page-mode.ts';
 import { setPageState } from './core/page-state.ts';
@@ -27,7 +28,7 @@ import {
 import type { ObjectId } from './bike/object-ids.ts';
 import { COPY } from './data/copy.ts';
 import { OBJECT_SPECS } from './data/specs.ts';
-import { driveInForLook, STUDIO_LOOK } from './scene/studio-look.ts';
+import { STUDIO_LOOK } from './scene/studio-look.ts';
 import { createFinalUi } from './ui/final.ts';
 import { createHeroUi } from './ui/hero.ts';
 import { createCallouts } from './ui/labels.ts';
@@ -35,6 +36,7 @@ import type { Loader } from './ui/loader.ts';
 import type { Gate } from './ui/mobile-gate.ts';
 import { createOrbitHint, createPartsList } from './ui/progress.ts';
 import { createRasterPrime } from './ui/raster-prime.ts';
+import { createStudioText } from './ui/studio-text.ts';
 
 export interface BootOptions {
   /** Takes the scene's canvas. */
@@ -85,19 +87,13 @@ function createScrollUi(
 
 /** Builds and runs the scene on a desktop with WebGL 2 (src/main.ts has checked both). */
 export async function boot({ container, ui, gate, loader }: BootOptions): Promise<void> {
-  /* The text over the scene takes the light studio's colours (tokens.css). */
-  if (STUDIO_LOOK === 'light') {
-    document.documentElement.dataset.studio = 'light';
-  }
   const scroll = createScrollLock();
   resetScroll();
 
   const search = window.location.search;
   const { cameraView, driveOutAt, scrollAt, introMode, still } = parsePageMode(search);
   const reducedMotion = window.matchMedia(REDUCED_MOTION).matches;
-  const plan = reducedMotion
-    ? INTRO_CONFIG.reduced
-    : driveInForLook(INTRO_CONFIG.full, STUDIO_LOOK);
+  const plan = reducedMotion ? INTRO_CONFIG.reduced : INTRO_CONFIG.full;
   const scrollPlan = reducedMotion ? DISASSEMBLY_CONFIG.reduced : DISASSEMBLY_CONFIG.full;
   const driveOutPlan = reducedMotion ? DRIVE_OUT_CONFIG.reduced : DRIVE_OUT_CONFIG.full;
   const scrollTimeline = buildScrollPlan({
@@ -176,13 +172,26 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
     }
   });
 
+  /* The bike drives in in the dark; then the studio turns light, if it is the light one. */
+  const { reveal } = LIGHT_STUDIO_CONFIG;
   app = await createApp({
     container,
     onProgress: loader.setProgress,
     qualityOverride: parseQualityOverride(search),
     cameraView,
     still,
-    intro: { mode: introMode, plan, ui: hero },
+    intro: {
+      mode: introMode,
+      plan,
+      reveal:
+        STUDIO_LOOK === 'light'
+          ? {
+              plan: reducedMotion ? reveal.reduced : reveal.full,
+              text: createStudioText(ui, reveal.text),
+            }
+          : null,
+      ui: hero,
+    },
     scroll:
       source === null || scrollUi === null
         ? null

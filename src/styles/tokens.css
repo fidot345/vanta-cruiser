@@ -37,6 +37,9 @@
   --color-studio: #c5c7ca;
   --color-studio-glow: #dcddde;
   --color-ink: #16181b;
+  --color-ink-muted: rgb(22 24 27 / 0.76);
+  --color-ink-dim: rgb(22 24 27 / 0.72);
+  --color-ink-done: rgb(22 24 27 / 0.88);
   --color-copper-deep: #6e3510;
   --color-copper: #b87333;
   --color-copper-light: #e0a070;
@@ -53,6 +56,16 @@
    * tone, so over the empty studio it does not show as a grey patch.
    */
   --color-scrim: color-mix(in srgb, var(--color-obsidian) 72%, transparent);
+  /*
+   * The shade behind the ink over the light studio, denser than in the obsidian one: dark text
+   * has to read over a black part flying behind it. In the studio's tone where the text sits, so
+   * over the empty studio it does not show as a patch: the callouts are over the light middle,
+   * the parts list at the grey edge, over the grey floor in most steps.
+   */
+  --color-scrim-light: color-mix(in srgb, var(--color-studio-glow) 90%, transparent);
+  --color-scrim-light-list: color-mix(in srgb, var(--color-studio) 93%, var(--color-ink));
+  /* Shade behind the scroll hint, only over the lit obsidian floor of the drive-in (below). */
+  --color-scrim-hint: transparent;
   /* The same shade in the loader's black: painted unseen over the loader (raster-prime.ts). */
   --color-scrim-loader: color-mix(in srgb, var(--color-black) 72%, transparent);
 
@@ -69,24 +82,95 @@
 }
 
 /*
- * The text over the light studio (html[data-studio='light'], src/config/studio.ts): dark on the
+ * The text over the light studio (html[data-studio='light'], src/ui/studio-text.ts): dark on the
  * light backdrop, at 4.5 : 1 on its grey edges and its grey floor, more on its middle. Only the
  * layers over the scene; the loader, the notices and the page keep the dark palette, and the
- * scene reads its colours from :root. The shade behind the text is denser than in the obsidian
- * studio: dark text has to read over a black part flying behind it. In the studio's tone where
- * the text sits, so over the empty studio it does not show as a patch: the callouts are over
- * the light middle, the parts list at the grey edge, over the grey floor in most steps.
+ * scene reads its colours from :root.
  */
 :root[data-studio='light'] :is(.hero, .callouts, .parts, .orbit-hint, .final) {
   --color-text: var(--color-ink);
-  --color-text-muted: rgb(22 24 27 / 0.76);
-  --color-text-dim: rgb(22 24 27 / 0.72);
-  --color-text-done: rgb(22 24 27 / 0.88);
+  --color-text-muted: var(--color-ink-muted);
+  --color-text-dim: var(--color-ink-dim);
+  --color-text-done: var(--color-ink-done);
   --color-copper: var(--color-copper-deep);
   --color-copper-light: var(--color-copper-deep);
-  --color-scrim: color-mix(in srgb, var(--color-studio-glow) 90%, transparent);
+  --color-scrim: var(--color-scrim-light);
 }
 
 :root[data-studio='light'] .parts {
-  --color-scrim: color-mix(in srgb, var(--color-studio) 93%, var(--color-ink));
+  --color-scrim: var(--color-scrim-light-list);
+}
+
+/*
+ * The drive-in of the light studio, in the obsidian one, and the turn from it to the light one
+ * (data-studio='dark'). At first the text has the palette of :root, which was made for that
+ * studio. The shares of the turn, set on the layers as the studio changes: --studio-ink of the
+ * ink palette in the text, --studio-full of the text's full tone in its quieter colours,
+ * --studio-full-hint of that tone in the scroll hint. The palette of :root goes by other names
+ * here, for the layers to mix it into the names they set.
+ */
+:root[data-studio='dark'] {
+  --studio-ink: 0%;
+  --studio-full: 0%;
+  --studio-full-hint: 100%;
+  --dark-text: var(--color-text);
+  --dark-text-muted: var(--color-text-muted);
+  --dark-text-dim: var(--color-text-dim);
+  --dark-text-done: var(--color-text-done);
+  --dark-copper: var(--color-copper);
+  --dark-copper-light: var(--color-copper-light);
+  --dark-scrim: var(--color-scrim);
+}
+
+:root[data-studio='dark'] :is(.hero, .callouts, .parts, .orbit-hint, .final) {
+  --color-text: color-mix(in srgb, var(--color-ink) var(--studio-ink), var(--dark-text));
+  --color-text-muted: color-mix(
+    in srgb,
+    var(--color-text) var(--studio-full),
+    color-mix(in srgb, var(--color-ink-muted) var(--studio-ink), var(--dark-text-muted))
+  );
+  --color-text-dim: color-mix(
+    in srgb,
+    var(--color-text) var(--studio-full),
+    color-mix(in srgb, var(--color-ink-dim) var(--studio-ink), var(--dark-text-dim))
+  );
+  --color-text-done: color-mix(
+    in srgb,
+    var(--color-text) var(--studio-full),
+    color-mix(in srgb, var(--color-ink-done) var(--studio-ink), var(--dark-text-done))
+  );
+  --color-copper: color-mix(
+    in srgb,
+    var(--color-text) var(--studio-full),
+    color-mix(in srgb, var(--color-copper-deep) var(--studio-ink), var(--dark-copper))
+  );
+  --color-copper-light: color-mix(
+    in srgb,
+    var(--color-text) var(--studio-full),
+    color-mix(in srgb, var(--color-copper-deep) var(--studio-ink), var(--dark-copper-light))
+  );
+  --color-scrim: color-mix(in srgb, var(--color-scrim-light) var(--studio-ink), var(--dark-scrim));
+}
+
+/*
+ * The scroll hint lies on the pool of light on the obsidian floor, a mid grey its copper does
+ * not read on (1.9 : 1): it is in the text's full tone there, with a shade behind it that goes
+ * as the text turns to ink.
+ */
+:root[data-studio='dark'] .hero__hint {
+  --color-copper: color-mix(
+    in srgb,
+    var(--color-text) var(--studio-full-hint),
+    var(--color-copper-deep)
+  );
+  --color-copper-light: var(--color-copper);
+  --color-scrim-hint: color-mix(in srgb, transparent var(--studio-ink), var(--color-obsidian));
+}
+
+:root[data-studio='dark'] .parts {
+  --color-scrim: color-mix(
+    in srgb,
+    var(--color-scrim-light-list) var(--studio-ink),
+    var(--dark-scrim)
+  );
 }

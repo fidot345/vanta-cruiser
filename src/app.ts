@@ -4,6 +4,7 @@ import { createDriveOut, type DriveOut } from './animation/drive-out.ts';
 import { createFinalGuard } from './animation/final-guard.ts';
 import { createFinaleChain, type FinaleChain, type FinaleHooks } from './animation/finale.ts';
 import { createIntro, type Intro, type IntroMode } from './animation/intro.ts';
+import { createStudioReveal, type StudioReveal } from './animation/studio-reveal.ts';
 import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
 import { BIKE_MATERIAL_IDS } from './bike/materials.ts';
@@ -20,6 +21,7 @@ import {
   QUALITY_TIERS,
   type QualityTier,
 } from './config/quality.ts';
+import type { StudioRevealPlan } from './config/studio.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
 import { Loop } from './core/loop.ts';
 import { ProgressTracker } from './core/progress.ts';
@@ -32,15 +34,18 @@ import { readSceneColors } from './core/tokens.ts';
 import { createBackdrop, type Backdrop } from './scene/backdrop.ts';
 import { createEdgeWeightScale, weighSceneEdges } from './scene/edge-resolve.ts';
 import { createEnvironment } from './scene/environment.ts';
+import { createSceneExposure, type SceneExposure } from './scene/exposure.ts';
 import { createGlowUniforms } from './scene/glow.ts';
 import { createLights, type StudioLights } from './scene/lights.ts';
 import { createPostFx, type PostFx } from './scene/postprocessing.ts';
 import { createStudio } from './scene/stage.ts';
-import { driveInFlashForLook, STUDIO_LOOK } from './scene/studio-look.ts';
+import { STUDIO_LOOK, studioLookValues } from './scene/studio-look.ts';
+import { createStudioMix } from './scene/studio-mix.ts';
 import type { FinalUi } from './ui/final.ts';
 import type { HeroUi } from './ui/hero.ts';
 import type { Callouts } from './ui/labels.ts';
 import type { OrbitHint, PartsList } from './ui/progress.ts';
+import type { StudioText } from './ui/studio-text.ts';
 
 export interface App {
   start: () => void;
@@ -63,6 +68,7 @@ export interface App {
   /** Handles for the dev GUI. */
   readonly debug: {
     renderer: WebGLRenderer;
+    exposure: SceneExposure;
     scene: Scene;
     camera: PerspectiveCamera;
     target: Vector3;
@@ -88,6 +94,11 @@ export interface AppOptions {
     mode: IntroMode;
     /** The full drive-in or its reduced-motion variant (INTRO_CONFIG). */
     plan: IntroPlan;
+    /**
+     * How the obsidian studio of the drive-in turns into the light one after it; null while the
+     * light studio is off (LIGHT_STUDIO_CONFIG.enabled).
+     */
+    reveal: { plan: StudioRevealPlan; text: StudioText } | null;
     /** Hero text the drive-in reveals; null for ?view= stills. */
     ui: HeroUi | null;
   };
@@ -165,6 +176,7 @@ export async function createApp({
   scene.add(lights.group);
   const { camera, target } = createCamera(size.width / size.height, cameraView ?? undefined);
   const backdrop = createBackdrop(studio, camera, colors, STUDIO_LOOK, glow, edgeScale);
+  const exposure = createSceneExposure(renderer, studioLookValues(STUDIO_LOOK).exposure);
   const postFx = createPostFx(renderer, scene, camera, target, size, {
     still,
     look: STUDIO_LOOK,
@@ -175,9 +187,40 @@ export async function createApp({
   if (cameraView === 'exploded') {
     bike.setExplode(EXPLODE_CONFIG.previewAmount);
   }
+  if (STUDIO_LOOK === 'light') {
+    /*
+     * The fog is there for the drive-in: for its dark floor, and for the lamp, whose flash it
+     * dims from afar. The rest of the bike looks the same without it, and the scene at rest does
+     * not pay for it in every shader.
+     */
+    for (const id of BIKE_MATERIAL_IDS) {
+      bike.materials[id].fog = id === 'led';
+    }
+  }
   scene.add(bike.group);
   weighSceneEdges(scene, edgeScale, glow);
   await done('model');
+
+  /* The light studio at a share of the change from the obsidian one of the drive-in. */
+  const mixStudio = createStudioMix({
+    colors,
+    studio,
+    backdrop,
+    environment: () => environment,
+    exposure,
+    bloom: postFx.bloom,
+    vignette: postFx.vignette,
+  });
+  let reveal: StudioReveal | null = null;
+  if (introOptions.reveal !== null) {
+    const { plan, text } = introOptions.reveal;
+    reveal = createStudioReveal(plan, (amount) => {
+      mixStudio(amount);
+      text.set(amount);
+    });
+    /* Half-way for the frames under the loader: what either studio draws is in them. */
+    mixStudio(0.5);
+  }
 
   let publishedTier: QualityTier = quality.current.tier;
   const applyQualityState = (state: QualityState): void => {
@@ -249,10 +292,7 @@ export async function createApp({
           },
         );
 
-  /*
-   * Made from the rest scene too, which is where the reassembly ends, and before the drive-in
-   * is sought to its black first frame: it keeps the rest exposure.
-   */
+  /* Made from the rest scene too, which is where the reassembly ends. */
   const driveOut: DriveOut | null =
     scrollOptions === null
       ? null
@@ -262,7 +302,7 @@ export async function createApp({
             camera,
             target,
             view: cameraView ?? CAMERA_CONFIG.defaultView,
-            renderer,
+            exposure,
           },
           scrollOptions.driveOut,
         );
@@ -276,25 +316,35 @@ export async function createApp({
       view: cameraView ?? CAMERA_CONFIG.defaultView,
       lights,
       bloom: postFx.bloom,
-      renderer,
+      exposure,
       ui: introOptions.ui,
     },
     {
       plan: introOptions.plan,
-      flash: () => driveInFlashForLook(INTRO_CONFIG.flash[quality.current.tier], STUDIO_LOOK),
+      flash: () => INTRO_CONFIG.flash[quality.current.tier],
     },
   );
   const { mode } = introOptions;
   if (mode.kind === 'skip') {
     intro.complete();
+    reveal?.complete();
   } else {
-    intro.seek(mode.kind === 'freeze' ? mode.at : 0);
+    const at = mode.kind === 'freeze' ? mode.at : 0;
+    intro.seek(at);
+    /* A still past the drive-in: the studio on its way to the light one. */
+    reveal?.seek(at - intro.duration);
   }
 
-  /* The scroll scene takes over once the drive-in has ended, from the same rest scene. */
+  /*
+   * The scroll scene takes over once the drive-in has ended, from the same rest scene, and the
+   * studio starts to turn light.
+   */
   let introDone = false;
   void intro.finished.then(() => {
     introDone = true;
+    if (mode.kind === 'play') {
+      reveal?.play();
+    }
   });
   const scrollSource = scrollOptions?.source ?? null;
   const finale = scrollOptions?.finale ?? null;
@@ -308,15 +358,21 @@ export async function createApp({
         });
 
   /*
-   * End of the scroll: the bike rides off, then the drive-in plays again from black. The
-   * scroll scene stands still meanwhile; once the page is back at the top it shows the
-   * hero, the very scene the drive-in ends on.
+   * End of the scroll: the bike rides off, then the drive-in plays again from black, in the
+   * obsidian studio, which turns light again after it. The scroll scene stands still
+   * meanwhile; once the page is back at the top it shows the hero, the very scene the drive-in
+   * ends on.
    */
+  const driveInAgain = async (): Promise<void> => {
+    reveal?.reset();
+    await intro.replay();
+    reveal?.play();
+  };
   const finaleChain: FinaleChain | null =
     finale === null || driveOut === null
       ? null
       : createFinaleChain(
-          { rideOff: () => driveOut.play(), driveIn: () => intro.replay() },
+          { rideOff: () => driveOut.play(), driveIn: driveInAgain },
           finale,
           (error: unknown) => {
             console.error(error);
@@ -334,6 +390,7 @@ export async function createApp({
     }
     scrollSource?.raf(timeMs);
     intro.update(deltaMs);
+    reveal?.update(deltaMs);
     if (scroll !== null && scrollSource !== null && introDone && finaleChain?.running !== true) {
       scroll.update(deltaMs, scrollSource.progress);
       if (finaleChain !== null && finalGuard !== null) {
@@ -388,6 +445,9 @@ export async function createApp({
       if (material.envMap === lost) {
         material.envMap = environment.texture;
       }
+    }
+    if (reveal !== null) {
+      mixStudio(reveal.amount);
     }
     contextLost = false;
     syncLoop();
@@ -456,6 +516,7 @@ export async function createApp({
     driveOut,
     debug: {
       renderer,
+      exposure,
       scene,
       camera,
       target,

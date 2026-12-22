@@ -1,8 +1,9 @@
-import type { PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import type { PerspectiveCamera, Vector3 } from 'three';
 import type { Bike } from '../bike/bike.ts';
 import { CAMERA_CONFIG, type CameraView, type CameraViewId } from '../config/camera.ts';
 import { DRIVE_OUT_CONFIG, type DriveOutPlan, type DriveOutTracks } from '../config/drive-out.ts';
 import { INTRO_CONFIG, type SuspensionConfig } from '../config/intro.ts';
+import type { SceneExposure } from '../scene/exposure.ts';
 import { BIKE_DRIVE_GEOMETRY, createBikeRig } from './bike-rig.ts';
 import { frontEnd, trackValue, wrapAngle, type DriveGeometry, type DrivePose } from './drive.ts';
 import { buildTrackTimeline } from './timeline.ts';
@@ -87,8 +88,8 @@ export interface DriveOutScene {
   target: Vector3;
   /** The view the bike stands in. */
   view: CameraViewId;
-  /** Its tone mapping exposure is read by the AgX pass; the drive-out sets nothing else on it. */
-  renderer: Pick<WebGLRenderer, 'toneMappingExposure'>;
+  /** The share of the studio's exposure that shows. */
+  exposure: Pick<SceneExposure, 'share'>;
 }
 
 export interface DriveOut {
@@ -111,9 +112,8 @@ export interface DriveOut {
  * leaves the scene where it ends: the drive-in that follows sets every value it touches.
  */
 export function createDriveOut(scene: DriveOutScene, plan: DriveOutPlan): DriveOut {
-  const { bike, camera, target, renderer } = scene;
+  const { bike, camera, target, exposure } = scene;
   const view: CameraView = CAMERA_CONFIG.views[scene.view];
-  const restExposure = renderer.toneMappingExposure;
   const { timeline, state } = buildTrackTimeline<DriveOutTrackId>(plan.tracks);
   const ride = createRideOff(plan, INTRO_CONFIG.suspension, BIKE_DRIVE_GEOMETRY);
   const rig = createBikeRig(bike);
@@ -126,7 +126,7 @@ export function createDriveOut(scene: DriveOutScene, plan: DriveOutPlan): DriveO
     timeline.time(at);
     const pose = ride.pose(at, state.roll);
     rig.apply(pose);
-    renderer.toneMappingExposure = restExposure * state.exposure;
+    exposure.share = state.exposure;
     camera.position.set(view.position.x, view.position.y, view.position.z);
     target.set(view.target.x + plan.camera.followBike * pose.x, view.target.y, view.target.z);
     camera.lookAt(target);

@@ -120,7 +120,7 @@ describe('design tokens', () => {
   });
 
   it('keep the text over the light studio at 4.5 : 1 on its edges, floor and list shade (WCAG AA)', () => {
-    const block = tokensCss.slice(tokensCss.indexOf(":root[data-studio='light']"));
+    const block = tokensCss.slice(tokensCss.indexOf("\n:root[data-studio='light']"));
     expect(block.length).toBeLessThan(tokensCss.length);
     const hex = (token: string): number[] => {
       const digits = new RegExp(`${token}:\\s*#([0-9a-f]{6});`).exec(tokensCss)?.[1] ?? '';
@@ -149,8 +149,11 @@ describe('design tokens', () => {
     const ground = [greyest.r, greyest.g, greyest.b].map((value) => value * 255);
     /* The shade behind the parts list: the studio's tone with a share of ink. */
     const share =
-      Number(/--color-scrim:\s*color-mix\(in srgb, var\(--color-studio\) (\d+)%/.exec(block)?.[1]) /
-      100;
+      Number(
+        /--color-scrim-light-list:\s*color-mix\(in srgb, var\(--color-studio\) (\d+)%/.exec(
+          tokensCss,
+        )?.[1],
+      ) / 100;
     const shade = studio.map((value, index) => value * share + (ink[index] ?? 0) * (1 - share));
     expect(block).toMatch(/--color-text:\s*var\(--color-ink\);/);
     expect(block).toMatch(/--color-copper-light:\s*var\(--color-copper-deep\);/);
@@ -158,9 +161,11 @@ describe('design tokens', () => {
       expect(contrast(ink, background)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(hex('--color-copper-deep'), background)).toBeGreaterThanOrEqual(4.5);
     }
-    for (const token of ['--color-text-muted', '--color-text-dim', '--color-text-done']) {
+    for (const name of ['muted', 'dim', 'done']) {
+      const token = `--color-ink-${name}`;
+      expect(block).toContain(`--color-text-${name}: var(${token});`);
       const match = new RegExp(`${token}:\\s*rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\);`).exec(
-        block,
+        tokensCss,
       );
       const rgb = [match?.[1], match?.[2], match?.[3]].map(Number);
       const alpha = Number(match?.[4]);

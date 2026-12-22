@@ -438,7 +438,7 @@ describe('the headlight flash of the drive-in', () => {
         view,
         lights: createLights(TEST_COLORS),
         bloom,
-        renderer: { toneMappingExposure: POSTFX_CONFIG.toneMapping.exposure },
+        exposure: { share: 1 },
         ui: null,
       },
       { plan: FULL, flash: () => INTRO_CONFIG.flash[tier] },

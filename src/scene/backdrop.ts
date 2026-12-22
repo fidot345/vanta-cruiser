@@ -84,8 +84,13 @@ export class BackdropGlow {
 /** The studio backdrop: its tones in the scene and the glow behind the bike. */
 export interface Backdrop {
   glow: BackdropGlow;
-  /** Sets the main tone and the glow as they show on screen at the rest exposure. */
-  setTones: (base: Color, glow: Color) => void;
+  /**
+   * Sets the main tone and the glow as they show on screen at an exposure, the studio's rest
+   * exposure by default.
+   */
+  setTones: (base: Color, glow: Color, exposure?: number) => void;
+  /** Sets the half-width and half-height of the glow on screen, in frame heights. */
+  setGlowRadius: (x: number, y: number) => void;
   dispose: () => void;
 }
 
@@ -104,8 +109,8 @@ export function createBackdrop(
   edgeScale: EdgeWeightScale,
 ): Backdrop {
   const glow = new BackdropGlow(camera, uniforms);
-  const { tones, exposure } = studioLookValues(look);
-  const setTones = (base: Color, glowTone: Color): void => {
+  const { tones, exposure: rest } = studioLookValues(look);
+  const setTones = (base: Color, glowTone: Color, exposure = rest): void => {
     const baseScene = sceneColorForDisplay(base, exposure);
     const glowScene = sceneColorForDisplay(glowTone, exposure);
     studio.setTone(baseScene);
@@ -153,6 +158,9 @@ export function createBackdrop(
   return {
     glow,
     setTones,
+    setGlowRadius: (x, y) => {
+      glow.radius.set(x, y);
+    },
     dispose: () => {
       studio.scene.remove(mesh);
       geometry.dispose();

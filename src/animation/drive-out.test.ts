@@ -107,9 +107,9 @@ describe('drive-out on the bike', () => {
     const camera = new PerspectiveCamera(CAMERA_CONFIG.fov, aspect, 0.1, 100);
     const target = new Vector3();
     applyCameraView(camera, target, view);
-    const renderer = { toneMappingExposure: 0.9 };
-    const driveOut = createDriveOut({ bike, camera, target, view, renderer }, plan);
-    return { bike, camera, target, renderer, driveOut };
+    const exposure = { share: 1 };
+    const driveOut = createDriveOut({ bike, camera, target, view, exposure }, plan);
+    return { bike, camera, target, exposure, driveOut };
   };
 
   /** Whether any of the bike's bounds is in the camera's view. */
@@ -123,7 +123,7 @@ describe('drive-out on the bike', () => {
   };
 
   it('starts from the hero view and plays to black in real time, a hitch capped', async () => {
-    const { camera, target, renderer, driveOut } = setup(FULL, 1.6);
+    const { camera, target, exposure, driveOut } = setup(FULL, 1.6);
     const position = camera.position.clone();
     const aim = target.clone();
     let ended = false;
@@ -132,7 +132,7 @@ describe('drive-out on the bike', () => {
     });
     expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
     expect(target.distanceTo(aim)).toBeLessThan(1e-9);
-    expect(renderer.toneMappingExposure).toBeCloseTo(0.9, 12);
+    expect(exposure.share).toBeCloseTo(1, 12);
     driveOut.update(10_000);
     expect(driveOut.time).toBeCloseTo(DRIVE_OUT_CONFIG.maxFrameStepMs / 1000, 9);
     let frames = 0;
@@ -142,7 +142,7 @@ describe('drive-out on the bike', () => {
     }
     await run;
     expect(ended).toBe(true);
-    expect(renderer.toneMappingExposure).toBe(0);
+    expect(exposure.share).toBe(0);
     const time = driveOut.time;
     driveOut.update(1000 / 60);
     expect(driveOut.time).toBe(time);
@@ -151,7 +151,7 @@ describe('drive-out on the bike', () => {
 
   it('leaves the frame while the studio is still lit, then goes black', () => {
     for (const aspect of [1440 / 900, 1920 / 1080]) {
-      const { bike, camera, renderer, driveOut } = setup(FULL, aspect);
+      const { bike, camera, exposure, driveOut } = setup(FULL, aspect);
       driveOut.seek(0);
       expect(inView(bike, camera)).toBe(true);
       const gone = times(FULL, 300).find((time) => {
@@ -160,8 +160,8 @@ describe('drive-out on the bike', () => {
       });
       expect(gone, String(aspect)).toBeDefined();
       driveOut.seek(gone ?? FULL.duration);
-      /* More than half the rest exposure (0.9 here) as it goes. */
-      expect(renderer.toneMappingExposure, String(aspect)).toBeGreaterThan(0.9 / 2);
+      /* More than half the rest exposure as it goes. */
+      expect(exposure.share, String(aspect)).toBeGreaterThan(0.5);
       driveOut.dispose();
     }
   });
