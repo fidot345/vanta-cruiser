@@ -49,7 +49,7 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
     title: 'Seat',
     facts: [
       'Solo seat, pan moulded to the fender',
-      '675 mm seat height',
+      '660 mm seat height',
       'Leather with stitched centre panel',
     ],
   },
@@ -161,7 +161,7 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
     title: 'Rear fender',
     facts: [
       'Steel, bobbed tail, rolled edges',
-      '292 mm wide, 30 mm over the tyre',
+      '274 mm wide, 12 mm over the tyre',
       'Forged aluminium fender supports',
     ],
   },

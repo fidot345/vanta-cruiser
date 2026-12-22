@@ -161,6 +161,17 @@ describe('object registry (BRIEF section 7)', () => {
     }
   });
 
+  it('lifts the seat with its bridge clear of the tail of the lifted tank (step 7)', () => {
+    explodeObject(bike.objects.tank, 'tank', 1);
+    explodeObject(bike.objects.seat, 'seat', 1);
+    bike.group.updateMatrixWorld(true);
+    const gap = worldBox(bike.objects.tank).min.x - worldBox(bike.objects.seat).max.x;
+    explodeObject(bike.objects.tank, 'tank', 0);
+    explodeObject(bike.objects.seat, 'seat', 0);
+    bike.group.updateMatrixWorld(true);
+    expect(gap).toBeGreaterThan(0.1);
+  });
+
   it('takes the front brake off clear of both fork legs, the fork already off (step 19)', () => {
     /* The disc sits between the wheel and the left leg, 5 cm inboard of it: on its way out
        to the left it must clear that leg's slider and axle lug before it reaches them. */

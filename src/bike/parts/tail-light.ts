@@ -14,8 +14,8 @@ import {
 import type { BikeMaterials } from '../materials.ts';
 
 /**
- * LED tail light under the tip of the rear fender: a gloss bracket strap bolted to the
- * fender underside carries an oval gloss housing with a black-chrome trim, the red lens
+ * LED tail light behind the tip of the rear fender: a gloss bracket strap bolted under the
+ * tail carries an oval gloss housing with a black-chrome trim, the red lens
  * facing back and a row of LED domes behind it. Modelled in bike space; the lamp faces -x.
  */
 export function createTailLight(materials: BikeMaterials): Group {
@@ -40,7 +40,7 @@ export function createTailLight(materials: BikeMaterials): Group {
     'tail-light-bracket-bolts',
     buttonBoltGeometry(),
     materials.darkChrome,
-    b.bolts.map((point) => placement(vec(point), new Vector3(0, -1, 0), b.boltSize)),
+    b.bolts.map((point) => placement(vec(point), vec(b.boltAxis), b.boltSize)),
     group,
   );
 

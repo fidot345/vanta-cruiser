@@ -14,6 +14,8 @@ const options: LoftOptions = {
   bottomExponent: SEAT_DIMENSIONS.bottomExponent,
   rest: { height: fenderUnder, blend: SEAT_DIMENSIONS.restBlend },
   panTuck: SEAT_DIMENSIONS.panTuck,
+  rings: SEAT_DIMENSIONS.rings,
+  around: SEAT_DIMENSIONS.around,
 };
 
 /** The seat cushion with its surface; the pan is moulded to the rear fender top. */

@@ -6,7 +6,7 @@
  * here; group positions and explode vectors live in src/bike/assembly.ts.
  *
  * Reference values: big-twin cruiser class with a hidden-shock frame, 240/40 R18 tyres
- * front and rear, 1665 mm wheelbase, 30° rake, 132 mm trail, ~675 mm seat height.
+ * front and rear, 1665 mm wheelbase, 30° rake, 132 mm trail, 660 mm seat height.
  */
 
 /** [x, y] in a part's side plane or [radius, axial] in a lathe profile. */
@@ -33,6 +33,8 @@ export interface LoftStation {
   /** Height of the widest line of the section. */
   waist: number;
   bottom: number;
+  /** Superellipse exponent of the top half here; the loft's own (`topExponent`) by default. */
+  crown?: number;
   /**
    * Width of the underside as a share of the half width (1, the default, keeps the sides
    * straight down): below the waist the sides step in to a narrower pan.
@@ -50,7 +52,7 @@ export const BIKE_LAYOUT = {
   /** Ground distance from the steering axis intercept back to the front contact patch. */
   trail: 0.132,
   /** Lowest point of the seat top. */
-  seatHeight: 0.675,
+  seatHeight: 0.66,
   /** Lower and upper triple clamp heights (top faces), measured on the steering axis. */
   lowerClampHeight: 0.8,
   upperClampHeight: 1.0,
@@ -548,12 +550,14 @@ export const CABLE_DIMENSIONS = {
     [-0.16, 0.2, 0.104],
     [-0.18, 0.28, 0.112],
   ] satisfies readonly Triple[],
-  /** Switch loom: under the lower clamp, then back under the tank. */
+  /** Switch loom: under the lower clamp, then along the backbone into the seat bridge. */
   loomStart: [-0.02, -0.29, 0.0] satisfies Triple,
   loom: [
     [0.42, 0.7, 0.03],
-    [0.25, 0.758, 0.04],
-    [0.05, 0.736, 0.05],
+    [0.25, 0.79, 0.034],
+    [0.05, 0.79, 0.034],
+    [-0.1, 0.762, 0.034],
+    [-0.19, 0.735, 0.03],
   ] satisfies readonly Triple[],
   /** Rear brake hose: master cylinder, frame rail, inside the right swingarm arm. */
   rearBrake: [
@@ -803,38 +807,79 @@ export const TANK_DIMENSIONS = {
 
 export const SEAT_DIMENSIONS = {
   /**
-   * Solo seat from the photo. Origin is the lowest point of the seat top. Over the rear
-   * fender the station bottoms sit below the fender: the pan is moulded to the fender
-   * top (src/bike/shared/fender.ts), so the seat lies on it without a gap. Under the
-   * cushion the pan is narrower than the seat (`pan`, a share of the half width): the
-   * seat rails run beneath the overhanging cushion, outside the pan, as in the photo.
+   * Low solo seat from the photo. Origin is the lowest point of the seat top. A narrow nose
+   * widens to a dished seat whose back rises in a low round hump astride the rear fender and
+   * runs out on its crown; the skirts hang either side of the fender. The station bottoms sit
+   * below the fender: the pan is moulded to the fender top (src/bike/shared/fender.ts), so
+   * the seat lies on it without a gap. Under the nose the pan is narrower than the seat
+   * (`pan`, a share of the half width): the seat rails run beneath the overhanging cushion.
    */
   stations: [
-    { x: 0.23, halfWidth: 0.025, top: 0.07, waist: 0.04, bottom: 0.03, pan: 0.7 },
-    { x: 0.19, halfWidth: 0.065, top: 0.068, waist: 0.035, bottom: 0.0, pan: 0.6 },
-    { x: 0.1, halfWidth: 0.105, top: 0.03, waist: -0.01, bottom: -0.06, pan: 0.42 },
-    { x: 0.0, halfWidth: 0.15, top: 0.0, waist: -0.04, bottom: -0.09, pan: 0.4 },
-    { x: -0.08, halfWidth: 0.168, top: 0.006, waist: -0.04, bottom: -0.092, pan: 0.42 },
-    { x: -0.15, halfWidth: 0.158, top: 0.03, waist: -0.02, bottom: -0.14, pan: 0.86 },
-    { x: -0.2, halfWidth: 0.145, top: 0.058, waist: 0.012, bottom: -0.13 },
-    { x: -0.24, halfWidth: 0.122, top: 0.07, waist: 0.026, bottom: -0.13 },
-    { x: -0.268, halfWidth: 0.06, top: 0.06, waist: 0.03, bottom: -0.13 },
+    { x: 0.118, halfWidth: 0.014, top: 0.046, waist: 0.042, bottom: 0.034 },
+    { x: 0.105, halfWidth: 0.036, top: 0.036, waist: 0.028, bottom: 0.016, crown: 2.6 },
+    { x: 0.075, halfWidth: 0.062, top: 0.018, waist: 0.004, bottom: -0.02, pan: 0.8, crown: 2.8 },
+    { x: 0.03, halfWidth: 0.088, top: 0.003, waist: -0.012, bottom: -0.06, pan: 0.55, crown: 3 },
+    { x: 0, halfWidth: 0.103, top: 0, waist: -0.016, bottom: -0.075, pan: 0.5, crown: 3 },
+    { x: -0.08, halfWidth: 0.132, top: 0.004, waist: -0.027, bottom: -0.08, pan: 0.8, crown: 2.8 },
+    { x: -0.15, halfWidth: 0.15, top: 0.021, waist: -0.039, bottom: -0.085, crown: 2.5 },
+    { x: -0.205, halfWidth: 0.155, top: 0.042, waist: -0.045, bottom: -0.088, crown: 2.3 },
+    { x: -0.245, halfWidth: 0.151, top: 0.049, waist: -0.045, bottom: -0.08, crown: 2.2 },
+    { x: -0.285, halfWidth: 0.136, top: 0.045, waist: -0.042, bottom: -0.07, crown: 2.2 },
+    { x: -0.318, halfWidth: 0.11, top: 0.036, waist: -0.018, bottom: -0.045, crown: 2.2 },
+    { x: -0.34, halfWidth: 0.074, top: 0.024, waist: -0.002, bottom: -0.025, crown: 2.2 },
+    { x: -0.352, halfWidth: 0.034, top: 0.013, waist: 0.004, bottom: -0.012, crown: 2.2 },
   ] satisfies readonly LoftStation[],
   /** Share of the lower half over which the cushion sides step in to the pan. */
   panTuck: 0.35,
-  topExponent: 4,
+  topExponent: 2.6,
   bottomExponent: 6,
+  /** Shell tessellation: rings along the length, points round each section. */
+  rings: 72,
+  around: 60,
   /** Rounds the crease where the pan leaves the fender (smooth maximum width), metres. */
-  restBlend: 0.006,
+  restBlend: 0.004,
   /**
-   * Raised centre panel: length fractions and half-angle from the top (degrees) of the
-   * section it covers, its height and the soft edge (fraction of the panel).
+   * Raised centre panel, an oval from the dish up to the crest of the hump: its middle and
+   * half length as fractions of the seat length, its half angle from the top (degrees) of the
+   * section, the exponent of the oval, height and soft edge (share of the oval), and the
+   * steps from the middle out and round.
    */
-  panel: { from: 0.16, to: 0.84, halfAngleDeg: 42, height: 0.006, edge: 0.18, steps: [40, 18] },
+  panel: {
+    middle: 0.5,
+    halfLength: 0.23,
+    halfAngleDeg: 46,
+    exponent: 2.3,
+    height: 0.005,
+    edge: 0.24,
+    steps: [10, 56],
+  },
   /** Piping along the top edges: section angle from the right waist, size. */
-  welt: { angleDeg: 22, from: 0.06, to: 0.94, halfWidth: 0.0034, height: 0.0036, samples: 64 },
-  /** Stitches round the panel: spacing, size and offset outside the panel edge. */
-  stitch: { spacing: 0.0085, length: 0.0055, radius: 0.0011, offsetDeg: 4, lift: 0.0004 },
+  welt: { angleDeg: 16, from: 0.05, to: 0.96, halfWidth: 0.0032, height: 0.0032, samples: 64 },
+  /** Stitches round the panel: spacing, size and offset outside the panel edge (share). */
+  stitch: { spacing: 0.0085, length: 0.0055, radius: 0.0011, offset: 0.06, lift: 0.0004 },
+  /**
+   * Painted bridge from the nose of the seat up under the tail of the tank, as in the photo:
+   * a hood over the frame tubes where they meet, open below. `waist` is its lower edge.
+   */
+  bridge: {
+    stations: [
+      { x: 0, halfWidth: 0.096, top: -0.022, waist: -0.034, bottom: -0.034 },
+      { x: 0.035, halfWidth: 0.103, top: -0.01, waist: -0.046, bottom: -0.046 },
+      { x: 0.075, halfWidth: 0.109, top: 0.006, waist: -0.056, bottom: -0.056 },
+      { x: 0.105, halfWidth: 0.113, top: 0.029, waist: -0.06, bottom: -0.06 },
+      { x: 0.14, halfWidth: 0.115, top: 0.063, waist: -0.054, bottom: -0.054 },
+      { x: 0.17, halfWidth: 0.113, top: 0.095, waist: -0.036, bottom: -0.036 },
+      { x: 0.2, halfWidth: 0.108, top: 0.121, waist: -0.01, bottom: -0.01 },
+      { x: 0.23, halfWidth: 0.101, top: 0.134, waist: 0.018, bottom: 0.018 },
+      { x: 0.26, halfWidth: 0.094, top: 0.138, waist: 0.044, bottom: 0.044 },
+      { x: 0.29, halfWidth: 0.088, top: 0.141, waist: 0.066, bottom: 0.066 },
+      { x: 0.35, halfWidth: 0.08, top: 0.151, waist: 0.087, bottom: 0.087 },
+    ] satisfies readonly LoftStation[],
+    exponent: 2.3,
+    thickness: 0.0035,
+    rings: 28,
+    around: 32,
+  },
 } as const;
 
 /**
@@ -1697,16 +1742,15 @@ export const FRAME_DIMENSIONS = {
   /**
    * Right-hand paths; mirrored to the left by negating z. The seat rails leave the
    * backbone ahead of the seat nose, dive under it, run beneath the cushion inboard of the
-   * oil tank and come out behind it to the fender struts, never touching the seat.
+   * oil tank and slope down to the fender struts, where they end, never touching the seat.
    */
   seatRail: [
     [-0.165, 0.758, 0.042],
     [-0.235, 0.652, 0.08],
     [-0.33, 0.605, 0.09],
-    [-0.45, 0.59, 0.09],
-    [-0.55, 0.585, 0.15],
-    [-0.65, 0.595, 0.172],
-    [-0.86, 0.6, 0.172],
+    [-0.43, 0.587, 0.092],
+    [-0.5, 0.558, 0.112],
+    [-0.552, 0.536, 0.126],
   ] satisfies readonly Triple[],
   seatPost: [
     [-0.27, 0.636, 0.08],
@@ -1839,53 +1883,54 @@ export const FRAME_DIMENSIONS = {
   /** Blocks tying the front fender sides to the sliders: distances up the leg, z, size. */
   frontFenderMounts: { along: [0.25, 0.32], z: 0.131, size: [0.03, 0.026, 0.012] },
   /**
-   * Rear fender from the photo, wider than the tyre and raised over it: its own section
-   * across the wheel instead of the tyre offset — a wide crown arched gently across, crisp
-   * shoulders, near-vertical side skirts that lean in a little, and a rolled bead along
-   * the lower edge. Sizes in metres: `crownGap` from the tyre crown to the inner face,
-   * `drop` of the crown from the centre to the shoulder, `side` skirt depth below the
-   * crown (shallower towards the tail by `tailTaper`), bead width and height. The tail
-   * kicks up by `kick` over the last `kickDeg`, ending at the tail-light bracket.
+   * Rear fender from the photo: a thin round shell close over the tyre. Its section across
+   * the wheel is a smooth dome (a superellipse), `crownGap` from the tyre crown to the inner
+   * face, `halfWidth` out over the sidewall `depth` below the crown. The sides end
+   * `edge.front` below the crown by the struts and `edge.rear` at the tail; over the last
+   * `tailRoundDeg` of the arc they sweep in to a round tail, `tailWidth` of the section wide
+   * at the tip. Angles around the axle in degrees from +x towards +y. A rolled bead runs
+   * round the edge and a copper line `inset` from it.
    */
   rearFender: {
-    halfWidth: 0.146,
-    crownGap: 0.03,
+    halfWidth: 0.137,
+    crownGap: 0.012,
     thickness: 0.0035,
-    drop: 0.012,
-    crownSamples: 6,
-    shoulderRadius: 0.012,
-    side: 0.09,
-    lean: 0.005,
-    tailTaper: 0.3,
-    bead: { width: 0.0042, height: 0.009 },
-    fromDeg: 32,
-    toDeg: 148,
-    steps: 72,
-    kick: 0.02,
-    kickDeg: 30,
+    depth: 0.078,
+    exponent: 2.8,
+    edge: { front: 0.068, rear: 0.05 },
+    fromDeg: 30,
+    toDeg: 130,
+    tailRoundDeg: 26,
+    tailWidth: 0.3,
+    steps: 60,
+    across: 32,
+    bead: { radius: 0.0034, radial: 8 },
+    stripe: { inset: 0.011, halfWidth: 0.0016, height: 0.0004 },
   },
   /**
    * Rear fender struts on both sides, angular plates as in the photo: side outline corners
-   * (counter-clockwise) with their radii, z of the plate, thickness and edge chamfer.
+   * with their radii, z of the plate, thickness and edge chamfer. They tie the ends of the
+   * seat rails to the sides of the fender.
    */
   fenderStrut: {
     outline: [
-      [-0.556, 0.626],
-      [-0.612, 0.575],
-      [-0.652, 0.514],
-      [-0.69, 0.53],
-      [-0.782, 0.592],
-      [-0.765, 0.628],
-      [-0.6, 0.624],
+      [-0.514, 0.557],
+      [-0.517, 0.532],
+      [-0.6, 0.483],
+      [-0.638, 0.475],
+      [-0.664, 0.486],
+      [-0.652, 0.538],
+      [-0.623, 0.549],
+      [-0.53, 0.563],
     ] satisfies readonly Pair[],
-    corners: [0.012, 0.03, 0.012, 0.02, 0.01, 0.008, 0.02],
+    corners: [0.008, 0.012, 0.02, 0.01, 0.01, 0.01, 0.02, 0.008],
     bevel: 0.0018,
-    z: 0.15,
+    z: 0.14,
     thickness: 0.009,
+    boltSize: 0.019,
     bolts: [
-      [-0.59, 0.6],
-      [-0.665, 0.545],
-      [-0.75, 0.6],
+      [-0.537, 0.543],
+      [-0.61, 0.505],
     ] satisfies readonly Pair[],
   },
   /** Forward controls: peg centre, mount on the frame, peg lathe profile, rubber pads. */
@@ -2375,25 +2420,28 @@ export const STARTER_DIMENSIONS = {
 } as const;
 
 /**
- * LED tail light under the rear fender tip: bracket strap path (bike space) with its two
- * bolts, oval lamp centre and size; the lamp faces back (-x).
+ * LED tail light behind the rear fender tip, over the tyre: bracket strap path (bike space)
+ * from under the tail, its two bolts through the shell from above, oval lamp centre and size;
+ * the lamp faces back (-x).
  */
 export const TAIL_LIGHT_DIMENSIONS = {
   bracket: {
     path: [
-      [-1.105, 0.556, 0],
-      [-1.14, 0.545, 0],
-      [-1.158, 0.53, 0],
+      [-1.01, 0.6087, 0],
+      [-1.0433, 0.5849, 0],
+      [-1.068, 0.572, 0],
+      [-1.089, 0.566, 0],
     ] satisfies readonly Triple[],
     thickness: 0.004,
     halfWidth: 0.016,
     bolts: [
-      [-1.11, 0.553, 0.008],
-      [-1.11, 0.553, -0.008],
+      [-1.0303, 0.6019, 0.009],
+      [-1.0303, 0.6019, -0.009],
     ] satisfies readonly Triple[],
+    boltAxis: [-0.581, 0.814, 0] satisfies Triple,
     boltSize: 0.009,
   },
-  center: [-1.16, 0.512, 0] satisfies Triple,
+  center: [-1.088, 0.566, 0] satisfies Triple,
   halfWidth: 0.05,
   halfHeight: 0.017,
   exponent: 3.2,
@@ -2542,7 +2590,7 @@ export const BIKE_MATERIAL_CONFIG = {
   leather: {
     roughness: 1,
     metalness: 0,
-    sheen: 0.3,
+    sheen: 0.12,
     sheenRoughness: 0.5,
     clearcoat: 0.12,
     clearcoatRoughness: 0.42,
@@ -2592,7 +2640,7 @@ export const BIKE_REFLECTIONS = {
   billet: 0.3,
   rubber: 0.35,
   grip: 0.4,
-  leather: 0.4,
+  leather: 0.25,
   thread: 0.45,
   glass: 1,
   reflector: 1,

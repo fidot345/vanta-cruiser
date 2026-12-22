@@ -7,6 +7,7 @@ import {
   denseSlab,
   roundedHullPlate,
   roundedRect,
+  shellBetween,
   sweep,
   type HeightField,
 } from './geometry.ts';
@@ -232,5 +233,26 @@ describe('rounded hull plate', () => {
       const set = n.reduce((sum, normal) => sum.add(normal), new Vector3()).normalize();
       expect(geometric.dot(set)).toBeGreaterThan(0.5);
     }
+  });
+});
+
+describe('shell between two grids', () => {
+  it('closes a half pipe with its faces outwards and a crisp rim', () => {
+    /* Rings along +x, their points from +z over the top to -z. */
+    const grid = (radius: number): Vector3[][] =>
+      Array.from({ length: 5 }, (_, i) =>
+        Array.from({ length: 13 }, (__, j) => {
+          const angle = (j / 12) * Math.PI;
+          return new Vector3(i * 0.05, Math.sin(angle) * radius, Math.cos(angle) * radius);
+        }),
+      );
+    const shell = shellBetween(grid(0.1), grid(0.09));
+    const { against, volume } = facing(shell);
+    expect(against).toBe(0);
+    /* Half a ring of 10 mm wall, 200 mm long (a little less for the flat facets). */
+    const exact = ((Math.PI * (0.1 ** 2 - 0.09 ** 2)) / 2) * 0.2;
+    expect(volume).toBeGreaterThan(exact * 0.97);
+    expect(volume).toBeLessThan(exact);
+    expect(openEdges(shell)).toBe(0);
   });
 });

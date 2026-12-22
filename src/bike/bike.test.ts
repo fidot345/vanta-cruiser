@@ -20,6 +20,7 @@ import {
   BIKE_MATERIAL_CONFIG,
   BIKE_REFLECTIONS,
   BRAKE_DIMENSIONS,
+  CABLE_DIMENSIONS,
   ENGINE_DIMENSIONS,
   EXHAUST_DIMENSIONS,
   FORK_DIMENSIONS,
@@ -32,6 +33,7 @@ import {
 } from '../config/bike.ts';
 import { CAMERA_CONFIG } from '../config/camera.ts';
 import { LIGHTING_CONFIG } from '../config/lighting.ts';
+import { OBJECT_SPECS } from '../data/specs.ts';
 import { ASSEMBLY } from './assembly.ts';
 import { createBike } from './bike.ts';
 import { degToRad } from './geometry.ts';
@@ -42,6 +44,7 @@ import { beltTeeth } from './parts/belt-drive.ts';
 import { rearFenderTop } from './shared/fender.ts';
 import { BAR_CORNERS } from './shared/handlebar.ts';
 import { seatSurface } from './shared/seat.ts';
+import { tyreSection } from './tyre.ts';
 import {
   beltSeats,
   countTriangles,
@@ -50,6 +53,7 @@ import {
   meshBoxes,
   meshes,
   openEdges,
+  pathDistance,
   splitNormals,
   TEST_COLORS,
   worldBox,
@@ -225,7 +229,8 @@ describe('bike model (stage 3e lower engine)', () => {
 
   it('keeps the seat at its height and the steering geometry consistent', () => {
     expect(ASSEMBLY.seat.origin[1]).toBe(BIKE_LAYOUT.seatHeight);
-    expect(BIKE_LAYOUT.seatHeight).toBeCloseTo(0.675, 3);
+    expect(BIKE_LAYOUT.seatHeight).toBeCloseTo(0.66, 3);
+    expect(OBJECT_SPECS.seat.facts).toContain('660 mm seat height');
     expect(LAYOUT.forkOffset).toBeGreaterThan(0);
     expect(LAYOUT.forkOffset).toBeLessThan(0.08);
     expect(LAYOUT.upperClamp.y).toBeCloseTo(BIKE_LAYOUT.upperClampHeight, 6);
@@ -480,15 +485,107 @@ describe('bike model (stage 3e lower engine)', () => {
     );
   });
 
-  it('builds the rear fender wider than the tyre and raised over it', () => {
+  it('wraps the rear fender closely round the tyre, in gloss black (session 31i)', () => {
+    const shell = meshes(bike.objects['fender-rear']).find((m) => m.name === 'fender-rear-shell');
+    if (shell === undefined) {
+      throw new Error('fender-rear-shell missing');
+    }
+    expect(shell.material).toBe(bike.materials.paint);
+    const fender = FRAME_DIMENSIONS.rearFender;
+    /* Distance of every point of the shell from the tyre's own section. */
+    const tyre = tyreSection(TYRES.rear).points;
+    const position = shell.geometry.getAttribute('position');
+    const gaps = Array.from({ length: position.count }, (_, i) =>
+      pathDistance(
+        new Vector2(Math.hypot(position.getX(i), position.getY(i)), position.getZ(i)),
+        tyre,
+      ),
+    );
+    expect(Math.min(...gaps)).toBeGreaterThan(0.01);
+    expect(Math.max(...gaps)).toBeLessThan(0.028);
+    const crown = rearFenderTop(LAYOUT.rearAxle.x, 0) ?? 0;
+    const tyreTop = LAYOUT.rearAxle.y + LAYOUT.rearTyre.outerRadius;
+    expect(crown - tyreTop).toBeCloseTo(fender.crownGap + fender.thickness, 6);
+    /* Its label states the sizes it is built to. */
+    const width = Math.round(fender.halfWidth * 2000);
+    const gap = Math.round(fender.crownGap * 1000);
+    expect(fender.halfWidth).toBeGreaterThan(LAYOUT.rearTyre.halfWidth);
+    expect(OBJECT_SPECS['fender-rear'].facts).toContain(
+      `${String(width)} mm wide, ${String(gap)} mm over the tyre`,
+    );
+  });
+
+  it('hangs the tail light on the fender tail, clear of the tyre', () => {
+    const tyre = tyreSection(TYRES.rear).points;
+    bike.group.updateMatrixWorld(true);
+    const vertex = new Vector3();
+    for (const part of meshes(bike.objects['tail-light'])) {
+      const position = part.geometry.getAttribute('position');
+      if (part instanceof InstancedMesh) {
+        continue;
+      }
+      let nearest = Infinity;
+      for (let i = 0; i < position.count; i += 1) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld).sub(LAYOUT.rearAxle);
+        const radius = Math.hypot(vertex.x, vertex.y);
+        nearest = Math.min(nearest, pathDistance(new Vector2(radius, vertex.z), tyre));
+      }
+      expect(nearest, part.name).toBeGreaterThan(0.006);
+    }
+    const bracket = worldBox(
+      bike.objects['tail-light'].getObjectByName('tail-light-bracket') ?? bike.group,
+    );
     const shell = worldBox(
       bike.objects['fender-rear'].getObjectByName('fender-rear-shell') ?? bike.group,
     );
-    expect(shell.max.z - shell.min.z).toBeGreaterThan(TYRES.rear.widthMm * 0.001 + 0.04);
-    expect(FRAME_DIMENSIONS.rearFender.crownGap).toBeGreaterThanOrEqual(0.025);
-    const crown = rearFenderTop(LAYOUT.rearAxle.x, 0);
-    expect(crown).not.toBeNull();
-    expect((crown ?? 0) - LAYOUT.rearAxle.y - LAYOUT.rearTyre.outerRadius).toBeGreaterThan(0.025);
+    expect(bracket.max.x).toBeGreaterThan(shell.min.x + 0.02);
+  });
+
+  it('keeps the seat low: its hump is a few centimetres above the fender', () => {
+    const surface = seatSurface();
+    const tops = Array.from({ length: 101 }, (_, k) => surface.pointAt(k / 100, Math.PI / 2));
+    const crest = tops.reduce(
+      (best, p) => (p.x < -0.1 && p.y > best.y ? p : best),
+      new Vector3(0, -1, 0),
+    );
+    const crown = rearFenderTop(LAYOUT.rearAxle.x, 0) ?? 0;
+    expect(crest.y + LAYOUT.seatLow.y - crown).toBeLessThan(0.05);
+    /* The back runs out on the fender: no step where the seat ends. */
+    const end = surface.pointAt(1, Math.PI / 2).add(LAYOUT.seatLow);
+    expect(end.y - (rearFenderTop(end.x, 0) ?? 0)).toBeLessThan(0.015);
+  });
+
+  it('closes the junction of the tank and the seat: no bare tubes, no loose cable end', () => {
+    bike.group.updateMatrixWorld(true);
+    const bridge = worldBox(bike.objects.seat.getObjectByName('seat-bridge') ?? bike.group);
+    const tank = worldBox(bike.objects.tank.getObjectByName('tank-shell') ?? bike.group);
+    /* The hood reaches up into the underside of the tank and back under the cushion. */
+    expect(bridge.max.y).toBeGreaterThan(tank.min.y);
+    expect(bridge.max.x).toBeGreaterThan(tank.min.x + 0.1);
+    expect(bridge.min.x).toBeLessThan(LAYOUT.seatLow.x + seatSurface().pointAt(0, 0).x - 0.05);
+
+    /* From the hero camera and the photo's: the ends of the tubes and of the loom are hidden. */
+    const ofFrame = (name: string): boolean => /^(frame|cable)-/.test(name);
+    const ends = [
+      FRAME_DIMENSIONS.backbone.at(-1),
+      FRAME_DIMENSIONS.seatRail[0],
+      CABLE_DIMENSIONS.loom.at(-1),
+    ];
+    const targets = [...meshes(bike.group)];
+    const raycaster = new Raycaster();
+    for (const view of ['threeQuarter', 'reference'] as const) {
+      const { x, y, z } = CAMERA_CONFIG.views[view].position;
+      const eye = new Vector3(x, y, z);
+      for (const end of ends) {
+        const point = new Vector3(...(end ?? [0, 0, 0]));
+        raycaster.set(eye, point.clone().sub(eye).normalize());
+        const [first] = raycaster.intersectObjects(targets, false);
+        expect(first, view).toBeDefined();
+        expect(ofFrame(first?.object.name ?? ''), `${view}: ${first?.object.name ?? ''}`).toBe(
+          false,
+        );
+      }
+    }
   });
 
   it('lays the rear of the seat on the fender without a gap', () => {
@@ -585,8 +682,6 @@ describe('bike model (stage 3e lower engine)', () => {
       }
     }
     expect([...offenders]).toEqual([]);
-    /* The seat itself stays where it was: same height, same fit on the fender. */
-    expect(LAYOUT.seatLow.y).toBeCloseTo(0.675, 6);
   });
 
   it('gives the cylinders dense, thin cooling fins', () => {

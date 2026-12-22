@@ -3,6 +3,7 @@ import {
   Color,
   InstancedMesh,
   Matrix4,
+  type Vector2,
   Vector3,
   type BufferGeometry,
   type Mesh,
@@ -156,6 +157,22 @@ export function splitNormals(geometry: BufferGeometry): number {
     }
   }
   return split.size;
+}
+
+/** Distance of a point from a polyline. */
+export function pathDistance(point: Vector2, path: readonly Vector2[]): number {
+  let nearest = Infinity;
+  for (let i = 1; i < path.length; i += 1) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (a === undefined || b === undefined) {
+      continue;
+    }
+    const along = b.clone().sub(a);
+    const t = Math.min(Math.max(point.clone().sub(a).dot(along) / along.lengthSq(), 0), 1);
+    nearest = Math.min(nearest, point.distanceTo(a.clone().addScaledVector(along, t)));
+  }
+  return nearest;
 }
 
 /** Which way the triangles of a geometry face, summed over its surface: see facing. */
