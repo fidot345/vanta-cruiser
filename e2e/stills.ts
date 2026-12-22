@@ -217,6 +217,8 @@ export interface SheetRow {
   frame: Frame;
   /** The part of the frame to show; the whole frame by default. */
   crop?: Rect;
+  /** A part of its own for each image instead (a photo beside a render), one shape for all. */
+  crops?: readonly Rect[];
 }
 
 /** Draws rows of fixture images into one 1800 px wide sheet and saves it to `path`. */
@@ -225,17 +227,18 @@ export async function saveSheet(
   rows: readonly SheetRow[],
   path: string,
 ): Promise<void> {
-  const cells = rows.map(({ sources, frame, crop }) => ({
-    sources: [...sources],
-    rect: crop ?? ([0, 0, frame.width, frame.height] as const),
-  }));
+  const cells = rows.map(({ sources, frame, crop, crops }) => {
+    const rect = crop ?? ([0, 0, frame.width, frame.height] as const);
+    return { sources: [...sources], rects: sources.map((_, i) => crops?.[i] ?? rect) };
+  });
   const size = await page.evaluate(async (rows) => {
     document.body.replaceChildren();
     const gap = 8;
     const rowWidth = 1800;
-    const heights = rows.map(({ sources, rect }) => {
+    const heights = rows.map(({ sources, rects }) => {
       const cell = (rowWidth - gap * (sources.length - 1)) / sources.length;
-      return Math.round(rect[3] * (cell / rect[2]));
+      const [, , w, h] = rects[0] ?? [0, 0, 1, 1];
+      return Math.round(h * (cell / w));
     });
     const canvas = document.createElement('canvas');
     canvas.width = rowWidth;
@@ -248,11 +251,11 @@ export async function saveSheet(
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.imageSmoothingQuality = 'high';
     let top = 0;
-    for (const [index, { sources, rect }] of rows.entries()) {
+    for (const [index, { sources, rects }] of rows.entries()) {
       const cell = (rowWidth - gap * (sources.length - 1)) / sources.length;
       const height = heights[index] ?? 0;
-      const [x, y, w, h] = rect;
       for (const [column, source] of sources.entries()) {
+        const [x, y, w, h] = rects[column] ?? [0, 0, 1, 1];
         const image = new Image();
         image.src = source;
         await image.decode();

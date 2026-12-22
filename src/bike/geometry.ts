@@ -351,6 +351,14 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
     false,
     'catmullrom',
   );
+  /* Only where a station asks for its own: the others keep the one exponent of the loft. */
+  const crowns = stations.some((s) => s.crown !== undefined)
+    ? new CatmullRomCurve3(
+        stations.map((s) => new Vector3(s.crown ?? options.topExponent, 0, 0)),
+        false,
+        'catmullrom',
+      )
+    : null;
   const tunnel = options.tunnelDepth ?? 0;
   const tuck = options.panTuck ?? 1;
 
@@ -370,7 +378,7 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     if (sin >= 0) {
-      const e = 2 / options.topExponent;
+      const e = 2 / (crowns?.getPoint(u).x ?? options.topExponent);
       return new Vector3(
         x,
         waist + (top - waist) * Math.abs(sin) ** e,
@@ -383,7 +391,7 @@ export function loftSurface(stations: readonly LoftStation[], options: LoftOptio
     const t = Math.min(down / tuck, 1);
     const z = halfWidth * signedPow(cos, e) * (1 - (1 - pan) * t * t * (3 - 2 * t));
     const depth = waist - restingBottom(x, z, bottom);
-    const lift = Math.min(tunnel, depth * 0.7) * Math.abs(sin) ** 6;
+    const lift = Math.max(Math.min(tunnel, depth * 0.7), 0) * Math.abs(sin) ** 6;
     return new Vector3(x, waist - depth * down + lift, z);
   };
 
@@ -506,6 +514,58 @@ export function skin(rings: readonly (readonly Vector3[])[]): BufferGeometry {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+/**
+ * Thin open shell between two grids of points of the same size, ring by ring: the outer
+ * face, the inner face and the four strips that close the rim. Each keeps its own normals, so
+ * the faces shade smoothly right up to a crisp rim. Seen from outside, the points of a ring
+ * run to the left of the way the rings go.
+ */
+export function shellBetween(
+  outer: readonly (readonly Vector3[])[],
+  inner: readonly (readonly Vector3[])[],
+): BufferGeometry {
+  const rows = outer.length;
+  const columns = at(outer, 0).length;
+  const face = (grid: (i: number, j: number) => Vector3, n: number, m: number): BufferGeometry => {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i < n; i += 1) {
+      for (let j = 0; j < m; j += 1) {
+        const p = grid(i, j);
+        positions.push(p.x, p.y, p.z);
+        uvs.push(j / (m - 1), i / (n - 1));
+        if (i > 0 && j > 0) {
+          const d = i * m + j;
+          const c = d - 1;
+          const b = d - m;
+          const a = b - 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  const out = (i: number, j: number): Vector3 => at(at(outer, i), j);
+  const into = (i: number, j: number): Vector3 => at(at(inner, i), j);
+  const lastRow = rows - 1;
+  const lastColumn = columns - 1;
+  return merge([
+    face(out, rows, columns),
+    face((i, j) => into(i, lastColumn - j), rows, columns),
+    /* The rim: first and last ring, then the first and last point of every ring. */
+    face((i, j) => (i === 0 ? into(0, j) : out(0, j)), 2, columns),
+    face((i, j) => (i === 0 ? out(lastRow, j) : into(lastRow, j)), 2, columns),
+    face((i, j) => (j === 0 ? into(i, 0) : out(i, 0)), rows, 2),
+    face((i, j) => (j === 0 ? out(i, lastColumn) : into(i, lastColumn)), rows, 2),
+  ]);
 }
 
 export interface StripSample {

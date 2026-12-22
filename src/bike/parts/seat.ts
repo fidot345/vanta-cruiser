@@ -9,10 +9,14 @@ import {
 } from 'three';
 import { SEAT_DIMENSIONS } from '../../config/bike.ts';
 import {
+  at,
   degToRad,
   instanced,
+  loftSurface,
+  merge,
   mesh,
   placement,
+  shellBetween,
   surfaceStrip,
   type Loft,
   type StripSample,
@@ -23,36 +27,44 @@ import { seatLoft } from '../shared/seat.ts';
 const d = SEAT_DIMENSIONS;
 const TOP = Math.PI / 2;
 
+/** Point (length fraction, section angle) of the oval of the panel, `scale` times its size. */
+function ovalAt(turn: number, scale: number): Vector2 {
+  const p = d.panel;
+  const e = 2 / p.exponent;
+  const reach = (value: number): number => Math.sign(value) * Math.abs(value) ** e * scale;
+  return new Vector2(
+    p.middle + p.halfLength * reach(Math.cos(turn)),
+    TOP + degToRad(p.halfAngleDeg) * reach(Math.sin(turn)),
+  );
+}
+
 /**
- * Raised pad over the top of the loft: a (u, angle) patch pushed out along the surface
+ * Raised pad over the top of the loft: an oval (u, angle) patch pushed out along the surface
  * normal, easing to the surface at its border so it reads as a stuffed panel.
  */
 function panelGeometry(body: Loft): BufferGeometry {
   const p = d.panel;
-  const half = degToRad(p.halfAngleDeg);
-  const [alongSteps, acrossSteps] = p.steps;
+  const [outSteps, turnSteps] = p.steps;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  for (let i = 0; i <= alongSteps; i += 1) {
-    const s = i / alongSteps;
-    const u = p.from + (p.to - p.from) * s;
-    for (let j = 0; j <= acrossSteps; j += 1) {
-      const t = j / acrossSteps;
-      const angle = TOP - half + 2 * half * t;
-      const edge = Math.min(s, 1 - s, t, 1 - t) / p.edge;
-      const lift = 0.0006 + p.height * Math.sin((Math.min(edge, 1) * Math.PI) / 2);
+  for (let i = 0; i <= outSteps; i += 1) {
+    const s = i / outSteps;
+    const lift = 0.0006 + p.height * Math.sin((Math.min((1 - s) / p.edge, 1) * Math.PI) / 2);
+    for (let j = 0; j < turnSteps; j += 1) {
+      const { x: u, y: angle } = ovalAt((j / turnSteps) * Math.PI * 2, s);
       const point = body.pointAt(u, angle).addScaledVector(body.normalAt(u, angle), lift);
       positions.push(point.x, point.y, point.z);
       uvs.push(point.x, point.z);
-    }
-  }
-  const row = acrossSteps + 1;
-  for (let i = 0; i < alongSteps; i += 1) {
-    for (let j = 0; j < acrossSteps; j += 1) {
-      const a = i * row + j;
-      const b = a + row;
-      indices.push(a, a + 1, b, a + 1, b + 1, b);
+      if (i > 0) {
+        const next = (j + 1) % turnSteps;
+        const [a, b] = [(i - 1) * turnSteps + j, (i - 1) * turnSteps + next];
+        const [c, e] = [i * turnSteps + j, i * turnSteps + next];
+        if (i > 1) {
+          indices.push(a, b, c);
+        }
+        indices.push(b, e, c);
+      }
     }
   }
   const geometry = new BufferGeometry();
@@ -81,13 +93,11 @@ function weltSamples(body: Loft, side: 1 | -1): StripSample[] {
   return samples;
 }
 
-/** Stitch transforms along a line of (u, angle) points, evenly spaced on the surface. */
-function stitchLine(body: Loft, from: Vector2, to: Vector2): Matrix4[] {
+/** Stitch transforms round the panel, evenly spaced on the surface. */
+function stitchesRound(body: Loft): Matrix4[] {
   const st = d.stitch;
-  const dense = Array.from({ length: 200 }, (_, k) => {
-    const f = k / 199;
-    const u = from.x + (to.x - from.x) * f;
-    const angle = from.y + (to.y - from.y) * f;
+  const dense = Array.from({ length: 721 }, (_, k) => {
+    const { x: u, y: angle } = ovalAt((k / 720) * Math.PI * 2, 1 + st.offset);
     return { point: body.pointAt(u, angle), normal: body.normalAt(u, angle) };
   });
   const result: Matrix4[] = [];
@@ -115,11 +125,35 @@ function stitchLine(body: Loft, from: Vector2, to: Vector2): Matrix4[] {
   return result;
 }
 
+/** Painted hood from the nose of the seat up under the tail of the tank. */
+function buildBridge(materials: BikeMaterials, group: Group): void {
+  const b = d.bridge;
+  const surface = loftSurface(b.stations, {
+    topExponent: b.exponent,
+    bottomExponent: b.exponent,
+  });
+  const outer: Vector3[][] = [];
+  const inner: Vector3[][] = [];
+  for (let i = 0; i <= b.rings; i += 1) {
+    const u = i / b.rings;
+    const angles = Array.from({ length: b.around + 1 }, (_, j) => (j / b.around) * Math.PI);
+    const ring = angles.map((angle) => surface.pointAt(u, angle));
+    outer.push(ring);
+    inner.push(
+      ring.map((point, j) =>
+        point.clone().addScaledVector(surface.normalAt(u, at(angles, j)), -b.thickness),
+      ),
+    );
+  }
+  mesh('seat-bridge', shellBetween(outer, inner), materials.paint, group);
+}
+
 /**
- * Low solo seat from the photo: leather cushion (procedural grain) with a raised centre
- * panel, piping along both top edges and black stitching round the panel (instanced). Its
- * pan is moulded to the rear fender, so the rear of the seat lies on the fender top.
- * Origin: the lowest point of the seat top (seat height).
+ * Low solo seat from the photo: leather cushion (procedural grain) that rises in a round hump
+ * astride the rear fender and runs out on it, with a raised oval panel, piping along both top
+ * edges and black stitching round the panel (instanced). Its pan is moulded to the rear
+ * fender. A painted bridge carries on from its nose up under the tank and covers the frame
+ * tubes there. Origin: the lowest point of the seat top (seat height).
  */
 export function createSeat(materials: BikeMaterials): Group {
   const group = new Group();
@@ -127,25 +161,14 @@ export function createSeat(materials: BikeMaterials): Group {
   const body = seatLoft();
   mesh('seat-cushion', body.geometry, materials.leather, group);
   mesh('seat-panel', panelGeometry(body), materials.leather, group);
-  mesh('seat-welt-right', surfaceStrip(weltSamples(body, 1)), materials.leather, group);
-  mesh('seat-welt-left', surfaceStrip(weltSamples(body, -1)), materials.leather, group);
+  const welts = ([1, -1] as const).map((side) => surfaceStrip(weltSamples(body, side), 2, 7));
+  mesh('seat-welts', merge(welts), materials.leather, group);
 
-  const p = d.panel;
-  const offset = degToRad(p.halfAngleDeg + d.stitch.offsetDeg);
-  const inset = 0.012;
-  const corners = [
-    new Vector2(p.from - inset, TOP - offset),
-    new Vector2(p.to + inset, TOP - offset),
-    new Vector2(p.to + inset, TOP + offset),
-    new Vector2(p.from - inset, TOP + offset),
-  ];
-  const stitches = corners.flatMap((corner, i) =>
-    stitchLine(body, corner, corners[(i + 1) % corners.length] ?? corner),
-  );
   const stitch = new LatheGeometry(
     [new Vector2(0, -0.5), new Vector2(1, 0), new Vector2(0, 0.5)],
     5,
   );
-  instanced('seat-stitches', stitch, materials.thread, stitches, group);
+  instanced('seat-stitches', stitch, materials.thread, stitchesRound(body), group);
+  buildBridge(materials, group);
   return group;
 }

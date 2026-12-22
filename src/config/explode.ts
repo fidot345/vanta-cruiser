@@ -51,9 +51,9 @@ export const EXPLODE_CONFIG = {
     frame: [0, 0.6, 0],
     swingarm: [-0.62, 0.31, 0],
     'rear-shock': [-0.3, 0.49, 0],
-    'fender-rear': [-0.85, 0.6, 0],
+    'fender-rear': [-0.85, 0.65, 0.05],
     'lower-fairing': [0.38, 0.38, 0],
-    'tail-light': [-1.13, 0.46, 0],
+    'tail-light': [-1.07, 0.565, 0],
     footpegs: [0.4, 0.29, 0],
   } satisfies Readonly<Record<ObjectId, Triple>>,
   vectors: {
@@ -63,7 +63,8 @@ export const EXPLODE_CONFIG = {
     tank: { direction: [0, 1, 0], distance: 0.55 },
     'tank-gauge': { direction: [0, 1, 0], distance: 0.85 },
     'tank-cap': { direction: [-0.4, 1, 0], distance: 1.05 },
-    seat: { direction: [-0.25, 1, 0], distance: 0.75 },
+    /* Back as well as up: its painted bridge must clear the tail of the lifted tank. */
+    seat: { direction: [-0.5, 1, 0], distance: 0.82 },
     handlebar: { direction: [0, 1, 0], distance: 0.8 },
     controls: { direction: [-0.35, 0.94, 0], distance: 0.95 },
     mirrors: { direction: [0.5, 0.86, 0], distance: 0.95 },
