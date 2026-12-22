@@ -1,194 +1,232 @@
-import { Group, Matrix4, Vector3 } from 'three';
-import { BIKE_DETAIL, LOWER_FAIRING_DIMENSIONS, type Pair } from '../../config/bike.ts';
+import { BufferGeometry, Group, Shape, Vector2, Vector3 } from 'three';
+import { LOWER_FAIRING_DIMENSIONS, type Pair } from '../../config/bike.ts';
 import {
   at,
+  barProfile,
   buttonBoltGeometry,
-  crown,
-  crownNormal,
-  degToRad,
   denseSlab,
   densify,
   instanced,
+  merge,
   mesh,
   placement,
-  roundedPolygon,
+  revolve,
+  roundedOutline,
   roundedRect,
   sideSlab,
-  sweep,
-  type HeightField,
+  skin,
+  surfaceFrame,
+  wrap,
 } from '../geometry.ts';
 import type { BikeMaterials } from '../materials.ts';
+import {
+  fairingAlong,
+  fairingBottom,
+  fairingFace,
+  fairingReach,
+  fairingThickness,
+  ROLL,
+} from '../shared/lower-fairing.ts';
 
 const d = LOWER_FAIRING_DIMENSIONS;
 
+type OpeningId = keyof typeof d.openings;
+const OPENING_IDS = Object.keys(d.openings) as OpeningId[];
+const SIDES = [1, -1] as const;
+
+/** Outline of the whole shell on the sheet, counter-clockwise from the bottom of the keel. */
+function sheetOutline(): Vector2[] {
+  const rear = (y: number): number => fairingReach(y).rear;
+  /* The rolled edges reach past the bottom and the top of the body. */
+  const over = ROLL - d.roll;
+  const { corner } = fairingReach(d.bottom);
+  const cut = d.pegCutout;
+  const low = fairingBottom(rear(d.bottom));
+  const half: { point: Pair; radius: number }[] = [
+    { point: [corner, fairingBottom(corner) - over], radius: 0.05 },
+    { point: [rear(low), low - over], radius: d.rearCorners[0] },
+    { point: [rear(0.18), 0.18], radius: 0.05 },
+    { point: [rear(cut.bottom), cut.bottom], radius: cut.mouth },
+    { point: [fairingAlong(cut.x, cut.bottom), cut.bottom], radius: cut.corner },
+    { point: [fairingAlong(cut.x, cut.top), cut.top], radius: cut.corner },
+    { point: [rear(cut.top), cut.top], radius: cut.mouth },
+    { point: [rear(0.38), 0.38], radius: 0.05 },
+    { point: [rear(0.5), 0.5], radius: 0.05 },
+    { point: [rear(d.top), d.top + over], radius: d.rearCorners[1] },
+  ];
+  const mirrored = half
+    .map(({ point: [u, v], radius }) => ({ point: [-u, v] satisfies Pair, radius }))
+    .reverse();
+  const all = [{ point: [0, d.bottom - over] satisfies Pair, radius: 0.01 }, ...half, ...mirrored];
+  return roundedOutline(
+    all.map(({ point }) => point),
+    all.map(({ radius }) => radius),
+  );
+}
+
+/** Outline of an opening on the sheet, counter-clockwise. */
+function openingOutline(id: OpeningId, side: 1 | -1): Vector2[] {
+  const { keel, corner, radii } = d.openings[id];
+  const outer = (y: number): number => fairingReach(y).corner - corner[0];
+  const points: Pair[] = [
+    [keel[0], keel[1]],
+    [outer(corner[1]), corner[1]],
+    [outer(corner[2]), corner[2]],
+    [keel[0], keel[2]],
+  ];
+  return side > 0
+    ? roundedOutline(points, radii)
+    : roundedOutline(points.map(([u, v]): Pair => [-u, v]).reverse(), [...radii].reverse());
+}
+
 /**
- * Tall deep gloss black lower fairing in front of the engine, as in the photo: it hangs from
- * the frame from just under the tank almost down to the footpeg line. Each side is two
- * facets: the vent face splayed back from a rounded nose, with four vertical vent slots cut
- * through it over a gloss black vent plate, and a narrow side face folded out along a
- * crease. Both faces are gently crowned (one height field over the side, see `crown` in
- * LOWER_FAIRING_DIMENSIONS), so the studio strips run across the gloss as on the tank, and
- * the crease stays a crisp fold.
- * Screws on the vent face, a tab to the down tube inside. Modelled in bike space.
+ * Points of the faces on the sheet: rows up the body, closer round the rolled edges, crossed by
+ * columns that follow the keel and the corners.
+ */
+function sheetLattice(): Vector2[] {
+  const { front, corner: turn, side, rows, roll } = d.grid;
+  const steps = (from: number, to: number, count: number): number[] =>
+    Array.from({ length: count }, (_, k) => from + ((to - from) * (k + 1)) / count);
+  const top = d.top - d.roll;
+  const points: Vector2[] = [];
+  const row = (height: (u: number) => number, reachAt: number): void => {
+    const { corner, rear } = fairingReach(reachAt);
+    const columns = [
+      ...steps(0, corner - d.cornerRound, front),
+      ...steps(corner - d.cornerRound, corner + d.cornerRound, turn),
+      ...steps(corner + d.cornerRound, rear, side),
+    ].filter((u, i, list) => i === 0 || u - at(list, i - 1) > d.step / 4);
+    for (const u of [0, ...columns, ...columns.map((each) => -each)]) {
+      points.push(new Vector2(u, height(u)));
+    }
+  };
+  /* The bottom edge and its rows rise to the rear; they level out on the way up. */
+  for (const past of steps(ROLL, 0, roll)) {
+    row((u) => fairingBottom(Math.abs(u)) + d.roll - past, d.bottom);
+  }
+  for (const share of steps(0, 1, rows)) {
+    row(
+      (u) => {
+        const low = fairingBottom(Math.abs(u)) + d.roll;
+        return low + (top - low) * share;
+      },
+      d.bottom + (d.top - d.bottom) * share,
+    );
+  }
+  for (const past of steps(0, ROLL, roll)) {
+    row(() => top + past, d.top);
+  }
+  return points;
+}
+
+/** The glossy body: one closed shell with the openings cut through it. */
+function shellGeometry(): BufferGeometry {
+  const sheet = new Shape(sheetOutline());
+  sheet.holes = OPENING_IDS.flatMap((id) =>
+    SIDES.map((side) => new Shape(openingOutline(id, side))),
+  );
+  const half = d.thickness / 2;
+  return wrap(
+    denseSlab(sheet, half, half, d.step, -half, d.edgeSegments, sheetLattice()),
+    fairingFace,
+    fairingThickness,
+  );
+}
+
+/** Flat face over a ring of points round its middle; it faces the way the ring runs clockwise. */
+function fan(ring: readonly Vector3[]): BufferGeometry {
+  const middle = ring
+    .reduce((sum, point) => sum.add(point), new Vector3())
+    .divideScalar(ring.length);
+  const geometry = new BufferGeometry().setFromPoints([middle, ...ring]);
+  geometry.setIndex(ring.flatMap((_, i) => [0, ((i + 1) % ring.length) + 1, i + 1]));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * A closed cup behind an opening: its walls start under the rounded edge, in the middle of the
+ * shell, and run back to a flat back. Bike space.
+ */
+function pocketGeometry(id: OpeningId, side: 1 | -1): BufferGeometry {
+  const { thickness, taper } = d.pockets;
+  const [low, high] = d.pockets[id];
+  const backX = (y: number): number =>
+    low[0] + ((high[0] - low[0]) * (y - low[1])) / (high[1] - low[1]);
+  const corners = openingOutline(id, side).map(({ x, y }) => new Vector3(x, y, 0));
+  const loop = densify([...corners, at(corners, 0)], d.step).slice(0, -1);
+  /* The opening's outline moved out by `offset`, half-way through the shell. */
+  const ring = (offset: number): Vector3[] =>
+    loop.map((point, i) => {
+      const along = at(loop, (i + 1) % loop.length)
+        .clone()
+        .sub(at(loop, i - 1))
+        .normalize();
+      const u = point.x + along.y * offset;
+      const v = point.y - along.x * offset;
+      const { point: face, normal } = surfaceFrame(fairingFace, u, v);
+      return face.addScaledVector(normal, (-d.thickness / 2) * fairingThickness(u, v));
+    });
+  const back = (points: readonly Vector3[], behind: number): Vector3[] =>
+    points.map((point) => new Vector3(backX(point.y) - behind, point.y, point.z));
+  /* The inside meets the opening's own edge; the outside starts within the shell. */
+  const inside = ring(0.0002);
+  const outside = ring(thickness);
+  const insideBack = back(ring(-taper), 0);
+  const outsideBack = back(ring(thickness - taper), thickness);
+  return merge([
+    skin([insideBack, inside]),
+    skin([inside, outside]),
+    skin([outside, outsideBack]),
+    fan([...insideBack].reverse()),
+    fan(outsideBack),
+  ]);
+}
+
+/**
+ * Lower fairing in front of the engine, as in the photo: a glossy hollow body with four large
+ * openings round a keel and a cross bar, dark pockets behind them, sides that widen downwards
+ * to the down tubes with a cut-out round the footpeg arms, and its mounts on the down tubes.
+ * Both sides of the bike share the meshes. Modelled in bike space.
  */
 export function createLowerFairing(materials: BikeMaterials): Group {
   const group = new Group();
   group.name = 'lower-fairing';
-  const yaw = degToRad(d.splayDeg);
-  const scale = 1 / Math.cos(yaw);
-  const step = BIKE_DETAIL.panelStep;
-  /* Vent-face plane coordinates: x forward along the face (0 at the nose line), y up. */
-  const local = ([x, y]: Pair): [number, number] => [(x - d.noseX) * scale, y];
-
-  const creaseBottom = at(d.crease, 0);
-  const creaseTop = at(d.crease, 1);
-  const vent = roundedPolygon(
-    [at(d.front, 0), at(d.front, 1), creaseTop, creaseBottom].map(local),
-    d.ventCorners,
-  );
-  for (const [x, from, to] of d.vents.slots) {
-    const [sx] = local([x, 0]);
-    vent.holes.push(roundedRect(d.vents.width, to - from, d.vents.width / 2, sx, (from + to) / 2));
-  }
-  const side = roundedPolygon(
-    [creaseBottom, creaseTop, at(d.rear, 1), at(d.rear, 0)].map(local),
-    d.sideCorners,
-  );
-
-  /* The side face folds out about the crease line. */
-  const [bx, by] = local(creaseBottom);
-  const [tx, ty] = local(creaseTop);
-  const axis = new Vector3(tx - bx, ty - by, 0).normalize();
-  const fold = new Matrix4()
-    .makeTranslation(bx, by, 0)
-    .multiply(new Matrix4().makeRotationAxis(axis, degToRad(d.foldDeg)))
-    .multiply(new Matrix4().makeTranslation(-bx, -by, 0));
-
-  /*
-   * Crown over the vent-face plane: across the vent face a parabola from the nose line to
-   * the crease (tilted forward at the nose, back at the crease, flat on the side face), plus
-   * a bow up the whole side that vanishes at the top and bottom edges.
-   */
-  const across = Math.tan(degToRad(d.crown.acrossDeg));
-  const bottom = Math.min(at(d.front, 0)[1], creaseBottom[1], at(d.rear, 0)[1]);
-  const top = Math.max(at(d.front, 1)[1], creaseTop[1], at(d.rear, 1)[1]);
-  const arch = (y: number): number => {
-    const v = Math.min(Math.max((y - bottom) / (top - bottom), 0), 1);
-    return d.crown.bow * 4 * v * (1 - v);
-  };
-  const crowned: HeightField = (x, y) => {
-    const back = Math.max(-x, 0);
-    const toCrease = -(bx + ((tx - bx) * (y - by)) / (ty - by));
-    const face = back < toCrease ? across * (back - (back * back) / toCrease) : 0;
-    return face + arch(y);
-  };
-
-  const ventFlat = denseSlab(vent, d.thickness / 2, d.bevel, step);
-  const sideFlat = denseSlab(side, d.thickness / 2, d.bevel, step).applyMatrix4(fold);
-  /*
-   * The bow would push the middle of the side face out past the widest point of the flat
-   * fairing (its bottom rear corner), so the whole crown is set back by the difference:
-   * the overall width stays as it was, and the normals, which carry the highlights, do not
-   * change.
-   */
-  const outermost = (lift: HeightField): number =>
-    Math.max(
-      ...[ventFlat, sideFlat].map((geometry) => {
-        const position = geometry.getAttribute('position');
-        let reach = -Infinity;
-        for (let i = 0; i < position.count; i += 1) {
-          const x = position.getX(i);
-          const y = position.getY(i);
-          const z = position.getZ(i) + lift(x, y);
-          reach = Math.max(reach, -Math.sin(yaw) * x + Math.cos(yaw) * z);
-        }
-        return reach;
-      }),
-    );
-  const setBack = (outermost(crowned) - outermost(() => 0)) / Math.cos(yaw);
-  const bow = (y: number): number => arch(y) - setBack;
-  const height: HeightField = (x, y) => crowned(x, y) - setBack;
-
-  const ventFace = crown(ventFlat, height);
-  const sideFace = crown(sideFlat, height);
-  const plate = crown(
-    denseSlab(
-      roundedPolygon(d.vents.plate.map(local), d.vents.plateCorner),
-      d.vents.plateThickness / 2,
-      d.vents.plateThickness / 2,
-      step,
-      -(d.thickness / 2 + d.vents.plateGap),
-    ),
-    height,
-  );
-  const tab = sideSlab(
-    roundedRect(d.tab.length, d.tab.height, d.tab.height / 3),
-    d.tab.thickness / 2,
-    0.001,
-  );
-
-  /* Right side in the vent-face plane: x forward, y up, z out of the face. */
-  const right = new Group();
-  right.name = 'lower-fairing-right';
-  right.matrix
-    .makeBasis(
-      new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)),
-      new Vector3(0, 1, 0),
-      new Vector3(Math.sin(yaw), 0, Math.cos(yaw)),
-    )
-    .setPosition(d.noseX, 0, d.noseHalfWidth);
-  right.matrixAutoUpdate = false;
-  mesh('lower-fairing-vent-face', ventFace, materials.deepGloss, right);
-  mesh('lower-fairing-side-face', sideFace, materials.deepGloss, right);
-  mesh('lower-fairing-vent-plate', plate, materials.deepGloss, right);
-  instanced(
-    'lower-fairing-screws',
-    buttonBoltGeometry(),
-    materials.darkChrome,
-    d.screws.map((point) => {
-      const [x, y] = local(point);
-      return placement(
-        new Vector3(x, y, d.thickness / 2 + height(x, y)),
-        crownNormal(height, x, y),
-        d.screwSize,
-      );
-    }),
-    right,
-  );
-  const [tabX, tabY] = local([d.tab.x, d.tab.y]);
-  const tabMesh = mesh('lower-fairing-tab', tab, materials.gloss, right);
-  tabMesh.position.set(tabX, tabY, height(tabX, tabY) - d.thickness / 2 - d.tab.thickness / 2);
-  group.add(right);
-
-  /* Left side: the right one mirrored across the centre plane. */
-  const left = new Group();
-  left.name = 'lower-fairing-left';
-  left.matrix.copy(new Matrix4().makeScale(1, 1, -1).multiply(right.matrix));
-  left.matrixAutoUpdate = false;
-  for (const child of right.children) {
-    left.add(child.clone());
-  }
-  group.add(left);
-
-  /*
-   * Rounded nose joining both vent faces along the front edge; it widens with their bow. A
-   * polished black of its own (BIKE_MATERIAL_CONFIG.fairingNose).
-   */
-  const [noseTop, noseBottom] = d.nose.span;
+  mesh('lower-fairing-shell', shellGeometry(), materials.fairingShell, group);
   mesh(
-    'lower-fairing-nose',
-    sweep(densify([new Vector3(d.noseX, noseTop, 0), new Vector3(d.noseX, noseBottom, 0)], 0.02), {
-      radius: d.nose.depth,
-      radiusB: (t) =>
-        d.noseHalfWidth +
-        d.thickness / 2 +
-        bow(noseTop + (noseBottom - noseTop) * t) * Math.cos(yaw),
-      normalHint: new Vector3(1, 0, 0),
-      radial: 32,
-      caps: true,
-    }),
-    materials.fairingNose,
+    'lower-fairing-pockets',
+    merge(OPENING_IDS.flatMap((id) => SIDES.map((side) => pocketGeometry(id, side)))),
+    materials.matte,
     group,
   );
+
+  /* Mounts: screw, spacer and plate, square to the bike's centre plane. */
+  const { screws, screwSize, spacerRadius, plate } = d.mounts;
+  const parts: BufferGeometry[] = [];
+  const heads = screws.flatMap(([x, y]) => {
+    const u = fairingAlong(x, y);
+    return SIDES.map((side) => {
+      const face = surfaceFrame(fairingFace, -side * u, y);
+      const inner = Math.abs(face.point.z) - d.thickness * fairingThickness(u, y);
+      const outer = plate.z + plate.thickness / 2;
+      const half = (inner + 0.0015 - outer) / 2;
+      parts.push(
+        sideSlab(
+          roundedRect(plate.length, plate.height, plate.height / 3, x - plate.length / 3, y),
+          plate.thickness / 2,
+          0.001,
+          side * plate.z,
+        ),
+        revolve(barProfile(spacerRadius, half), 'z', { segments: 20 }).translate(
+          x,
+          y,
+          side * (outer + half),
+        ),
+      );
+      return placement(face.point, face.normal, screwSize);
+    });
+  });
+  mesh('lower-fairing-mounts', merge(parts), materials.gloss, group);
+  instanced('lower-fairing-screws', buttonBoltGeometry(), materials.darkChrome, heads, group);
   return group;
 }

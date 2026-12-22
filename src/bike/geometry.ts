@@ -1854,10 +1854,26 @@ function insertPoint(points: readonly Vector2[], triangles: Triangle[], p: numbe
   }
 }
 
+/** Points of a triangular grid of `step` over the box of an outline. */
+function triangularGrid(outline: readonly Vector2[], step: number): Vector2[] {
+  const box = new Box2().setFromPoints([...outline]);
+  const rowStep = (step * Math.sqrt(3)) / 2;
+  const grid: Vector2[] = [];
+  const rows = Math.floor((box.max.y - box.min.y) / rowStep);
+  for (let row = 0; row <= rows; row += 1) {
+    const y = box.min.y + rowStep * (row + 0.5);
+    for (let x = box.min.x + (row % 2 === 0 ? 0.5 : 1) * step; x < box.max.x; x += step) {
+      grid.push(new Vector2(x, y));
+    }
+  }
+  return grid;
+}
+
 /**
  * Triangulates the region inside the first loop and outside the others with extra points
- * on a triangular grid of `step` inside, then makes the triangles Delaunay: a mesh that a
- * smooth bend can follow without facets. Earcut drops loop points that lie exactly on a
+ * inside (those of `lattice`, or of a triangular grid of `step`, that keep clear of the
+ * loops), then makes the triangles Delaunay: a mesh that a smooth bend can follow without
+ * facets. Earcut drops loop points that lie exactly on a
  * straight run; they are fanned back in, so the faces share every point of the edges. The
  * grid points are inserted one by one after that.
  * Returns the points (the loops first, in order) and counter-clockwise triangles.
@@ -1865,28 +1881,20 @@ function insertPoint(points: readonly Vector2[], triangles: Triangle[], p: numbe
 function denseTriangulation(
   loops: readonly Vector2[][],
   step: number,
+  lattice?: readonly Vector2[],
 ): { points: Vector2[]; triangles: Triangle[] } {
   const outline = at(loops, 0);
   const holes = loops.slice(1);
-  const box = new Box2().setFromPoints(outline);
-  const rowStep = (step * Math.sqrt(3)) / 2;
-  const grid: Vector2[] = [];
-  const rows = Math.floor((box.max.y - box.min.y) / rowStep);
-  for (let row = 0; row <= rows; row += 1) {
-    const y = box.min.y + rowStep * (row + 0.5);
-    for (let x = box.min.x + (row % 2 === 0 ? 0.5 : 1) * step; x < box.max.x; x += step) {
-      const point = new Vector2(x, y);
-      const inside = insideLoop(point, outline) && !holes.some((hole) => insideLoop(point, hole));
-      const clear = loops.every((loop) =>
-        loop.every(
-          (a, i) => segmentDistance(point, a, at(loop, (i + 1) % loop.length)) > step * 0.5,
-        ),
-      );
-      if (inside && clear) {
-        grid.push(point);
-      }
-    }
-  }
+  /* Rows of a given lattice may run closer to an edge: a rolled one needs them. */
+  const clear = step * (lattice === undefined ? 0.5 : 0.3);
+  const grid = (lattice ?? triangularGrid(outline, step)).filter(
+    (point) =>
+      insideLoop(point, outline) &&
+      !holes.some((hole) => insideLoop(point, hole)) &&
+      loops.every((loop) =>
+        loop.every((a, i) => segmentDistance(point, a, at(loop, (i + 1) % loop.length)) > clear),
+      ),
+  );
   const points = [...loops.flat(), ...grid];
   const triangles = ShapeUtils.triangulateShape(
     outline.map((p) => p.clone()),
@@ -1940,9 +1948,10 @@ function denseTriangulation(
 
 /**
  * Thin slab of a shape (with its holes) in the x-y plane, ±halfDepth about `centerZ`: flat
- * faces tessellated on a grid of `step` (so a crown can bend them smoothly) and every edge
+ * faces tessellated on a grid of `step` (so `wrap` can bend them smoothly) and every edge
  * rounded to `edgeRadius` (quarter rounds into a straight wall, `edgeSegments` steps each).
- * The outline is exact; normals are set, not computed.
+ * The outline is exact; normals are set, not computed. A `lattice` of points takes the place of
+ * the even grid where the faces need rows and columns of their own (a tight bend).
  */
 export function denseSlab(
   shape: Shape,
@@ -1951,6 +1960,7 @@ export function denseSlab(
   step: number,
   centerZ = 0,
   edgeSegments = 2,
+  lattice?: readonly Vector2[],
 ): BufferGeometry {
   const radius = Math.min(Math.max(edgeRadius, 1e-5), halfDepth);
   const outlines = shapeLoops(shape, step);
@@ -1962,7 +1972,7 @@ export function denseSlab(
       return point.clone().addScaledVector(normal, -radius * scale);
     }),
   );
-  const { points, triangles } = denseTriangulation(faceLoops, step);
+  const { points, triangles } = denseTriangulation(faceLoops, step, lattice);
 
   const positions: number[] = [];
   const normals: number[] = [];
@@ -2032,39 +2042,54 @@ export function denseSlab(
   return geometry;
 }
 
-/** A smooth height field over the x-y plane. */
-export type HeightField = (x: number, y: number) => number;
+/** A smooth surface over the plane of a flat sheet: u to the right, v up, seen from outside. */
+export type Surface = (u: number, v: number) => Vector3;
 
-/** Unit normal of the surface z = height(x, y) at (x, y). */
-export function crownNormal(height: HeightField, x: number, y: number): Vector3 {
+/** Point of a surface with its tangents along u and v and its outward unit normal. */
+export interface SurfaceFrame {
+  point: Vector3;
+  du: Vector3;
+  dv: Vector3;
+  normal: Vector3;
+}
+
+export function surfaceFrame(surface: Surface, u: number, v: number): SurfaceFrame {
   const e = 1e-4;
-  const gx = (height(x + e, y) - height(x - e, y)) / (2 * e);
-  const gy = (height(x, y + e) - height(x, y - e)) / (2 * e);
-  return new Vector3(-gx, -gy, 1).normalize();
+  const du = surface(u + e, v)
+    .sub(surface(u - e, v))
+    .divideScalar(2 * e);
+  const dv = surface(u, v + e)
+    .sub(surface(u, v - e))
+    .divideScalar(2 * e);
+  return { point: surface(u, v), du, dv, normal: du.clone().cross(dv).normalize() };
 }
 
 /**
- * Bends a geometry built about the x-y plane by a smooth height field: every vertex moves
- * by `height(x, y)` along +z and its normal turns with the bent surface (a face of normal
- * +z ends up on the crown, a wall across the plane stays a wall).
+ * Bends a geometry built about the x-y plane over a surface: x and y of a vertex become u and
+ * v, its z the height over the surface along the normal, times `depth(u, v)`. The normals turn
+ * with the sheet: a face of normal +z ends up on the surface, a wall across it stays a wall.
  */
-export function crown(geometry: BufferGeometry, height: HeightField): BufferGeometry {
+export function wrap(
+  geometry: BufferGeometry,
+  surface: Surface,
+  depth: (u: number, v: number) => number = () => 1,
+): BufferGeometry {
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
-  const turned = new Vector3();
   for (let i = 0; i < position.count; i += 1) {
-    const x = position.getX(i);
-    const y = position.getY(i);
-    const surface = crownNormal(height, x, y);
-    const nz = normal.getZ(i);
-    position.setZ(i, position.getZ(i) + height(x, y));
-    /* n' = n - n.z * grad(height); grad from the surface normal (-gx, -gy, 1) / |.|. */
-    turned
-      .set(
-        normal.getX(i) + (nz * surface.x) / surface.z,
-        normal.getY(i) + (nz * surface.y) / surface.z,
-        nz,
-      )
+    const u = position.getX(i);
+    const v = position.getY(i);
+    const { point, du, dv, normal: out } = surfaceFrame(surface, u, v);
+    const scale = depth(u, v);
+    point.addScaledVector(out, position.getZ(i) * scale);
+    position.setXYZ(i, point.x, point.y, point.z);
+    /* Gradients of u, v and the height carry the normal over (the cotangent basis). */
+    const across = dv.clone().cross(out);
+    const up = out.clone().cross(du);
+    const turned = across
+      .multiplyScalar(normal.getX(i) / across.dot(du))
+      .addScaledVector(up, normal.getY(i) / up.dot(dv))
+      .addScaledVector(out, normal.getZ(i) / scale)
       .normalize();
     normal.setXYZ(i, turned.x, turned.y, turned.z);
   }

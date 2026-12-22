@@ -54,7 +54,7 @@ export const EXPLODE_CONFIG = {
     swingarm: [-0.62, 0.31, 0],
     'rear-shock': [-0.3, 0.49, 0],
     'fender-rear': [-0.85, 0.65, 0.05],
-    'lower-fairing': [0.38, 0.38, 0],
+    'lower-fairing': [0.36, 0.36, 0],
     'tail-light': [-1.07, 0.565, 0],
     footpegs: [0.4, 0.29, 0],
   } satisfies Readonly<Record<ObjectId, Triple>>,
@@ -98,8 +98,13 @@ export const EXPLODE_CONFIG = {
     swingarm: { direction: [-1, -0.15, 0], distance: 0.33 },
     'rear-shock': { direction: [-0.1, 0.2, -1], distance: 0.45 },
     'fender-rear': { direction: [-0.6, 1, 0], distance: 0.6 },
-    'lower-fairing': { direction: [1, 0.1, 0], distance: 0.33 },
+    /* Straight ahead: its cut-outs slide off the footpeg arms, which are still on the frame. */
+    'lower-fairing': { direction: [1, 0, 0], distance: 0.34 },
     'tail-light': { direction: [-1, 0.35, 0], distance: 0.95 },
-    footpegs: { direction: [1, -0.25, 0], distance: 0.55 },
+    /*
+     * Short of the lower fairing, which hangs ahead of them, and level with it: on the way home
+     * both glide together, the arms inside its cut-outs.
+     */
+    footpegs: { direction: [1, 0, 0], distance: 0.16 },
   } satisfies Readonly<Record<ObjectId, ExplodeVector>>,
 } as const;

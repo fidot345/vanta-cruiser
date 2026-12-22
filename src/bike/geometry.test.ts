@@ -1,15 +1,15 @@
-import { Box3, ShapeUtils, Vector3, type BufferGeometry } from 'three';
+import { Box3, ShapeUtils, Vector2, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Circle } from '../config/bike.ts';
 import {
-  crown,
-  crownNormal,
   denseSlab,
   roundedHullPlate,
   roundedRect,
   shellBetween,
+  surfaceFrame,
   sweep,
-  type HeightField,
+  wrap,
+  type Surface,
 } from './geometry.ts';
 import { facing, openEdges, splitNormals } from './test-utils.ts';
 
@@ -105,60 +105,103 @@ describe('dense slab', () => {
     }
     expect(splitNormals(geometry)).toBe(0);
   });
+
+  it('builds the faces on a lattice of its own, still closed', () => {
+    /* Columns 4 mm apart on the left half only: a tight bend would run there. */
+    const lattice: Vector2[] = [];
+    for (let x = -0.09; x < 0; x += 0.004) {
+      for (let y = -0.04; y < 0.045; y += STEP) {
+        lattice.push(new Vector2(x, y));
+      }
+    }
+    const own = denseSlab(panel(), HALF_DEPTH, EDGE, STEP, 0, 2, lattice);
+    expect(openEdges(own)).toBe(0);
+    expect(splitNormals(own)).toBe(0);
+    const position = own.getAttribute('position');
+    const front = new Set<string>();
+    for (let i = 0; i < position.count; i += 1) {
+      if (position.getZ(i) > HALF_DEPTH - 1e-6) {
+        front.add(`${position.getX(i).toFixed(4)},${position.getY(i).toFixed(4)}`);
+      }
+    }
+    expect(lattice.filter((p) => !front.has(`${p.x.toFixed(4)},${p.y.toFixed(4)}`))).toEqual([]);
+  });
 });
 
-describe('crown', () => {
-  const height: HeightField = (x, y) => 0.4 * x * x - 0.1 * y + 0.02;
+describe('wrap', () => {
+  const RADIUS = 0.15;
+  /** A cylinder about the y axis, u the way round it. */
+  const cylinder: Surface = (u, v) =>
+    new Vector3(RADIUS * Math.sin(u / RADIUS), v, RADIUS * Math.cos(u / RADIUS));
+  const hill: Surface = (u, v) => new Vector3(u, v, 0.4 * u * u - 0.1 * v + 0.02);
 
   it('gives the normal of a sloped plane exactly', () => {
-    const plane: HeightField = (x, y) => 0.3 * x - 0.2 * y;
-    const normal = crownNormal(plane, 0.05, -0.02);
-    expect(normal.toArray().map((v) => Number(v.toFixed(6)))).toEqual(
-      new Vector3(-0.3, 0.2, 1)
-        .normalize()
-        .toArray()
-        .map((v) => Number(v.toFixed(6))),
-    );
+    const plane: Surface = (u, v) => new Vector3(u, v, 0.3 * u - 0.2 * v);
+    const { normal } = surfaceFrame(plane, 0.05, -0.02);
+    expect(normal.angleTo(new Vector3(-0.3, 0.2, 1))).toBeLessThan(1e-6);
   });
 
-  it('lifts every point by the field and turns the faces with the bent surface', () => {
+  it('lays a slab over a cylinder: the faces on two radii, their normals along them', () => {
     const flat = denseSlab(panel(), HALF_DEPTH, EDGE, STEP);
     const before = flat.getAttribute('position').clone();
     const beforeNormals = flat.getAttribute('normal').clone();
-    const bent = crown(flat, height);
+    const bent = wrap(flat, cylinder);
     const position = bent.getAttribute('position');
     const normal = bent.getAttribute('normal');
+    const radial = new Vector3();
     for (let i = 0; i < position.count; i += 1) {
-      const x = before.getX(i);
-      const y = before.getY(i);
-      expect(position.getX(i)).toBe(x);
-      expect(position.getY(i)).toBe(y);
-      expect(position.getZ(i)).toBeCloseTo(before.getZ(i) + height(x, y), 6);
-      const was = new Vector3().fromBufferAttribute(beforeNormals, i);
-      const now = new Vector3().fromBufferAttribute(normal, i);
-      if (Math.abs(was.z) > 0.999) {
-        /* Front and back faces: the surface normal, out of each face. */
-        expect(now.angleTo(crownNormal(height, x, y).multiplyScalar(was.z))).toBeLessThan(1e-4);
-      } else if (Math.abs(was.z) < 1e-6) {
-        /* A wall across the plane stays a wall. */
-        expect(now.angleTo(was)).toBeLessThan(1e-6);
+      const now = new Vector3().fromBufferAttribute(position, i);
+      const n = new Vector3().fromBufferAttribute(normal, i);
+      const wasZ = beforeNormals.getZ(i);
+      expect(Math.hypot(now.x, now.z)).toBeCloseTo(RADIUS + before.getZ(i), 6);
+      expect(now.y).toBeCloseTo(before.getY(i), 6);
+      radial.set(now.x, 0, now.z).normalize();
+      if (Math.abs(wasZ) > 0.999) {
+        expect(n.angleTo(radial.multiplyScalar(wasZ))).toBeLessThan(1e-3);
+      } else if (Math.abs(wasZ) < 1e-6) {
+        /* A wall across the sheet stays a wall. */
+        expect(Math.abs(n.dot(radial))).toBeLessThan(1e-3);
       }
+    }
+    expect(openEdges(bent)).toBe(0);
+  });
+
+  it('thins the sheet by the share given at each point', () => {
+    const flat = denseSlab(panel(), HALF_DEPTH, EDGE, STEP);
+    const before = flat.getAttribute('position').clone();
+    const share = (u: number): number => 1 - 4 * (u + 0.1);
+    const bent = wrap(flat, cylinder, share);
+    const position = bent.getAttribute('position');
+    for (let i = 0; i < position.count; i += 1) {
+      expect(Math.hypot(position.getX(i), position.getZ(i))).toBeCloseTo(
+        RADIUS + before.getZ(i) * share(before.getX(i)),
+        6,
+      );
     }
   });
 
-  it('keeps the set normals on the bent triangles', () => {
-    const bent = crown(denseSlab(panel(), HALF_DEPTH, EDGE, STEP), height);
-    const front = triangles(bent).filter(({ n }) => n.every((normal) => normal.z > 0.9));
-    expect(front.length).toBeGreaterThan(0);
-    for (const { p, n } of front) {
+  it.each([
+    ['a cylinder', cylinder],
+    ['a hill', hill],
+  ])('keeps the set normals on the bent triangles of %s', (_, surface) => {
+    const flat = denseSlab(panel(), HALF_DEPTH, EDGE, STEP);
+    const ids = flat.getAttribute('normal').clone();
+    const bent = wrap(flat, surface);
+    const { index } = bent;
+    let faces = 0;
+    triangles(bent).forEach(({ p, n }, t) => {
       const [a, b, c] = p;
-      if (a === undefined || b === undefined || c === undefined) {
-        continue;
+      const ofFace = [0, 1, 2].every((k) => ids.getZ(index?.getX(t * 3 + k) ?? t * 3 + k) > 0.999);
+      if (!ofFace || a === undefined || b === undefined || c === undefined) {
+        return;
       }
+      faces += 1;
       const geometric = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
       const set = n.reduce((sum, normal) => sum.add(normal), new Vector3()).normalize();
-      expect(geometric.angleTo(set)).toBeLessThan(0.02);
-    }
+      /* A flat triangle stands off the bent surface by less than the turn over a grid step. */
+      expect(geometric.angleTo(set)).toBeLessThan(STEP / RADIUS);
+    });
+    expect(faces).toBeGreaterThan(0);
   });
 });
 

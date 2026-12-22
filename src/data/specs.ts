@@ -171,7 +171,11 @@ export const OBJECT_SPECS: Readonly<Record<ObjectId, ObjectSpec>> = {
   },
   'lower-fairing': {
     title: 'Lower fairing',
-    facts: ['Frame-mounted chin fairing', 'Four vertical vents per side', 'Gloss black'],
+    facts: [
+      'Frame-mounted chin fairing',
+      'Four openings around a central keel',
+      '540 mm tall, 260 mm wide',
+    ],
   },
   'tail-light': {
     title: 'Tail light',
