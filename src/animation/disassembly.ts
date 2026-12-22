@@ -16,6 +16,7 @@ import {
   type CalloutLayout,
   type DragOrbitConfig,
   type FinalLight,
+  type PartTurn,
   type ReassemblyFlash,
   type ScrollPlan,
 } from '../config/disassembly.ts';
@@ -94,6 +95,11 @@ interface PartShape {
   corners: Vector3[];
 }
 
+/** Angle of a part about the vertical at a share of its travel, radians. */
+export function turnAngle({ deg, power }: PartTurn, amount: number): number {
+  return deg * DEG * amount ** power;
+}
+
 /**
  * The dot of a part's callout is the centre of its meshes on the right side (the side the
  * camera circles), or of all of them; the parts of `dotOnPoint` have it on their assembly
@@ -159,8 +165,8 @@ export function createScrollScene(
       material.envMapIntensity = (rest.reflections[i] ?? 0) * (1 - value * (1 - reflections));
     });
   };
-  const turns = new Map<ObjectId, number>(
-    Object.entries(options.plan.wheelTurn).map(([id, deg]) => [id as ObjectId, deg * DEG]),
+  const turns = new Map(
+    Object.entries(options.plan.partTurn).map(([id, turn]) => [id as ObjectId, turn]),
   );
   const shapes = new Map<ObjectId, PartShape>(
     plan.steps.map((step) => [step.id, shapeOf(bike.objects[step.id], step.id)]),
@@ -267,7 +273,7 @@ export function createScrollScene(
       explodeObject(node, step.id, amount);
       const turn = turns.get(step.id);
       if (turn !== undefined) {
-        node.rotation.set(0, turn * amount, 0);
+        node.rotation.set(0, turnAngle(turn, amount), 0);
       }
     }
     placeCamera();

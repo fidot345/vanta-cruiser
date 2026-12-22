@@ -67,6 +67,15 @@ export interface ShotPlan {
   focus: FocusKey;
 }
 
+/**
+ * A part's turn about the vertical: `deg` once it is off, on the way `deg` × the share of its
+ * travel to the `power`. Above 1 the part comes off straight first and turns later.
+ */
+export interface PartTurn {
+  deg: number;
+  power: number;
+}
+
 /** Headlight flash at the end of the reassembly, per quality tier (cf. INTRO_CONFIG.flash). */
 export interface ReassemblyFlash {
   ledPeak: number;
@@ -117,8 +126,8 @@ export interface ScrollPlan {
   shots: ShotPlan | null;
   /** Depth of field while a layer is shown (the engine); the rest value elsewhere. */
   focus: Readonly<Partial<Record<LayerId, FocusKey>>>;
-  /** Wheels turn about the vertical to face the camera as they come off, degrees. */
-  wheelTurn: Readonly<Partial<Record<ObjectId, number>>>;
+  /** Parts that turn about the vertical to face the camera as they come off. */
+  partTurn: Readonly<Partial<Record<ObjectId, PartTurn>>>;
   /** Exploded view: the camera pulls back, the parts hang in the air; screens. */
   exploded: {
     /** Null: the reduced overview (DISASSEMBLY_CONFIG.reducedOverview). */
@@ -345,8 +354,8 @@ export const DISASSEMBLY_CONFIG = {
         'tail-light': shot(104, 10, 2.3, -1.96, 0.89, 0),
         swingarm: shot(118, 24, 2.6, -0.94, 0.3, 0),
         'rear-shock': shot(110, 30, 2.5, -0.34, 0.46, -0.49),
-        'lower-fairing': shot(92, 8, 2.4, 0.69, 0.42, 0),
-        footpegs: shot(94, 12, 2.6, 0.81, 0.18, 0),
+        'lower-fairing': shot(90, 8, 2.4, 0.76, 0.37, 0),
+        footpegs: shot(94, 12, 2.6, 0.42, 0.28, 0),
       },
       lead: 0.1,
       duration: 0.85,
@@ -354,7 +363,15 @@ export const DISASSEMBLY_CONFIG = {
       focus: { focusRange: 1.4, bokehScale: 2.4 },
     },
     focus: { engine: { focusRange: 0.55, bokehScale: 3.6 } },
-    wheelTurn: { 'wheel-front': 38, 'wheel-rear': 42 },
+    /*
+     * The lower fairing shows its openings, which face forward, to a camera at its side; it
+     * turns once its mounts are clear of the down tubes.
+     */
+    partTurn: {
+      'wheel-front': { deg: 38, power: 1 },
+      'wheel-rear': { deg: 42, power: 1 },
+      'lower-fairing': { deg: -45, power: 2 },
+    },
     exploded: {
       camera: {
         azimuth: 50,
@@ -425,7 +442,7 @@ export const DISASSEMBLY_CONFIG = {
     cameraEase: 'sine.inOut',
     shots: null,
     focus: {},
-    wheelTurn: {},
+    partTurn: {},
     exploded: {
       camera: null,
       pullBack: { at: 0, duration: 0.6, ease: 'sine.inOut' },

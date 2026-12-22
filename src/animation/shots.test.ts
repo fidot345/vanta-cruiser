@@ -3,14 +3,24 @@ import { describe, expect, it } from 'vitest';
 import { explodeObject } from '../bike/assembly.ts';
 import { createBike } from '../bike/bike.ts';
 import type { ObjectId } from '../bike/object-ids.ts';
-import { meshes, surfacePoints, TEST_COLORS } from '../bike/test-utils.ts';
-import { DISASSEMBLY_CONFIG, DISASSEMBLY_LAYERS, type OrbitKey } from '../config/disassembly.ts';
-import { shapeOf } from './disassembly.ts';
+import { meshes, smallest, surfacePoints, TEST_COLORS } from '../bike/test-utils.ts';
+import {
+  DISASSEMBLY_CONFIG,
+  DISASSEMBLY_LAYERS,
+  type OrbitKey,
+  type PartTurn,
+} from '../config/disassembly.ts';
+import { shapeOf, turnAngle } from './disassembly.ts';
 
 const DEG = Math.PI / 180;
-const { shots, wheelTurn } = DISASSEMBLY_CONFIG.full;
+const { shots, partTurn } = DISASSEMBLY_CONFIG.full;
 const KEYS = Object.entries(shots.keys) as [ObjectId, OrbitKey][];
-const TURNS: Partial<Record<ObjectId, number>> = wheelTurn;
+const TURNS: Partial<Record<ObjectId, PartTurn>> = partTurn;
+/** Angle of a part off the bike, as the scroll scene turns it, radians. */
+const turnOf = (id: ObjectId): number => {
+  const turn = TURNS[id];
+  return turn === undefined ? 0 : turnAngle(turn, 1);
+};
 const { listReserve, margin } = DISASSEMBLY_CONFIG.callout;
 /** While the parts list is up the picture slides left by this much, CSS pixels. */
 const SHIFT = DISASSEMBLY_CONFIG.lensShift * listReserve;
@@ -48,7 +58,7 @@ describe('close-ups of the disassembly (stage 5b)', () => {
     const before = order.slice(0, order.indexOf(id) + 1);
     for (const each of before) {
       explodeObject(bike.objects[each], each, 1);
-      bike.objects[each].rotation.set(0, (TURNS[each] ?? 0) * DEG, 0);
+      bike.objects[each].rotation.set(0, turnOf(each), 0);
     }
     bike.group.updateMatrixWorld(true);
     const key = KEYS.find(([each]) => each === id)?.[1];
@@ -120,6 +130,55 @@ describe('close-ups of the disassembly (stage 5b)', () => {
     }
   });
 
+  it('keeps the whole lower fairing in the free part of the frame, its openings in view (step 25)', () => {
+    const id = 'lower-fairing' as const;
+    const node = bike.objects[id];
+    explodeObject(node, id, 1);
+    node.rotation.set(0, turnOf(id), 0);
+    bike.group.updateMatrixWorld(true);
+    const points = meshes(node).flatMap((mesh) => surfacePoints(mesh, 0.05));
+    for (const [width, height] of [
+      [1024, 768],
+      [1280, 720],
+      [1440, 900],
+      [1920, 1080],
+    ] as const) {
+      const camera = cameraOf(shots.keys[id], width / height);
+      const seen = points.map((point) => point.clone().project(camera));
+      const xs = seen.map(({ x }) => ((x + 1) / 2) * width - SHIFT);
+      const ys = seen.map(({ y }) => ((1 - y) / 2) * height);
+      const where = `${String(width)}×${String(height)}`;
+      expect(smallest(xs), where).toBeGreaterThan(margin);
+      expect(-smallest(xs.map((x) => -x)), where).toBeLessThan(width - listReserve - margin);
+      expect(smallest(ys), where).toBeGreaterThan(margin);
+      expect(-smallest(ys.map((y) => -y)), where).toBeLessThan(height - margin);
+    }
+    /* The openings face the camera by at least a third of their width. */
+    const { position } = cameraOf(shots.keys[id], 1920 / 1080);
+    const ahead = new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), turnOf(id));
+    const towards = position.clone().sub(node.getWorldPosition(new Vector3())).normalize();
+    expect(ahead.dot(towards)).toBeGreaterThan(1 / 3);
+    explodeObject(node, id, 0);
+    node.rotation.set(0, 0, 0);
+    bike.group.updateMatrixWorld(true);
+    expect(visibleShare(id, 400)).toBeGreaterThan(0.25);
+  });
+
+  it('keeps the callout of the footpegs off the exhaust header behind them (step 26)', () => {
+    /* The header hangs left of the dot; a dot right of the middle opens its label to the right. */
+    const id = 'footpegs' as const;
+    const node = bike.objects[id];
+    const { anchor } = shapeOf(node, id);
+    explodeObject(node, id, 1);
+    bike.group.updateMatrixWorld(true);
+    const dot = node.localToWorld(anchor.clone());
+    explodeObject(node, id, 0);
+    bike.group.updateMatrixWorld(true);
+    for (const aspect of [1024 / 768, 1440 / 900, 1920 / 1080]) {
+      expect(dot.clone().project(cameraOf(shots.keys[id], aspect)).x).toBeGreaterThan(0.005);
+    }
+  });
+
   it('puts the dots of the bar and its controls on the parts, not between their two sides', () => {
     for (const id of ['handlebar', 'controls'] as const) {
       const node = bike.objects[id];
@@ -148,7 +207,7 @@ describe('close-ups of the disassembly (stage 5b)', () => {
       for (const [id, key] of KEYS) {
         const node = bike.objects[id];
         explodeObject(node, id, 1);
-        node.rotation.set(0, (TURNS[id] ?? 0) * DEG, 0);
+        node.rotation.set(0, turnOf(id), 0);
         bike.group.updateMatrixWorld(true);
         const camera = cameraOf(key, width / height);
         const { min, max } = new Box3().setFromObject(node);

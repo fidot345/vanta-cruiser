@@ -93,8 +93,6 @@ export const BIKE_DETAIL = {
   circleSamples: 32,
   /** Arc samples per 90° of a fillet. */
   filletSegments: 6,
-  /** Grid step of the faces of crowned panels (lower fairing), metres. */
-  panelStep: 0.012,
 } as const;
 
 /**
@@ -2253,73 +2251,105 @@ export const REAR_SHOCK_DIMENSIONS = {
 } as const;
 
 /**
- * Tall lower fairing in front of the engine, as in the photo: hangs from the frame from
- * just under the tank almost down to the footpeg line. Side-view points [x, y] in bike
- * space: the front edge on the nose line, the crease between the vent face and the folded
- * side face, the rear edge (each bottom first). Vent slots [x, bottom, top] in the vent face.
+ * Lower fairing in front of the engine, as in the photo: one glossy hollow body wrapped round
+ * the front of the frame, from under the tank down to below the footpegs. Its front is a frame
+ * of rounded bars, a keel down the middle and a cross bar, round four large openings with deep
+ * dark pockets behind them; its sides are narrow at the top and widen downwards to the down
+ * tubes. The points of the photo were lifted into 3D (docs/decisions.md, session 31k).
+ *
+ * Lists run from `bottom` to `top` in even steps of height, bike space: the keel, the corner
+ * between front and side, the rear edge of the side. Openings and cut-outs are [x or distance,
+ * height]: see each.
  */
 export const LOWER_FAIRING_DIMENSIONS = {
-  noseX: 0.44,
-  noseHalfWidth: 0.078,
-  /** Vent faces splay back from the nose; the side faces fold further out. */
-  splayDeg: 14,
-  foldDeg: 32,
-  thickness: 0.006,
-  bevel: 0.0025,
-  front: [
-    [0.44, 0.11],
-    [0.44, 0.635],
-  ] satisfies readonly Pair[],
-  crease: [
-    [0.305, 0.095],
-    [0.385, 0.64],
-  ] satisfies readonly Pair[],
-  rear: [
-    [0.25, 0.09],
-    [0.36, 0.645],
-  ] satisfies readonly Pair[],
-  /** Corner radii: vent face front-bottom, front-top, crease top and bottom; side face. */
-  ventCorners: [0.05, 0.012, 0, 0],
-  sideCorners: [0, 0, 0.02, 0.035],
-  /**
-   * Crown of each side, one height field over the vent-face plane that both faces, the vent
-   * plate and the screws follow, so the crease stays a crisp fold. Across the vent face the
-   * face turns `acrossDeg` forward at the nose and as far back at the crease; up the whole
-   * side, nose included, it bows out by `bow` at mid-height over its top and bottom edges.
-   * The whole crown is then set back so the widest point stays where the flat fairing had
-   * it: the side outline and the overall size do not change. Flat, the faces mirrored one
-   * dark patch of the studio in the hero view; crowned, the bounce panel, the tall strip on
-   * the camera side and the pale floor patch run across them, as the strips do on the tank.
-   */
-  crown: { acrossDeg: 14, bow: 0.015 },
-  nose: { depth: 0.02, span: [0.628, 0.17] },
-  vents: {
-    width: 0.012,
-    slots: [
-      [0.422, 0.2, 0.59],
-      [0.4, 0.2, 0.58],
-      [0.378, 0.21, 0.47],
-      [0.356, 0.215, 0.33],
-    ] satisfies readonly Triple[],
-    /** Dark vent plate behind the slots, inside the vent face. */
-    plate: [
-      [0.43, 0.19],
-      [0.43, 0.6],
-      [0.39, 0.6],
-      [0.35, 0.34],
-      [0.345, 0.2],
-    ] satisfies readonly Pair[],
-    plateCorner: 0.008,
-    plateGap: 0.006,
-    plateThickness: 0.003,
+  bottom: 0.08,
+  top: 0.62,
+  keelX: [0.47, 0.455, 0.454, 0.462, 0.473],
+  corner: {
+    x: [0.402, 0.419, 0.436, 0.453, 0.471],
+    z: [0.1, 0.111, 0.107, 0.095, 0.077],
   },
-  screws: [
-    [0.405, 0.615],
-    [0.37, 0.135],
-  ] satisfies readonly Pair[],
-  screwSize: 0.013,
-  /** Mounting tab from the inside of the vent face to the down tube. */
-  tab: { x: 0.34, y: 0.3, length: 0.04, height: 0.022, thickness: 0.03 },
+  rear: {
+    x: [0.262, 0.3, 0.342, 0.4, 0.447],
+    z: [0.116, 0.134, 0.129, 0.109, 0.082],
+  },
+  /** Faces bow out of their chords by this share of their length. */
+  bow: 0.04,
+  /** Reach of the rounds along the section: the keel's ridge, the corner to the side. */
+  keelRound: 0.012,
+  cornerRound: 0.017,
+  /** The bottom edge rises from the keel to the rear of the side by `bottomRise`. */
+  bottomRise: 0.03,
+  bottomCurve: 1.6,
+  /** Radius the top and bottom edges roll inwards on. */
+  roll: 0.01,
+  /** Shell thickness round the openings, their edges fully rounded, and at the rear edge. */
+  thickness: 0.011,
+  rearThickness: 0.0055,
+  edgeSegments: 4,
+  /**
+   * Grid of the faces: the longest step along the edges; columns along the keel, round the
+   * corner and down each face (counts of steps), rows up the body and round a rolled edge. The
+   * columns follow the corner, so its highlight runs as one clean line.
+   */
+  step: 0.011,
+  grid: { front: 5, corner: 8, side: 4, rows: 18, roll: 3 },
+  /** Corner radii of the side's rear edge: bottom, top. */
+  rearCorners: [0.055, 0.012],
+  /**
+   * Openings on either side of the keel, the edge by the keel and the edge by the corner:
+   * [distance from the keel, or in from the corner; bottom; top], corner radii from the keel's
+   * bottom corner round by the outside to its top one.
+   */
+  openings: {
+    upper: {
+      keel: [0.0125, 0.289, 0.56],
+      corner: [0.0155, 0.328, 0.57],
+      radii: [0.012, 0.012, 0.01, 0.01],
+    },
+    lower: {
+      keel: [0.0125, 0.108, 0.25],
+      corner: [0.0165, 0.142, 0.298],
+      radii: [0.012, 0.014, 0.014, 0.02],
+    },
+  },
+  /**
+   * Pockets behind the openings: a closed cup each, its flat back on a line of the side view
+   * ([x, y], bottom first), ahead of the clutch cable and the down tubes; the walls close in by
+   * `taper` on the way.
+   */
+  pockets: {
+    thickness: 0.002,
+    taper: 0.004,
+    upper: [
+      [0.392, 0.3],
+      [0.446, 0.575],
+    ] satisfies readonly [Pair, Pair],
+    lower: [
+      [0.36, 0.1],
+      [0.388, 0.305],
+    ] satisfies readonly [Pair, Pair],
+  },
+  /**
+   * Cut-out of the side round the footpeg arm, open to the rear: front end x, bottom, top, the
+   * radii of its end and of its mouth. The mouth stays rounder than the edge of the shell (half
+   * the thickness), or the face would fold over itself there.
+   */
+  pegCutout: { x: 0.4, bottom: 0.249, top: 0.291, corner: 0.012, mouth: 0.008 },
+  /**
+   * Mounts on each side: a plate lies against the outside of the down tube, a spacer joins it
+   * to the shell and a screw goes through all three. [x, y] of the screw; the plate reaches back
+   * from there by `length`.
+   */
+  mounts: {
+    screws: [
+      [0.362, 0.338],
+      [0.29, 0.164],
+    ] satisfies readonly Pair[],
+    screwSize: 0.013,
+    spacerRadius: 0.0075,
+    plate: { length: 0.036, height: 0.022, thickness: 0.0035, z: 0.0868 },
+  },
 } as const;
 
 /**
@@ -2577,9 +2607,9 @@ export const BIKE_MATERIAL_CONFIG = {
   },
   /**
    * Deep gloss black, the tank lacquer look, on the parts marked in the hero view: triple
-   * clamps, both mufflers, the forward pegs, the lower fairing with its vent plate, the
-   * crankcase (core, faces, ribs) and the gearbox side cover with its fins and cap. A near-black base with a weak, smooth specular under a hard clear coat, so the
-   * faces stay black and the strips draw crisp highlights instead of a grey sheen.
+   * clamps, both mufflers, the forward pegs, the crankcase (core, faces, ribs) and the gearbox
+   * side cover with its fins and cap. A near-black base with a weak, smooth specular under a
+   * hard clear coat, so the faces stay black and the strips draw crisp highlights instead of a grey sheen.
    */
   deepGloss: {
     roughness: 0.18,
@@ -2589,12 +2619,12 @@ export const BIKE_MATERIAL_CONFIG = {
     clearcoatRoughness: 0.03,
   },
   /**
-   * Polished gloss black on the nose of the lower fairing, the tall panel behind the front
-   * wheel: a smoother base and a harder clear coat than the paint, with the full reflection
-   * of the studio (BIKE_REFLECTIONS), so its rounded edge draws one crisp line of light and
-   * the broad front stays black.
+   * Polished gloss black of the lower fairing's shell: a smoother base and a harder clear coat
+   * than the paint, so its rounded edges and bars draw crisp lines of light. It mirrors the
+   * studio more weakly (BIKE_REFLECTIONS): the tall sides face the bounce panel in the hero view
+   * and read as an even grey plate at full strength.
    */
-  fairingNose: {
+  fairingShell: {
     roughness: 0.08,
     metalness: 0,
     specularIntensity: 0.35,
@@ -2720,7 +2750,7 @@ export const BIKE_REFLECTIONS = {
   paint: 1,
   lacquer: 0.5,
   deepGloss: 0.5,
-  fairingNose: 1,
+  fairingShell: 0.7,
   gloss: 0.7,
   cast: 0.2,
   satin: 0.3,
