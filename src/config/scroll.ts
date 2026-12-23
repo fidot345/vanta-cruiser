@@ -17,7 +17,8 @@ export interface FollowConfig {
    * the touchpad) builds its backlog bit by bit: the scene keeps its own pace until it lags
    * this far behind. A far move (the keys, End and Home among them, the scrollbar, a fling of
    * the wheel longer than catchUpAfter in one event) is made up until the last
-   * farCatchUpAfter screens, which go at the scene's own pace.
+   * farCatchUpAfter screens, which go at the scene's own pace. Parts going back onto the bike
+   * by the wheel, the touchpad or a finger are never hurried: there no backlog is made up.
    */
   catchUpAfter: number;
   farCatchUpAfter: number;
@@ -35,11 +36,17 @@ export interface SnapConfig {
   tolerancePx: number;
 }
 
-/** A step of the scroll that glides in its own time rather than at the pace (the reassembly). */
-export interface GlideConfig {
-  /** Seconds for the whole step; a part of it takes its share. */
-  seconds: number;
-  ease: EaseName;
+/**
+ * How long the reassembly takes, seconds at its even speed, either way. The input only starts
+ * it and turns it back: no notch, swipe or key makes it faster.
+ */
+export interface ReassemblyConfig {
+  /** The camera sets off from the exploded view, before the first part moves. */
+  leadSeconds: number;
+  /** From the first part leaving its place in the air to the last one home. */
+  partsSeconds: number;
+  /** The bike is whole: the headlight flashes and the parts list fades out. */
+  tailSeconds: number;
 }
 
 /**
@@ -119,11 +126,12 @@ export const SCROLL_CONFIG = {
     tolerancePx: 1,
   },
   /**
-   * The reassembly is one step, from the exploded view to the whole bike (3.63 screens): a
-   * notch, a key or the scrollbar there glides the scene through it in this long, either
-   * way, and the wheel meanwhile adds nothing to it. The pace above would take ~24 s.
+   * The reassembly is one step, from the exploded view to the whole bike: a notch, a swipe or
+   * a key there starts it, more of them add nothing, and one the other way turns it back. The
+   * 35 parts come home in partsSeconds, no faster than they come off at the pace above
+   * (1.5 s a part, 53 s). The camera's start and the flash go at about the scene's own pace.
    */
-  reassembly: { seconds: 6, ease: 'sine.inOut' },
+  reassembly: { leadSeconds: 1, partsSeconds: 56, tailSeconds: 3 },
   /** A click on the parts list scrolls to the part in this long, s, with this ease. */
   jumpSeconds: 1.2,
   jumpEase: 'sine.inOut',
@@ -133,7 +141,7 @@ export const SCROLL_CONFIG = {
   pace: PaceConfig;
   follow: FollowConfig;
   snap: SnapConfig;
-  reassembly: GlideConfig;
+  reassembly: ReassemblyConfig;
   jumpSeconds: number;
   jumpEase: EaseName;
 };

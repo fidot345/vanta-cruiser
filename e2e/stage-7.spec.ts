@@ -3,6 +3,7 @@ import { DEVICE_CONFIG } from '../src/config/device.ts';
 import { DISASSEMBLY_CONFIG } from '../src/config/disassembly.ts';
 import { QUALITY_MEMORY_CONFIG } from '../src/config/quality.ts';
 import { COPY } from '../src/data/copy.ts';
+import { toExploded } from './scroll-moves.ts';
 import { finalShare, SCROLL_PLANS } from './scroll-plan.ts';
 import {
   DESKTOP_FRAME,
@@ -76,15 +77,29 @@ function watchScripts(page: Page): string[] {
   return scripts;
 }
 
+/** A fling on the exploded view starts the reassembly, which takes its minute to the whole bike. */
+async function toWholeBike(page: Page): Promise<void> {
+  await toExploded(page);
+  await page.mouse.wheel(0, 60_000);
+  await expect.poll(() => phase(page), { timeout: 100_000 }).toBe('final');
+  await page.waitForTimeout(500);
+}
+
 test.describe('the final screen cannot be skipped', () => {
-  for (const [name, skip] of [
-    ['the End key', (page: Page) => page.keyboard.press('End')],
-    ['a fling of the wheel', (page: Page) => page.mouse.wheel(0, 60_000)],
+  for (const [name, approach, skip] of [
+    [
+      'the End key from the hero',
+      () => Promise.resolve(),
+      (page: Page) => page.keyboard.press('End'),
+    ],
+    [
+      'a fling of the wheel from the whole bike',
+      toWholeBike,
+      (page: Page) => page.mouse.wheel(0, 60_000),
+    ],
   ] as const) {
-    test(`${name} from the hero lands on the final screen, not on the ride-off`, async ({
-      page,
-    }) => {
-      test.setTimeout(150_000);
+    test(`${name} lands on the final screen, not on the ride-off`, async ({ page }) => {
+      test.setTimeout(240_000);
       const states = await recordStates(page);
       await page.setViewportSize(DESKTOP_FRAME);
       await page.goto('/?quality=low');
@@ -92,6 +107,7 @@ test.describe('the final screen cannot be skipped', () => {
         timeout: READY_AFTER_INTRO,
       });
       await page.mouse.move(DESKTOP_FRAME.width / 2, DESKTOP_FRAME.height / 2);
+      await approach(page);
       await skip(page);
 
       /* Past the end, the scroll glides back: the contacts show and take clicks. */

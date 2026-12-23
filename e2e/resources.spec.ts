@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { wheelOn } from './scroll-moves.ts';
 import { DESKTOP_FRAME, READY_TIMEOUT, note, studioSettled } from './stills.ts';
 
 /**
@@ -92,8 +93,7 @@ async function round(page: Page): Promise<void> {
   const started = Date.now();
   while ((await html(page).getAttribute('data-state')) !== 'outro') {
     expect(Date.now() - started).toBeLessThan(120_000);
-    await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(60);
+    await wheelOn(page, 1200);
   }
   await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await studioSettled(page);

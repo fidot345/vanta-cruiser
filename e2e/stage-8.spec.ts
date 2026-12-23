@@ -7,7 +7,7 @@ import { DESKTOP_FRAME, READY_TIMEOUT } from './stills.ts';
  * Stage 8, the scroll of the exploded view (docs/BRIEF.md, section 1, items 3 and 4):
  * turning the exploded view with the mouse never moves the scene, a burst of the wheel on
  * the way there ends on it, and the reassembly starts only on a scroll down and runs to the
- * whole bike in its own time, never stopping halfway.
+ * whole bike in its own time, a minute, never stopping halfway and never hurried.
  */
 
 /** Drive-in and loading, ms, with room for slow frames. */
@@ -35,7 +35,7 @@ async function drag(page: Page, button: 'left' | 'middle', dx: number, dy: numbe
 test('turning the exploded view leaves the scene where it stands; a notch then glides the reassembly', async ({
   page,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await page.setViewportSize(DESKTOP_FRAME);
   await page.goto('/?quality=low');
   await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: READY_AFTER_INTRO });
@@ -78,15 +78,18 @@ test('turning the exploded view leaves the scene where it stands; a notch then g
   expect(await phase(page)).toBe('exploded');
   await expect(html(page)).toHaveAttribute('data-orbit', 'on');
 
-  /* A scroll down starts the reassembly; notches during it add nothing. */
+  /* A scroll down starts the reassembly; the wheel, turned all the way through it, adds nothing. */
+  const { leadSeconds, partsSeconds, tailSeconds } = SCROLL_CONFIG.reassembly;
+  const seconds = leadSeconds + partsSeconds + tailSeconds;
   const started = Date.now();
-  await page.mouse.wheel(0, 100);
-  for (let i = 0; i < 3; i += 1) {
-    await page.waitForTimeout(1000);
-    await page.mouse.wheel(0, 100);
+  while ((await phase(page)) !== 'final' && Date.now() - started < 2 * seconds * 1000) {
+    if (Date.now() - started < (seconds - 5) * 1000) {
+      await page.mouse.wheel(0, 100);
+    }
+    await page.waitForTimeout(150);
   }
-  await expect.poll(() => phase(page), { timeout: 20_000 }).toBe('final');
-  expect(Date.now() - started).toBeGreaterThan(SCROLL_CONFIG.reassembly.seconds * 800);
+  expect(await phase(page)).toBe('final');
+  expect(Date.now() - started).toBeGreaterThan(seconds * 950);
   await page.waitForTimeout(2000);
   expect(await scrollShare(page)).toBeCloseTo(FULL.phases.reassemblyEnd / FULL.duration, 3);
   expect(await phase(page)).toBe('final');

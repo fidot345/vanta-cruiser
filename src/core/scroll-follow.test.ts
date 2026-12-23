@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gsap } from 'gsap';
 import {
+  amountTrack,
   buildScrollPlan,
   orbitOfView,
   reassemblyStep,
@@ -10,14 +10,17 @@ import { DISASSEMBLY_CONFIG } from '../config/disassembly.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import { SCROLL_CONFIG, followPace, type FollowConfig } from '../config/scroll.ts';
 import {
-  aimAround,
   createFollower,
-  glideSeconds,
+  heldAim,
   heldPoint,
+  homewardLimit,
   nextPoint,
   notchTarget,
   onPoint,
+  reassemblyEnd,
   settleTarget,
+  turnsBack,
+  type SpeedLimit,
 } from './scroll-follow.ts';
 
 const FOLLOW: FollowConfig = SCROLL_CONFIG.follow;
@@ -31,6 +34,8 @@ const PLAN = buildScrollPlan({
 const STEP = DISASSEMBLY_CONFIG.full.step.length;
 const STOPS = scrollStops(PLAN);
 const REASSEMBLY = reassemblyStep(PLAN);
+/** The top speed of parts going home. */
+const HOMEWARD = homewardLimit(REASSEMBLY, SCROLL_CONFIG.reassembly, FOLLOW.maxSpeed);
 /**
  * Most the speed may change from one 60 Hz frame to the next: the acceleration over the
  * frame, and one substep more on the frame that stands the scene on its target.
@@ -53,7 +58,15 @@ function run(
     from = 0,
     config = FOLLOW,
     far = false,
-  }: { fps?: number; seconds?: number; from?: number; config?: FollowConfig; far?: boolean } = {},
+    limit,
+  }: {
+    fps?: number;
+    seconds?: number;
+    from?: number;
+    config?: FollowConfig;
+    far?: boolean;
+    limit?: SpeedLimit;
+  } = {},
 ): Run {
   const follower = createFollower(config, from);
   const positions: number[] = [];
@@ -62,7 +75,7 @@ function run(
   for (let frame = 1; frame <= fps * seconds; frame += 1) {
     const time = frame / fps;
     const to = target(time);
-    follower.update(to, 1 / fps, far && frame === 1);
+    follower.update(to, 1 / fps, { far: far && frame === 1, limit });
     positions.push(follower.position);
     speeds.push(follower.velocity);
     if (follower.position === to && follower.velocity === 0) {
@@ -174,7 +187,7 @@ describe('the scene following the scroll', () => {
   it('after a far move, a notch goes at the scene own pace again', () => {
     const follower = createFollower(FOLLOW);
     for (let frame = 0; frame < 60 * 15; frame += 1) {
-      follower.update(PLAN.duration, 1 / 60, frame === 0);
+      follower.update(PLAN.duration, 1 / 60, { far: frame === 0 });
     }
     expect(follower.position).toBe(PLAN.duration);
     let fastest = 0;
@@ -243,7 +256,7 @@ describe('the steps the scroll settles on', () => {
     expect(final).toBeGreaterThan(phases.finalHold);
     expect(final).toBeLessThan(phases.finalHoldEnd);
     expect(end).toBe(PLAN.duration);
-    expect(REASSEMBLY).toEqual({ from: exploded, to: whole });
+    expect(REASSEMBLY).toMatchObject({ from: exploded, to: whole });
     for (let i = 1; i < STOPS.length; i += 1) {
       expect(STOPS[i] ?? 0).toBeGreaterThan(STOPS[i - 1] ?? 0);
     }
@@ -334,71 +347,62 @@ describe('the exploded view and the reassembly', () => {
 
   /** Where a notch takes the target from `at`, with the scene standing at `scene`. */
   const notch = (scene: number, at: number, delta: number) =>
-    aimAround(REASSEMBLY, scene, notchTarget(STOPS, at, delta, tolerance), true, tolerance);
+    heldAim(REASSEMBLY, scene, notchTarget(STOPS, at, delta, tolerance), tolerance);
 
   it('a burst of notches on the way to the exploded view ends on it, however long', () => {
-    for (const scene of [engine, (engine + exploded) / 2, exploded - 2 * tolerance]) {
+    for (const scene of [engine, (engine + exploded) / 2, exploded - 2 * tolerance, exploded]) {
       let at = engine;
       for (let i = 0; i < 8; i += 1) {
-        const aim = notch(scene, at, NOTCH);
-        expect(aim.glide).toBe(false);
-        at = aim.to;
+        at = notch(scene, at, NOTCH);
       }
       expect(at).toBe(exploded);
+      /* A fling and a swipe that would run to the end of the page too. */
+      expect(notch(scene, engine, 60)).toBe(exploded);
+      expect(heldAim(REASSEMBLY, scene, PLAN.duration, tolerance)).toBe(exploded);
     }
-  });
-
-  it('standing on the exploded view, a notch glides the scene through the reassembly, and back', () => {
-    expect(notch(exploded, exploded, NOTCH)).toEqual({ to: whole, glide: true });
-    /* However long the notch: the glide ends on the whole bike, never past it. */
-    expect(notch(exploded, exploded, 3 * (final - exploded))).toEqual({ to: whole, glide: true });
-    expect(notch(whole, whole, -NOTCH)).toEqual({ to: exploded, glide: true });
-    expect(notch(whole, whole, -3 * (whole - engine))).toEqual({ to: exploded, glide: true });
   });
 
   it('a burst on the way back up from the final screen ends on the whole bike', () => {
-    for (const scene of [final, (whole + final) / 2]) {
+    for (const scene of [final, (whole + final) / 2, whole]) {
       let at = final;
       for (let i = 0; i < 5; i += 1) {
-        at = notch(scene, at, -NOTCH).to;
+        at = notch(scene, at, -NOTCH);
       }
       expect(at).toBe(whole);
+      expect(heldAim(REASSEMBLY, scene, 0, tolerance)).toBe(whole);
     }
   });
 
-  it('out of the reassembly the steps go at the scene pace as before', () => {
-    expect(notch(exploded, exploded, -NOTCH)).toEqual({ to: engine, glide: false });
-    expect(notch(whole, whole, NOTCH)).toEqual({ to: final, glide: false });
+  it('out of the reassembly the steps are as before', () => {
+    expect(notch(exploded, exploded, -NOTCH)).toBe(engine);
+    expect(notch(whole, whole, NOTCH)).toBe(final);
     const [, first = 0, second = 0] = STOPS;
-    expect(notch(first, first, NOTCH)).toEqual({ to: second, glide: false });
+    expect(notch(first, first, NOTCH)).toBe(second);
   });
 
-  it('the keys, the scrollbar and a fling are not held on the way: they are explicit', () => {
-    expect(aimAround(REASSEMBLY, engine, final, false, tolerance)).toEqual({
-      to: final,
-      glide: false,
-    });
-    expect(aimAround(REASSEMBLY, final, engine, false, tolerance)).toEqual({
-      to: engine,
-      glide: false,
-    });
+  it('from the exploded view input down goes to the whole bike, from there input up back', () => {
+    const middle = (exploded + whole) / 2;
+    expect(reassemblyEnd(REASSEMBLY, exploded, 1, tolerance)).toBe(whole);
+    expect(reassemblyEnd(REASSEMBLY, whole, -1, tolerance)).toBe(exploded);
+    /* Half-way it turns the scene back. */
+    expect(reassemblyEnd(REASSEMBLY, middle, 1, tolerance)).toBe(whole);
+    expect(reassemblyEnd(REASSEMBLY, middle, -1, tolerance)).toBe(exploded);
+    /* Away from it, or with the scene elsewhere, the steps go on as usual. */
+    expect(reassemblyEnd(REASSEMBLY, exploded, -1, tolerance)).toBeNull();
+    expect(reassemblyEnd(REASSEMBLY, whole, 1, tolerance)).toBeNull();
+    expect(reassemblyEnd(REASSEMBLY, engine, 1, tolerance)).toBeNull();
+    expect(reassemblyEnd(REASSEMBLY, final, -1, tolerance)).toBeNull();
+    expect(reassemblyEnd(REASSEMBLY, middle, 0, tolerance)).toBeNull();
   });
 
-  it('a touchpad goes into the reassembly as it is, and once it stops glides on to a step', () => {
-    const inside = exploded + NOTCH / 2;
-    expect(aimAround(REASSEMBLY, exploded, inside, true, tolerance)).toEqual({
-      to: inside,
-      glide: false,
-    });
-    const settled = settleTarget(STOPS, inside, 1, tolerance) ?? 0;
-    expect(aimAround(REASSEMBLY, inside, settled, true, tolerance)).toEqual({
-      to: whole,
-      glide: true,
-    });
-    expect(aimAround(REASSEMBLY, inside, exploded, true, tolerance)).toEqual({
-      to: exploded,
-      glide: true,
-    });
+  it('a notch down turns the scene back only while the parts go home', () => {
+    const scene = (exploded + engine) / 2;
+    expect(turnsBack(REASSEMBLY, scene, STOPS[4] ?? 0, 1, tolerance)).toBe(true);
+    /* More of the same way, a scene going down or at rest, and one past the reassembly: no. */
+    expect(turnsBack(REASSEMBLY, scene, STOPS[4] ?? 0, -1, tolerance)).toBe(false);
+    expect(turnsBack(REASSEMBLY, scene, exploded, 1, tolerance)).toBe(false);
+    expect(turnsBack(REASSEMBLY, engine, engine, 1, tolerance)).toBe(false);
+    expect(turnsBack(REASSEMBLY, final, whole, 1, tolerance)).toBe(false);
   });
 
   it('a brush of the wheel shorter than a notch leaves the scene on its step', () => {
@@ -412,31 +416,101 @@ describe('the exploded view and the reassembly', () => {
     const [, first = 0] = STOPS;
     expect(heldPoint(STOPS, first + SHORT / 2, exploded, SHORT, tolerance)).toBeNull();
   });
+});
 
-  it('glides the whole reassembly in its own seconds, a part of it in its share', () => {
-    const { seconds } = SCROLL_CONFIG.reassembly;
-    const { from, to } = REASSEMBLY;
-    expect(glideSeconds(REASSEMBLY, seconds, from, to)).toBeCloseTo(seconds, 9);
-    expect(glideSeconds(REASSEMBLY, seconds, to, from)).toBeCloseTo(seconds, 9);
-    expect(glideSeconds(REASSEMBLY, seconds, (from + to) / 2, to)).toBeCloseTo(seconds / 2, 9);
-    /* Faster than the pace would take it (~24 s), slower than a step of the disassembly. */
-    expect(seconds).toBeLessThan((to - from) / FOLLOW.maxSpeed);
-    expect(seconds).toBeGreaterThan(PACE.stepSeconds);
+describe('the pace of parts going home', () => {
+  const { start, homeStart, homeEnd, from, to } = REASSEMBLY;
+  const { leadSeconds, partsSeconds, tailSeconds } = SCROLL_CONFIG.reassembly;
+  const reassembled = run(() => to, { from: start, seconds: 90, limit: HOMEWARD });
+
+  /** Seconds between two points of a run, passed either way. */
+  const between = ({ positions }: Run, a: number, b: number): number => {
+    const passed = (at: number): number =>
+      positions.findIndex((position) => (b > a ? position >= at : position <= at));
+    return (passed(b) - passed(a)) / 60;
+  };
+  /** Every part's trip: off the bike in the disassembly, home in the reassembly. */
+  const trips = PLAN.steps.map((step) => {
+    const [off, home] = PLAN.tracks[amountTrack(step.id)].steps;
+    if (off === undefined || home === undefined) {
+      throw new Error(`${step.id} does not come off and go home`);
+    }
+    return { off, home };
   });
 
-  it('starts and ends the glide at rest, the speed never jumping', () => {
-    const ease = gsap.parseEase(SCROLL_CONFIG.reassembly.ease);
-    const { seconds } = SCROLL_CONFIG.reassembly;
-    const { from, to } = REASSEMBLY;
-    const frames = Math.round(seconds * 60);
-    const positions = Array.from(
-      { length: frames + 1 },
-      (_, i) => from + (to - from) * ease(i / frames),
+  it('the reassembly takes its seconds, about a minute in all', () => {
+    expect(Math.abs(between(reassembled, homeStart, homeEnd) - partsSeconds)).toBeLessThan(0.5);
+    const total = leadSeconds + partsSeconds + tailSeconds;
+    expect(reassembled.arrived).not.toBeNull();
+    expect(Math.abs((reassembled.arrived ?? 0) - total)).toBeLessThan(1.5);
+    expect(reassembled.positions.at(-1)).toBe(to);
+  });
+
+  it('is no faster than the disassembly: all the parts together, and each of them', () => {
+    /* The wheel turned steadily, the scene never short of steps nor behind enough to hurry. */
+    const follower = createFollower(FOLLOW);
+    const positions: number[] = [];
+    while (follower.position < from && positions.length < 60 * 120) {
+      follower.update(Math.min(follower.position + 1, from), 1 / 60);
+      positions.push(follower.position);
+    }
+    const takenApart: Run = { positions, speeds: [], arrived: null };
+    const offStart = Math.min(...trips.map(({ off }) => off.at));
+    const offEnd = Math.max(...trips.map(({ off }) => off.at + off.duration));
+    expect(between(reassembled, homeStart, homeEnd)).toBeGreaterThanOrEqual(
+      between(takenApart, offStart, offEnd),
     );
-    const speeds = positions.slice(1).map((x, i) => (x - (positions[i] ?? 0)) * 60);
-    expect(Math.abs(speeds[0] ?? 1)).toBeLessThan(0.01);
-    expect(Math.abs(speeds.at(-1) ?? 1)).toBeLessThan(0.01);
-    /* Under 0.01 screen/s a frame, about what the pace allows (MAX_SPEED_CHANGE, ~0.008). */
-    expect(speedJump(speeds)).toBeLessThan(0.01);
+    for (const { off, home } of trips) {
+      expect(between(reassembled, home.at, home.at + home.duration)).toBeGreaterThan(
+        between(takenApart, off.at, off.at + off.duration),
+      );
+    }
+  });
+
+  it('gathers no speed: whatever the target, the scene keeps to the limit', () => {
+    for (const target of [to, PLAN.duration, 50]) {
+      const { speeds } = run(() => target, { from: start, seconds: 60, limit: HOMEWARD });
+      expect(maxOf(speeds)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
+      expect(speedJump(speeds)).toBeLessThanOrEqual(MAX_SPEED_CHANGE);
+    }
+    /* Up through the steps of the disassembly: forty notches at once, then a far move. */
+    const back = run(() => 0, { from: start, seconds: 70, limit: HOMEWARD, far: true });
+    expect(maxOf(back.speeds)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
+    expect(speedJump(back.speeds)).toBeLessThanOrEqual(MAX_SPEED_CHANGE);
+    expect(back.arrived ?? 0).toBeGreaterThan(start / FOLLOW.maxSpeed);
+  });
+
+  it('turns back half-way without a jolt, at the same pace', () => {
+    const turn = 20;
+    const { positions, speeds, arrived } = run((t) => (t < turn ? to : start), {
+      from: start,
+      seconds: 60,
+      limit: HOMEWARD,
+    });
+    expect(speedJump(speeds)).toBeLessThanOrEqual(MAX_SPEED_CHANGE);
+    expect(positions.at(-1)).toBe(start);
+    expect(Math.abs((arrived ?? 0) - 2 * turn)).toBeLessThan(1);
+  });
+
+  it('brakes what is left of a far move and never runs past the end', () => {
+    const follower = createFollower(FOLLOW, start);
+    follower.track(start + 0.1, 0.02);
+    expect(follower.velocity).toBeGreaterThan(20 * FOLLOW.maxSpeed);
+    let furthest = 0;
+    for (let frame = 0; frame < 60 * 4; frame += 1) {
+      follower.update(to, 1 / 60, { limit: HOMEWARD });
+      furthest = Math.max(furthest, follower.position);
+    }
+    expect(furthest).toBeLessThanOrEqual(to);
+    expect(Math.abs(follower.velocity)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
+  });
+
+  it('the exploded view rests in the middle of its pause, whose frames are all alike', () => {
+    expect(from).toBeLessThan(start);
+    for (const { steps } of Object.values(PLAN.tracks)) {
+      for (const { at, duration } of steps) {
+        expect(at >= start - 1e-9 || at + duration <= PLAN.phases.holdStart + 1e-9).toBe(true);
+      }
+    }
   });
 });
