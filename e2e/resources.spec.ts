@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { DESKTOP_FRAME, READY_TIMEOUT, note } from './stills.ts';
+import { DESKTOP_FRAME, READY_TIMEOUT, note, studioSettled } from './stills.ts';
 
 /**
  * Stage 6, resources. The page runs its chain without end (scroll, ride-off, drive-in, scroll
@@ -96,6 +96,7 @@ async function round(page: Page): Promise<void> {
     await page.waitForTimeout(60);
   }
   await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  await studioSettled(page);
   await page.waitForTimeout(500);
 }
 
@@ -112,6 +113,7 @@ test('the chain of scroll, ride-off and drive-in leaves nothing behind from roun
   await expect(html(page)).toHaveAttribute('data-state', 'ready', {
     timeout: READY_TIMEOUT + 13_000,
   });
+  await studioSettled(page);
   await page.waitForTimeout(500);
   const shots: Snapshot[] = [await snapshot(page, cdp)];
   for (let i = 0; i < 2; i += 1) {

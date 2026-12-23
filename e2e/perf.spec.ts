@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SCROLL_PLANS, explodedShare, holdShare } from './scroll-plan.ts';
+import { studioSettled } from './stills.ts';
 
 /**
  * Frame-rate probe for the model. Vsync and the frame-rate cap are disabled so the numbers
@@ -38,7 +39,8 @@ interface FrameProbe {
 /**
  * The drive-in itself, high tier at DPR 1: every frame between the start of the drive-in
  * (data-state=intro, the loader starts to fade) and the stop (data-state=ready), then the
- * scene standing after the stop, measured like the tiers below.
+ * change of the studio to light (to data-studio=light), then the scene standing after it,
+ * measured like the tiers below.
  */
 test('fps during the drive-in and after the stop, high at DPR 1', async ({ browser }) => {
   test.setTimeout(120_000);
@@ -59,18 +61,25 @@ test('fps during the drive-in and after the stop, high at DPR 1', async ({ brows
     new MutationObserver((records) => {
       for (const record of records) {
         const target = record.target;
-        const state =
-          target === document.documentElement ? document.documentElement.dataset.state : undefined;
-        if (state !== undefined && !(state in probe.marks)) {
-          probe.marks[state] = performance.now();
+        const { state, studio } =
+          target === document.documentElement ? document.documentElement.dataset : {};
+        for (const mark of [state, studio]) {
+          if (mark !== undefined && !(mark in probe.marks)) {
+            probe.marks[mark] = performance.now();
+          }
         }
       }
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-state', 'data-studio'],
+    });
   });
   await page.goto('/?quality=high');
   await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
     timeout: 60_000,
   });
+  await studioSettled(page);
   await page.waitForTimeout(SETTLE_MS + MEASURE_MS + 200);
   const result = await page.evaluate(
     ({ settle, measure }) => {
@@ -87,10 +96,12 @@ test('fps during the drive-in and after the stop, high at DPR 1', async ({ brows
       };
       const intro = marks.intro ?? 0;
       const ready = marks.ready ?? 0;
+      const light = marks.light ?? ready;
       return {
         driveInMs: ready - intro,
         driveIn: rate(intro, ready),
-        after: rate(ready + settle, ready + settle + measure),
+        change: light > ready ? rate(ready, light) : null,
+        after: rate(light + settle, light + settle + measure),
       };
     },
     { settle: SETTLE_MS, measure: MEASURE_MS },
@@ -100,6 +111,10 @@ test('fps during the drive-in and after the stop, high at DPR 1', async ({ brows
     `drive-in (${(result.driveInMs / 1000).toFixed(2)} s) high, device DPR 1, render DPR ${renderDpr ?? '?'}: ` +
     `${result.driveIn.fps.toFixed(1)} FPS, longest frame ${result.driveIn.worstMs.toFixed(1)} ms
 ` +
+    (result.change === null
+      ? ''
+      : `the studio turns light: ${result.change.fps.toFixed(1)} FPS, longest frame ${result.change.worstMs.toFixed(1)} ms
+`) +
     `after the stop: ${result.after.fps.toFixed(1)} FPS, longest frame ${result.after.worstMs.toFixed(1)} ms`;
   await test.info().attach('fps drive-in', { body: report, contentType: 'text/plain' });
   console.log(report);
@@ -121,6 +136,7 @@ test('fps per quality tier at DPR 1 and 2', async ({ browser }) => {
     await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
       timeout: 45_000,
     });
+    await studioSettled(page);
     await page.waitForTimeout(SETTLE_MS);
     const fps = await page.evaluate(
       (duration) =>
@@ -177,6 +193,7 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
   await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
     timeout: 60_000,
   });
+  await studioSettled(page);
   await page.waitForTimeout(SETTLE_MS);
   await page.mouse.move(720, 450);
   await page.evaluate(() => {

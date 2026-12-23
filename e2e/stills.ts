@@ -41,6 +41,16 @@ export async function renderView(
   await page.screenshot({ path });
 }
 
+/**
+ * Waits on a live page until the studio has turned light after the drive-in
+ * (LIGHT_STUDIO_CONFIG.reveal); at once with the obsidian studio, which does not turn.
+ */
+export async function studioSettled(page: Page): Promise<void> {
+  await expect(page.locator('html')).not.toHaveAttribute('data-studio', 'dark', {
+    timeout: 15_000,
+  });
+}
+
 /** Opens the workbench; `fixtures` maps an image name to its path in the repository. */
 export async function openWorkbench(
   page: Page,

@@ -1,5 +1,14 @@
 import tokensCss from '../styles/tokens.css?raw';
-import { Color, MeshPhysicalMaterial, ShaderMaterial, Texture, Vector3 } from 'three';
+import {
+  Color,
+  ConstantAlphaFactor,
+  CustomBlending,
+  MeshPhysicalMaterial,
+  OneMinusConstantAlphaFactor,
+  ShaderMaterial,
+  Texture,
+  Vector3,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { createBike } from '../bike/bike.ts';
 import { TEST_COLORS, worldBox } from '../bike/test-utils.ts';
@@ -17,7 +26,7 @@ import { createBackdrop } from './backdrop.ts';
 import { createEdgeWeightScale } from './edge-resolve.ts';
 import { createGlowUniforms } from './glow.ts';
 import { createStudio } from './stage.ts';
-import { driveInFlashForLook, driveInForLook, studioLookValues } from './studio-look.ts';
+import { studioLookValues } from './studio-look.ts';
 import { agxToneMap, sceneColorForDisplay, type Rgb } from './tone-mapping.ts';
 
 const LIGHT = studioLookValues('light');
@@ -79,18 +88,12 @@ describe('studio looks', () => {
       tones: BACKDROP_CONFIG.tones,
       glowRadius: BACKDROP_CONFIG.glow.radius,
       glowDepth: LIGHTING_CONFIG.fog,
-      fog: true,
       floorSize: LIGHTING_CONFIG.floor.size,
       room: { floorLevel: room.floorLevel, ceilingLevel: room.ceilingLevel },
       exposure: POSTFX_CONFIG.toneMapping.exposure,
       bloomThreshold: POSTFX_CONFIG.bloom.luminanceThreshold,
       vignette: POSTFX_CONFIG.vignette,
     });
-    expect(driveInForLook(INTRO_CONFIG.full, 'obsidian')).toBe(INTRO_CONFIG.full);
-    for (const tier of QUALITY_TIERS) {
-      const flash = INTRO_CONFIG.flash[tier];
-      expect(driveInFlashForLook(flash, 'obsidian')).toBe(flash);
-    }
   });
 
   it('give the light studio its tokens, the test colours the same', () => {
@@ -123,9 +126,12 @@ describe('light studio', () => {
     expect(radius.x).toBeGreaterThan(radius.y);
   });
 
-  it('has no fog, and lays the backdrop on the floor with the same glow', () => {
-    expect(studio.scene.fog).toBeNull();
-    expect(studio.reflective).toEqual([]);
+  it('starts its fog past the bike, and lays the backdrop on the floor with the same glow', () => {
+    /* That no part reaches it is checked below, with the glow's range. */
+    expect(studio.scene.fog).toBe(studio.fog);
+    expect(studio.fog.near).toBe(LIGHT_STUDIO_CONFIG.glow.depth.near);
+    expect(studio.fog.far).toBe(LIGHT_STUDIO_CONFIG.glow.depth.far);
+    expectSame(studio.fog.color, background);
     const floor = studio.floor.material;
     expect(floor).toBeInstanceOf(ShaderMaterial);
     expect(floor).not.toBeInstanceOf(MeshPhysicalMaterial);
@@ -157,6 +163,32 @@ describe('light studio', () => {
     /* A blur of several texels of the baked target, each texel over a whole block of taps. */
     expect(softness * bake.size).toBeGreaterThanOrEqual(4);
     expect(bake.taps).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps the obsidian floor of the drive-in over its own, and draws it only until it is light', () => {
+    const { floor, darkFloor } = studio;
+    const dark = darkFloor?.material;
+    expect(dark).toBeInstanceOf(MeshPhysicalMaterial);
+    if (darkFloor === null || dark === undefined) {
+      return;
+    }
+    expect(studio.reflective).toEqual([dark]);
+    expectSame(dark.emissive, background);
+    /* Blended as a whole: its alpha is the weight of its samples (edge-resolve.ts). */
+    expect(dark.transparent).toBe(false);
+    expect(dark.blending).toBe(CustomBlending);
+    expect(dark.blendSrc).toBe(ConstantAlphaFactor);
+    expect(dark.blendDst).toBe(OneMinusConstantAlphaFactor);
+    expect(darkFloor.renderOrder).toBeGreaterThan(floor.renderOrder);
+    expect(darkFloor.position.y).toBe(floor.position.y);
+    const shown = (light: number): [boolean, boolean, number] => {
+      studio.setFloor(light);
+      return [floor.visible, darkFloor.visible, dark.blendAlpha];
+    };
+    expect([floor.visible, darkFloor.visible]).toEqual([true, false]);
+    expect(shown(0)).toEqual([false, true, 1]);
+    expect(shown(0.25)).toEqual([true, true, 0.75]);
+    expect(shown(1)).toEqual([true, false, 0]);
   });
 
   it('greys the floor a little under the bike, from nothing at the horizon', () => {
@@ -235,34 +267,6 @@ describe('light studio', () => {
     for (const tier of QUALITY_TIERS) {
       expect(DISASSEMBLY_CONFIG.flash[tier].ledPeak).toBeGreaterThan(LIGHT.bloomThreshold);
       expect(INTRO_CONFIG.flash[tier].ledPeak).toBeGreaterThan(LIGHT.bloomThreshold);
-    }
-  });
-
-  it('flashes the headlight in a dark studio, then lights it up to its rest exposure', () => {
-    const plan = driveInForLook(INTRO_CONFIG.full, 'light');
-    const { steps } = plan.tracks.exposure;
-    expect(plan.tracks.exposure).toBe(LIGHT_STUDIO_CONFIG.driveIn.exposure);
-    expect(plan.tracks.flash).toBe(INTRO_CONFIG.full.tracks.flash);
-    expect(steps.at(-1)?.to).toBe(1);
-    const flashAt = steps[0]?.to ?? 1;
-    const white = sceneColorForDisplay(TEST_COLORS.studioGlow, LIGHT.exposure);
-    const shown = (value: number, share: number): number =>
-      luma(agxToneMap([value, value, value], LIGHT.exposure * share));
-    /* At the obsidian studio's flash exposure the light studio would already show mid grey. */
-    const obsidianFlash = INTRO_CONFIG.full.tracks.exposure.steps[0].to;
-    expect(shown(white.g, obsidianFlash)).toBeGreaterThan(0.1);
-    /* Here it stays a dark grey, no lighter than #303030 on screen (linear 0.03). */
-    expect(shown(white.g, flashAt)).toBeLessThan(0.03);
-    const obsidianExposure = studioLookValues('obsidian').exposure;
-    for (const tier of QUALITY_TIERS) {
-      const obsidian = INTRO_CONFIG.flash[tier];
-      const flash = driveInFlashForLook(obsidian, 'light');
-      expect(flash.bloomPeak).toBe(obsidian.bloomPeak);
-      /* The lamp and its bloom at the peak at least as bright as in the obsidian studio. */
-      expect(flash.ledPeak * flashAt * LIGHT.exposure).toBeGreaterThanOrEqual(
-        obsidian.ledPeak * obsidianFlash * obsidianExposure,
-      );
-      expect(shown(flash.ledPeak, flashAt)).toBeGreaterThan(0.9);
     }
   });
 });

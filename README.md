@@ -85,7 +85,7 @@ For QA and screenshots:
 | `?quality=low`  | Locks the quality tier: `high`, `medium` or `low`                                        |
 | `?view=profile` | A still of the assembled bike from a named camera view, no text (`src/config/camera.ts`) |
 | `?scrollAt=0.5` | A still of the scroll scene at a share of its length, 0 to 1                             |
-| `?introAt=2`    | A still of the drive-in at a time in seconds                                             |
+| `?introAt=2`    | A still of the drive-in at a time in seconds; past its end, of the studio turning light  |
 | `?driveOutAt=1` | A still of the ride-off at a time in seconds                                             |
 
 ## Project layout

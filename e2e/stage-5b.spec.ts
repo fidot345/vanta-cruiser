@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DRIVE_OUT_CONFIG } from '../src/config/drive-out.ts';
 import { INTRO_CONFIG } from '../src/config/intro.ts';
 import { DISASSEMBLY_CONFIG } from '../src/config/disassembly.ts';
+import { LIGHT_STUDIO_CONFIG } from '../src/config/studio.ts';
 import { OBJECT_SPECS } from '../src/data/specs.ts';
 import type { ObjectId } from '../src/bike/object-ids.ts';
 import { SCROLL_PLANS, holdShare } from './scroll-plan.ts';
@@ -139,6 +140,8 @@ interface Mark {
   at: number;
   scrollY: number;
   scroll: string;
+  /** The studio the text is in: dark for the drive-in, light after it (src/ui/studio-text.ts). */
+  studio: string | null;
 }
 
 async function recordStates(page: Page): Promise<void> {
@@ -153,6 +156,7 @@ async function recordStates(page: Page): Promise<void> {
           at: performance.now(),
           scrollY: window.scrollY,
           scroll: root.dataset.scroll ?? '',
+          studio: root.dataset.studio ?? null,
         };
       }
     }).observe(root, { attributes: true, attributeFilter: ['data-state'] });
@@ -223,6 +227,13 @@ for (const reduced of [false, true]) {
     expect(intro?.scrollY).toBe(0);
     expect(intro?.scroll).toBe('locked');
     expect(ready?.scroll).toBe('free');
+    /* The bike drives in in the dark again, and the studio turns light again after it. */
+    if (LIGHT_STUDIO_CONFIG.enabled) {
+      expect(outro?.studio).toBe('light');
+      expect(intro?.studio).toBe('dark');
+      expect(ready?.studio).toBe('dark');
+      await expect(html(page)).toHaveAttribute('data-studio', 'light');
+    }
     /* Each part runs at least its length (a slow frame advances it by at most 50 ms). */
     expect((intro?.at ?? 0) - (outro?.at ?? 0)).toBeGreaterThanOrEqual(
       driveOut.duration * 1000 - 50,

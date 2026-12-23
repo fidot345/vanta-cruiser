@@ -11,7 +11,8 @@ import { SCENE_COLOR_TOKENS, type SceneColorName } from './tokens.ts';
  * import.meta.env.DEV, so it never reaches the production bundle.
  */
 export function mountDevtools(app: App): () => void {
-  const { renderer, lights, postFx, quality, applyQualityState, bike, backdrop } = app.debug;
+  const { renderer, exposure, lights, postFx, quality, applyQualityState, bike, backdrop } =
+    app.debug;
 
   const stats = new Stats();
   stats.showPanel(0);
@@ -89,7 +90,7 @@ export function mountDevtools(app: App): () => void {
   fxFolder.add(postFx.ao.configuration, 'intensity', 0, 8, 0.01).name('AO intensity');
   fxFolder.add(postFx.ao.configuration, 'aoRadius', 0.05, 2, 0.01).name('AO radius');
   fxFolder.add(postFx.bloom, 'intensity', 0, 4, 0.01).name('bloom');
-  fxFolder.add(renderer, 'toneMappingExposure', 0.5, 2.5, 0.01).name('exposure');
+  fxFolder.add(exposure, 'studio', 0.5, 2.5, 0.01).name('exposure');
   fxFolder.add(postFx.dof, 'bokehScale', 0, 8, 0.01).name('DOF bokeh');
 
   return () => {

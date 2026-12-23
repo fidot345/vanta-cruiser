@@ -30,6 +30,7 @@ export interface PostFx {
   ao: N8AOPostPass;
   bloom: BloomEffect;
   dof: FocusBlurEffect;
+  vignette: VignetteEffect;
   /** The last pass, to the screen: bloom, tone mapping, vignette, noise and dithering. */
   output: EffectPass;
   applyQuality: (preset: QualityPreset) => void;
@@ -43,8 +44,9 @@ export interface PostFx {
  * + film noise, dithered on output. The scene comes with weighed samples (src/scene/
  * edge-resolve.ts), so the resolve goes first and everything after it sees linear light; the
  * depth of field blurs a frame of its own, so it gets its own EffectPass; the rest merge into
- * one shader. The studio's look sets the exposure, the bloom threshold and
- * the vignette (src/scene/studio-look.ts).
+ * one shader. The studio's look sets the bloom threshold and the vignette
+ * (src/scene/studio-look.ts); the AgX pass reads the renderer's exposure
+ * (src/scene/exposure.ts), the scene materials are not tone mapped.
  */
 export function createPostFx(
   renderer: WebGLRenderer,
@@ -80,8 +82,6 @@ export function createPostFx(
     levels: POSTFX_CONFIG.bloom.levels,
   });
   const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-  /* The AgX shader reads the renderer's exposure; the scene materials are not tone mapped. */
-  renderer.toneMappingExposure = look.exposure;
   const vignette = new VignetteEffect({
     offset: look.vignette.offset,
     darkness: look.vignette.darkness,
@@ -117,6 +117,7 @@ export function createPostFx(
     ao,
     bloom,
     dof,
+    vignette,
     output,
     applyQuality,
     setSize: (width, height) => {

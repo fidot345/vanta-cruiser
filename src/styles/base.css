@@ -201,6 +201,10 @@ html[data-scroll='free'] {
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--color-copper-light);
+  text-shadow:
+    0 0 2px var(--color-scrim-hint),
+    0 0 6px var(--color-scrim-hint),
+    0 0 14px var(--color-scrim-hint);
 }
 
 /*
@@ -211,6 +215,7 @@ html[data-scroll='free'] {
   width: var(--line-thin);
   height: 2.25rem;
   background: var(--color-copper);
+  box-shadow: 0 0 6px var(--color-scrim-hint);
 }
 
 @keyframes hero-hint-pulse {

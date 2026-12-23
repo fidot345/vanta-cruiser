@@ -1,4 +1,4 @@
-import type { PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import type { PerspectiveCamera, Vector3 } from 'three';
 import type { BloomEffect } from 'postprocessing';
 import type { Bike } from '../bike/bike.ts';
 import { CAMERA_CONFIG, type CameraView, type CameraViewId } from '../config/camera.ts';
@@ -9,6 +9,7 @@ import {
   type IntroTrackId,
 } from '../config/intro.ts';
 import { applyCameraView } from '../core/camera.ts';
+import type { SceneExposure } from '../scene/exposure.ts';
 import type { StudioLights } from '../scene/lights.ts';
 import type { HeroUi } from '../ui/hero.ts';
 import { BIKE_DRIVE_GEOMETRY, createBikeRig } from './bike-rig.ts';
@@ -68,8 +69,8 @@ export interface IntroScene {
   view: CameraViewId;
   lights: StudioLights;
   bloom: Pick<BloomEffect, 'intensity'> & { mipmapBlurPass: { radius: number } };
-  /** Its tone mapping exposure is read by the AgX pass. */
-  renderer: Pick<WebGLRenderer, 'toneMappingExposure'>;
+  /** The share of the studio's exposure that shows. */
+  exposure: Pick<SceneExposure, 'share'>;
   ui: HeroUi | null;
 }
 
@@ -112,10 +113,9 @@ export interface Intro {
  */
 export function createIntro(scene: IntroScene, options: IntroOptions): Intro {
   const { plan } = options;
-  const { bike, camera, target, lights, bloom, renderer, ui } = scene;
+  const { bike, camera, target, lights, bloom, exposure, ui } = scene;
   const view: CameraView = CAMERA_CONFIG.views[scene.view];
   const rest = {
-    exposure: renderer.toneMappingExposure,
     led: bike.materials.led.emissiveIntensity,
     bloom: bloom.intensity,
     bloomRadius: bloom.mipmapBlurPass.radius,
@@ -148,7 +148,7 @@ export function createIntro(scene: IntroScene, options: IntroOptions): Intro {
   };
 
   const applyState = (pose: DrivePose): void => {
-    renderer.toneMappingExposure = rest.exposure * state.exposure;
+    exposure.share = state.exposure;
     bike.materials.led.emissiveIntensity =
       state.lamp * (rest.led + state.flash * (flash.ledPeak - rest.led));
     bloom.intensity = rest.bloom + state.flash * (flash.bloomPeak - rest.bloom);
@@ -163,7 +163,7 @@ export function createIntro(scene: IntroScene, options: IntroOptions): Intro {
   const applyRest = (): void => {
     timeline.progress(1);
     rig.rest();
-    renderer.toneMappingExposure = rest.exposure;
+    exposure.share = 1;
     bike.materials.led.emissiveIntensity = rest.led;
     bloom.intensity = rest.bloom;
     bloom.mipmapBlurPass.radius = rest.bloomRadius;

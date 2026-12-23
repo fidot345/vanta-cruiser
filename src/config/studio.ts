@@ -1,5 +1,14 @@
 import type { SceneColorName } from '../core/tokens.ts';
-import type { IntroTrack } from './intro.ts';
+import type { EaseName } from './intro.ts';
+
+/** The change from the obsidian studio of the drive-in to the light one, seconds. */
+export interface StudioRevealPlan {
+  /** Pause from the end of the drive-in, the bike standing in the dark, to the first light. */
+  delay: number;
+  /** Length of the change. */
+  duration: number;
+  ease: EaseName;
+}
 
 export interface LightStudioConfig {
   /**
@@ -19,8 +28,8 @@ export interface LightStudioConfig {
     /**
      * View depths, metres, over which the glow pass lifts the scene to the backdrop's glow
      * (the obsidian studio's fog range). The floor adds the rest of the glow itself
-     * (src/scene/light-floor.ts) and the scene has no fog. It starts past the farthest part of
-     * the exploded view from its camera, so no part is hazed, and ends before the floor's edge
+     * (src/scene/light-floor.ts). The fog, there for the drive-in, takes them too. They start past the farthest part of
+     * the exploded view from its camera, so no part is hazed, and end before the floor's edge
      * as any camera of the scene sees it: the edge pixels, half floor and half backdrop, take
      * the glow like both, without a line at the horizon (src/scene/light-studio.test.ts).
      */
@@ -83,19 +92,23 @@ export interface LightStudioConfig {
   /** A lighter vignette than the obsidian studio's: it only greys the corners. */
   vignette: Readonly<{ offset: number; darkness: number }>;
   /**
-   * The full drive-in (the reduced-motion fade stays as it is). The light studio is some hundred
-   * times brighter than the obsidian one, so at the obsidian studio's flash exposure it already
-   * shows mid grey: here the headlight flashes in a studio still dark, and then the studio
-   * lights come up.
+   * The bike drives in in the obsidian studio, as it did before the light one; once it has
+   * stopped and the drive-in has ended, the studio turns into the light one (session 31e). The
+   * scroll is free from the end of the drive-in; the change goes on by itself.
    */
-  driveIn: Readonly<{
-    /** The exposure, in place of INTRO_CONFIG.full.tracks.exposure. */
-    exposure: IntroTrack;
-    /**
-     * The LED peak of the flash (INTRO_CONFIG.flash) times this: the obsidian flash exposure
-     * over this one, so the headlight and its bloom wash the dark frame as brightly as there.
-     */
-    flashLedScale: number;
+  reveal: Readonly<{
+    full: StudioRevealPlan;
+    /** prefers-reduced-motion: the same change; nothing moves in it. */
+    reduced: StudioRevealPlan;
+    text: Readonly<{
+      /**
+       * Share of the change at which the text over the scene turns from light to ink: where the
+       * studio is a grey that both read on alike.
+       */
+      turnAt: number;
+      /** Share of the change the turn takes: short, grey text does not read on that grey. */
+      turnWidth: number;
+    }>;
   }>;
 }
 
@@ -119,14 +132,9 @@ export const LIGHT_STUDIO_CONFIG: Readonly<LightStudioConfig> = {
   exposure: 1.4,
   bloom: { luminanceThreshold: 9 },
   vignette: { offset: 0.4, darkness: 0.32 },
-  driveIn: {
-    exposure: {
-      from: 0,
-      steps: [
-        { to: 0.004, at: 0.7, duration: 0.12, ease: 'power2.out' },
-        { to: 1, at: 1.0, duration: 2.2, ease: 'power3.in' },
-      ],
-    },
-    flashLedScale: 12.5,
+  reveal: {
+    full: { delay: 0.2, duration: 1.8, ease: 'sine.inOut' },
+    reduced: { delay: 0.2, duration: 1.8, ease: 'sine.inOut' },
+    text: { turnAt: 0.53, turnWidth: 0.14 },
   },
 };

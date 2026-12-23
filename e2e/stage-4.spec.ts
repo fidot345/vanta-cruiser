@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { COPY } from '../src/data/copy.ts';
-import { DESKTOP_FRAME, HERO_FRAME, READY_TIMEOUT, openWorkbench, saveSheet } from './stills.ts';
+import {
+  DESKTOP_FRAME,
+  HERO_FRAME,
+  READY_TIMEOUT,
+  openWorkbench,
+  saveSheet,
+  studioSettled,
+} from './stills.ts';
 
 /**
  * Stage 4, drive-in: the scroll stays locked while the bike drives in and unlocks when it
@@ -104,6 +111,7 @@ test('previews: darkness, the headlight flash, half-way, the stop in the 3/4 vie
   await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
     timeout: READY_TIMEOUT + DRIVE_IN_MS * 3,
   });
+  await studioSettled(page);
   await page.locator('.hero__hint-pulse').evaluate((element) => {
     element.getAnimations().forEach((animation) => {
       animation.pause();

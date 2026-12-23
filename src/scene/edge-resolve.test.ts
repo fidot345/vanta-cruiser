@@ -68,7 +68,7 @@ describe('edge weights', () => {
   });
 
   it('keep the light of the lamp and of the headlight flash for the bloom', () => {
-    const peak = INTRO_CONFIG.flash.high.ledPeak * LIGHT_STUDIO_CONFIG.driveIn.flashLedScale;
+    const peak = INTRO_CONFIG.flash.high.ledPeak;
     expect(mixed(black, peak, 0.25, edgeWeight)).toBeGreaterThan(peak * 0.25 * 0.95);
     /* rgb · weight · scale in a half-float buffer, with room to spare. */
     const scale = edgeWeightScaleFor(new Color(studio, studio, studio));
