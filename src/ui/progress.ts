@@ -29,8 +29,8 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 
 /**
  * Vertical progress list on the right (BRIEF section 1 item 2): every disassembled object
- * in order, the active one in copper, the ones already off the bike brighter than the ones
- * still on it. A click scrolls to that part's step.
+ * in order, the active one heavier and wider (in copper too over the obsidian studio), the ones
+ * already off the bike stronger than the ones still on it. A click scrolls to that part's step.
  */
 export function createPartsList(
   parent: HTMLElement,

@@ -4,15 +4,16 @@
  */
 
 /*
- * Inter Variable cut down to the Latin the site sets (SIL Open Font License, which allows
- * it; public/fonts/Inter-LICENSE.txt): Basic Latin, Latin-1 and typographic punctuation,
- * every axis and OpenType feature kept. A character outside the range falls back to the
- * next font of --font-sans; a unit test keeps the copy inside it.
+ * Archivo Variable cut down to what the site sets (SIL Open Font License, which allows it;
+ * public/fonts/Archivo-LICENSE.txt): Basic Latin, Latin-1 and typographic punctuation, every
+ * OpenType feature, the weights 400 to 700 and the widths 100 to 125 %. A character outside
+ * the range falls back to the next font of --font-sans; a unit test keeps the copy inside it.
  */
 @font-face {
-  font-family: 'Inter Variable';
-  src: url('/fonts/InterVariable-latin.woff2') format('woff2');
-  font-weight: 100 900;
+  font-family: 'Archivo Variable';
+  src: url('/fonts/ArchivoVariable-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 100% 125%;
   font-style: normal;
   font-display: swap;
   unicode-range:
@@ -32,17 +33,20 @@
   --color-obsidian-glow: #111a23;
   /*
    * Light studio (src/config/studio.ts): its grey edges and the light grey middle behind the
-   * bike, as they show on screen; the text over it in ink, its copper a deeper shade.
+   * bike, as they show on screen; the text over it in black ink, the copper of its lines a
+   * deeper shade.
    */
   --color-studio: #c5c7ca;
   --color-studio-glow: #dcddde;
-  --color-ink: #16181b;
-  --color-ink-muted: rgb(22 24 27 / 0.76);
-  --color-ink-dim: rgb(22 24 27 / 0.72);
-  --color-ink-done: rgb(22 24 27 / 0.88);
+  --color-ink: #050505;
+  --color-ink-muted: rgb(5 5 5 / 0.88);
+  --color-ink-dim: rgb(5 5 5 / 0.86);
+  --color-ink-done: rgb(5 5 5 / 1);
   --color-copper-deep: #6e3510;
   --color-copper: #b87333;
   --color-copper-light: #e0a070;
+  /* The ring of a callout's dot: light copper, and copper still where the text is black. */
+  --color-copper-dot: var(--color-copper-light);
   --color-text: #f2f2f2;
   --color-text-muted: rgb(242 242 242 / 0.55);
   /*
@@ -57,13 +61,13 @@
    */
   --color-scrim: color-mix(in srgb, var(--color-obsidian) 72%, transparent);
   /*
-   * The shade behind the ink over the light studio, denser than in the obsidian one: dark text
-   * has to read over a black part flying behind it. In the studio's tone where the text sits, so
-   * over the empty studio it does not show as a patch: the callouts are over the light middle,
-   * the parts list at the grey edge, over the grey floor in most steps.
+   * Outline of the letters over the scene (src/styles/base.css), none in the obsidian studio.
+   * Over the light one it stands in for a shade: black ink has to read over a black part flying
+   * behind it. In the studio's tone where the text sits, between its middle and its grey floor,
+   * so it shows over the parts only.
    */
-  --color-scrim-light: color-mix(in srgb, var(--color-studio-glow) 90%, transparent);
-  --color-scrim-light-list: color-mix(in srgb, var(--color-studio) 93%, var(--color-ink));
+  --color-halo: transparent;
+  --color-halo-light: color-mix(in srgb, var(--color-studio) 97%, var(--color-ink));
   /* Shade behind the scroll hint, only over the lit obsidian floor of the drive-in (below). */
   --color-scrim-hint: transparent;
   /* The same shade in the loader's black: painted unseen over the loader (raster-prime.ts). */
@@ -75,17 +79,20 @@
   /* Tail light lens. */
   --color-signal-red: #8e0d0b;
 
-  --font-sans: 'Inter Variable', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Archivo Variable', 'Helvetica Neue', Arial, sans-serif;
+  /* The titles: the same font at its widest. */
+  --width-title: 125%;
 
   --tracking-caps: 0.32em;
   --line-thin: 1px;
 }
 
 /*
- * The text over the light studio (html[data-studio='light'], src/ui/studio-text.ts): dark on the
- * light backdrop, at 4.5 : 1 on its grey edges and its grey floor, more on its middle. Only the
- * layers over the scene; the loader, the notices and the page keep the dark palette, and the
- * scene reads its colours from :root.
+ * The text over the light studio (html[data-studio='light'], src/ui/studio-text.ts): black on the
+ * light backdrop, at 4.5 : 1 or more on its grey edges and its grey floor; copper is left to the
+ * lines. No shade behind the text, an outline of its letters instead. Only the layers over the
+ * scene; the loader, the notices and the page keep the dark palette, and the scene reads its
+ * colours from :root.
  */
 :root[data-studio='light'] :is(.hero, .callouts, .parts, .orbit-hint, .final) {
   --color-text: var(--color-ink);
@@ -93,12 +100,10 @@
   --color-text-dim: var(--color-ink-dim);
   --color-text-done: var(--color-ink-done);
   --color-copper: var(--color-copper-deep);
-  --color-copper-light: var(--color-copper-deep);
-  --color-scrim: var(--color-scrim-light);
-}
-
-:root[data-studio='light'] .parts {
-  --color-scrim: var(--color-scrim-light-list);
+  --color-copper-light: var(--color-ink);
+  --color-copper-dot: var(--color-copper-deep);
+  --color-scrim: transparent;
+  --color-halo: var(--color-halo-light);
 }
 
 /*
@@ -147,9 +152,15 @@
   --color-copper-light: color-mix(
     in srgb,
     var(--color-text) var(--studio-full),
-    color-mix(in srgb, var(--color-copper-deep) var(--studio-ink), var(--dark-copper-light))
+    color-mix(in srgb, var(--color-ink) var(--studio-ink), var(--dark-copper-light))
   );
-  --color-scrim: color-mix(in srgb, var(--color-scrim-light) var(--studio-ink), var(--dark-scrim));
+  --color-copper-dot: color-mix(
+    in srgb,
+    var(--color-copper-deep) var(--studio-ink),
+    var(--dark-copper-light)
+  );
+  --color-scrim: color-mix(in srgb, transparent var(--studio-ink), var(--dark-scrim));
+  --color-halo: color-mix(in srgb, var(--color-halo-light) var(--studio-ink), transparent);
 }
 
 /*
@@ -163,14 +174,6 @@
     var(--color-text) var(--studio-full-hint),
     var(--color-copper-deep)
   );
-  --color-copper-light: var(--color-copper);
+  --color-copper-light: var(--color-text);
   --color-scrim-hint: color-mix(in srgb, transparent var(--studio-ink), var(--color-obsidian));
-}
-
-:root[data-studio='dark'] .parts {
-  --color-scrim: color-mix(
-    in srgb,
-    var(--color-scrim-light-list) var(--studio-ink),
-    var(--dark-scrim)
-  );
 }
