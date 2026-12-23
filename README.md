@@ -102,7 +102,7 @@ src/
   data/           all site text: copy.ts and specs.ts
   styles/         tokens.css holds every colour and font
 e2e/              Playwright specs and preview images
-public/           font (Inter, SIL Open Font License), favicons, social image
+public/           font (Archivo, SIL Open Font License), favicons, social image
 ```
 
 ## Before launch

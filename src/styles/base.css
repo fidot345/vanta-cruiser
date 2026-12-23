@@ -148,8 +148,9 @@ html[data-scroll='free'] {
   margin: 0;
   font-size: clamp(2.75rem, 5.2vw, 6.5rem);
   font-weight: 600;
-  line-height: 0.94;
-  letter-spacing: 0.08em;
+  font-stretch: var(--width-title);
+  line-height: 0.96;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   transform: translateX(calc((var(--reveal, 0) - 1) * var(--hero-slide, 0rem)));
 }
@@ -254,7 +255,7 @@ html[data-scroll='free'] {
 
 .callouts__leader circle {
   fill: var(--color-black);
-  stroke: var(--color-copper-light);
+  stroke: var(--color-copper-dot);
   stroke-width: 1.5px;
 }
 
@@ -267,9 +268,6 @@ html[data-scroll='free'] {
   position: absolute;
   top: 0;
   left: 0;
-  text-shadow:
-    0 0 2px var(--color-scrim),
-    0 0 14px var(--color-scrim);
 }
 
 .callout[data-side='left'] {
@@ -284,7 +282,7 @@ html[data-scroll='free'] {
   margin: 0 0 0.4rem;
   white-space: nowrap;
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -294,9 +292,10 @@ html[data-scroll='free'] {
 .callout__title {
   margin: 0 0 0.5rem;
   font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 700;
+  font-stretch: var(--width-title);
   line-height: 1.15;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -304,9 +303,34 @@ html[data-scroll='free'] {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.75rem;
-  line-height: 1.6;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.48;
+  letter-spacing: 0.01em;
   color: var(--color-text-muted);
+}
+
+/*
+ * The text that parts fly behind, over the light studio: each letter outlined in the studio's
+ * tone, a ring of hard copies of it one pixel out. It hugs the letters, so the bike stays in
+ * full view behind the text. Over the obsidian studio the ring is clear: a callout has a soft
+ * shade there and the parts list one of its own (below).
+ */
+.callout,
+.parts,
+.orbit-hint {
+  --halo-ring:
+    1px 0 var(--color-halo), -1px 0 var(--color-halo), 0 1px var(--color-halo),
+    0 -1px var(--color-halo), 1px 1px var(--color-halo), 1px -1px var(--color-halo),
+    -1px 1px var(--color-halo), -1px -1px var(--color-halo);
+  text-shadow: var(--halo-ring);
+}
+
+.callout {
+  text-shadow:
+    var(--halo-ring),
+    0 0 2px var(--color-scrim),
+    0 0 14px var(--color-scrim);
 }
 
 /*
@@ -325,8 +349,9 @@ html[data-scroll='free'] {
 }
 
 /*
- * A soft shade behind the list, so parts flying behind it do not cut into the text. Its
- * kind of gradient is also painted unseen while the page loads (below).
+ * A soft shade behind the list over the obsidian studio, so parts flying behind it do not cut
+ * into the text; over the light one the outline of the letters does that. Its kind of gradient
+ * is also painted unseen while the page loads (below).
  */
 .parts::before {
   content: '';
@@ -335,6 +360,10 @@ html[data-scroll='free'] {
   z-index: -1;
   background: radial-gradient(closest-side, var(--color-scrim) 55%, transparent);
   pointer-events: none;
+}
+
+:root[data-studio='light'] .parts::before {
+  content: none;
 }
 
 /*
@@ -383,7 +412,7 @@ html[data-scroll='free'] {
   padding-bottom: 0.6rem;
   border-bottom: var(--line-thin) solid var(--color-graphite);
   font-size: 0.6875rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   color: var(--color-text-muted);
@@ -414,10 +443,13 @@ html[data-scroll='free'] {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: 0.02em;
   text-align: left;
+  /* The outline of the list: browsers clear it on a button. */
+  text-shadow: inherit;
   color: var(--color-text-dim);
   cursor: pointer;
   transition: color 200ms ease;
@@ -433,17 +465,22 @@ html[data-scroll='free'] {
 }
 
 .parts__number {
-  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
 }
 
 .parts__item[data-state='done'] .parts__button {
   color: var(--color-text-done);
 }
 
+/* The active part: its weight and width set it apart where all of the list is black. */
 .parts__item[data-state='active'] .parts__button {
+  font-weight: 700;
   color: var(--color-copper-light);
+}
+
+.parts__item[data-state='active'] .parts__name {
+  font-stretch: var(--width-title);
 }
 
 .parts__item[data-state='active'] .parts__button::before {
@@ -459,11 +496,11 @@ html[data-scroll='free'] {
   outline-offset: 2px;
 }
 
-/* A lower window: the rows of the list closer together, the text as large (11 px at least). */
+/* A lower window: the rows of the list closer together, the text as large. */
 @media (max-height: 820px) {
   .parts__button {
     padding: 0;
-    line-height: 1.25;
+    line-height: 1.14;
   }
 
   .parts__item[data-layer-start] {
@@ -515,8 +552,9 @@ html[data-scroll='free'] {
   margin: 0;
   font-size: clamp(2.25rem, 3.9vw, 4.75rem);
   font-weight: 600;
+  font-stretch: var(--width-title);
   line-height: 1;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
 }
 
@@ -616,6 +654,7 @@ html[data-orbit='drag'] #stage {
   margin: 0 0 1.5rem;
   font-size: 1rem;
   font-weight: 600;
+  font-stretch: var(--width-title);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }

@@ -119,7 +119,7 @@ describe('design tokens', () => {
     );
   });
 
-  it('keep the text over the light studio at 4.5 : 1 on its edges, floor and list shade (WCAG AA)', () => {
+  it('keep the text over the light studio black, at 4.5 : 1 on its edges, floor and outline (WCAG AA)', () => {
     const block = tokensCss.slice(tokensCss.indexOf("\n:root[data-studio='light']"));
     expect(block.length).toBeLessThan(tokensCss.length);
     const hex = (token: string): number[] => {
@@ -147,17 +147,22 @@ describe('design tokens', () => {
     const greyest = new Color(...agxToneMap([base.r, base.g, base.b], exposure));
     greyest.convertLinearToSRGB();
     const ground = [greyest.r, greyest.g, greyest.b].map((value) => value * 255);
-    /* The shade behind the parts list: the studio's tone with a share of ink. */
+    /* The outline of the letters: the studio's tone with a share of ink. */
     const share =
       Number(
-        /--color-scrim-light-list:\s*color-mix\(in srgb, var\(--color-studio\) (\d+)%/.exec(
+        /--color-halo-light:\s*color-mix\(in srgb, var\(--color-studio\) (\d+)%/.exec(
           tokensCss,
         )?.[1],
       ) / 100;
-    const shade = studio.map((value, index) => value * share + (ink[index] ?? 0) * (1 - share));
+    const halo = studio.map((value, index) => value * share + (ink[index] ?? 0) * (1 - share));
     expect(block).toMatch(/--color-text:\s*var\(--color-ink\);/);
-    expect(block).toMatch(/--color-copper-light:\s*var\(--color-copper-deep\);/);
-    for (const background of [edge, ground, shade]) {
+    /* Every text is black, the counters and the active part too; copper is left to the lines. */
+    expect(Math.max(...ink)).toBeLessThan(8);
+    expect(block).toMatch(/--color-copper-light:\s*var\(--color-ink\);/);
+    /* No shade behind the text: the outline of its letters stands in for it. */
+    expect(block).toMatch(/--color-scrim:\s*transparent;/);
+    expect(block).toMatch(/--color-halo:\s*var\(--color-halo-light\);/);
+    for (const background of [edge, ground, halo]) {
       expect(contrast(ink, background)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(hex('--color-copper-deep'), background)).toBeGreaterThanOrEqual(4.5);
     }
@@ -170,7 +175,7 @@ describe('design tokens', () => {
       const rgb = [match?.[1], match?.[2], match?.[3]].map(Number);
       const alpha = Number(match?.[4]);
       expect(rgb, token).toEqual(ink);
-      for (const background of [edge, ground, shade]) {
+      for (const background of [edge, ground, halo]) {
         const shown = rgb.map(
           (value, index) => value * alpha + (background[index] ?? 0) * (1 - alpha),
         );
@@ -180,7 +185,7 @@ describe('design tokens', () => {
   });
 
   it('serve the font from our own domain', () => {
-    expect(tokensCss).toContain("url('/fonts/InterVariable-latin.woff2')");
+    expect(tokensCss).toContain("url('/fonts/ArchivoVariable-latin.woff2')");
     expect(tokensCss).not.toMatch(/https?:\/\//);
   });
 
