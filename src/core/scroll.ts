@@ -1,9 +1,10 @@
 import { gsap } from 'gsap';
 import Lenis, { type VirtualScrollData } from 'lenis';
-import type { ReassemblyStep } from '../animation/timeline.ts';
+import type { LongStep, ReassemblyStep } from '../animation/timeline.ts';
 import type { EaseName } from '../config/intro.ts';
 import type { FollowConfig, ReassemblyConfig, SnapConfig } from '../config/scroll.ts';
 import {
+  backlogOver,
   createFollower,
   heldAim,
   heldPoint,
@@ -85,12 +86,13 @@ export interface SmoothScrollOptions {
   /** How the scene follows the scroll; null: it shows the scroll as it is (reduced motion). */
   follow: FollowConfig | null;
   /**
-   * Steps the scroll settles on, screens of the scene, sorted, and the step among them that
-   * goes in its own time (the reassembly); null: none (reduced motion).
+   * Steps the scroll settles on, screens of the scene, sorted, those longer than the rest, and
+   * the step that goes in its own time (the reassembly); null: none (reduced motion).
    */
   snap:
     | (SnapConfig & {
         points: readonly number[];
+        long: readonly LongStep[];
         reassembly: ReassemblyConfig & { step: ReassemblyStep };
       })
     | null;
@@ -146,7 +148,8 @@ const STEP_KEYS: readonly string[] = ['PageDown', 'PageUp', 'ArrowDown', 'ArrowU
  */
 export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
   const { follow, snap } = options;
-  const follower = follow === null || snap === null ? null : createFollower(follow);
+  const follower =
+    follow === null || snap === null ? null : createFollower(follow, 0, backlogOver(snap.long));
   const limit =
     follow === null || snap === null
       ? undefined

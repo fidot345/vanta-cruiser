@@ -29,7 +29,7 @@ export async function toLastPart(page: Page): Promise<void> {
 
 /**
  * One move of the wheel towards the ride-off, for the tests of what comes after it. By the
- * wheel the reassembly takes a minute (e2e/stage-8.spec.ts and smoke.spec.ts wait for it);
+ * wheel the reassembly takes half a minute (e2e/stage-8.spec.ts and smoke.spec.ts wait for it);
  * here the End key runs through it.
  */
 export async function wheelOn(page: Page, deltaY: number): Promise<void> {

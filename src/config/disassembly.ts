@@ -43,7 +43,10 @@ export interface Span {
 
 /** One object's step of the disassembly. */
 export interface StepPlan {
-  /** Length of the step, screens; its label holds until the next one starts. */
+  /**
+   * Length of the step, screens; its label holds until the next one starts. A flight round the
+   * bike makes the step longer (ShotPlan.arcLength).
+   */
   length: number;
   /** Shares of the length from the start of the step: the object slides out, its label fades in. */
   move: Span;
@@ -71,6 +74,11 @@ export interface ShotPlan {
   keys: Readonly<Partial<Record<ObjectId, OrbitKey>>>;
   /** Flights that change sides of the bike, by the part they go to. */
   arcs: Readonly<Partial<Record<ObjectId, FlightArc>>>;
+  /**
+   * Length of a flight that changes sides, screens. The step grows by what this is longer than
+   * its layer's flight; the part travels with the camera, the label keeps its time.
+   */
+  arcLength: number;
   ease: EaseName;
   /** Depth of field on a part's close-up: shallow enough to soften what is behind it. */
   focus: FocusKey;
@@ -300,7 +308,8 @@ const shot = (
 
 /**
  * Disassembly, exploded view and reassembly (BRIEF section 1 items 2–4). The disassembly
- * takes 8 screens, one step per object. As each part comes off the camera flies to it and the
+ * takes 8 screens, one step per object, and 1.4 more for the three flights round the bike,
+ * which are longer than a step's. As each part comes off the camera flies to it and the
  * depth of field softens what is behind it; the frame is shown whole, then the camera flies in
  * on the engine as in stage 5. It circles the right side of the bike and goes round the front
  * to the left one only for the parts that sit there (the front brake, the primary and the
@@ -385,6 +394,12 @@ export const DISASSEMBLY_CONFIG = {
         'brake-rear': { distance: 4.6, elevation: 18 },
         'primary-drive': { distance: 4.6, elevation: 18 },
       },
+      /*
+       * 4.2 s at the pace of the scene. These flights turn the view by 116–134°, the others by
+       * 34° at most: in a step's own flight (1.1–1.3 s) they whipped round at up to 180°/s. Now
+       * they turn as the pull-back to the exploded view does, at under 50°/s.
+       */
+      arcLength: 0.64,
       ease: 'sine.inOut',
       focus: { focusRange: 1.4, bokehScale: 2.4 },
     },

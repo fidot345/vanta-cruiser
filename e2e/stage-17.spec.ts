@@ -7,12 +7,12 @@ import { DESKTOP_FRAME, READY_TIMEOUT } from './stills.ts';
 
 /**
  * Stage 17, the parts going home at a calm pace: however hard the wheel is turned, a touchpad
- * or a touch screen swiped, the bike goes together no faster than it comes apart, and a turn
- * the other way is answered at once. The whole reassembly is timed in stage-8.spec.ts.
+ * or a touch screen swiped, the reassembly keeps its own time, and a turn the other way is
+ * answered at once. The whole reassembly is timed in stage-8.spec.ts.
  */
 
-/** Most parts home within a second: in a layer they follow one another 0.65 s apart. */
-const PARTS_A_SECOND = 3;
+/** Most parts home within a second: in a layer they follow one another 0.3 s apart. */
+const PARTS_A_SECOND = 5;
 /** A step of the disassembly in a queue of them, s: no part goes home faster than that. */
 const STEP_SECONDS = SCROLL_CONFIG.pace.stepSeconds * (1 - SCROLL_CONFIG.pace.easeShare);
 const PARTS = SCROLL_PLANS.full.steps.length;

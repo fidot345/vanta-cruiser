@@ -1,8 +1,25 @@
-import type { ReassemblyStep } from '../animation/timeline.ts';
+import type { LongStep, ReassemblyStep } from '../animation/timeline.ts';
 import type { FollowConfig, ReassemblyConfig } from '../config/scroll.ts';
 
 /** Top speed of the scene at a position, screens/s. */
 export type SpeedLimit = (position: number) => number;
+
+/** How far the scene at `from` is behind a target at `to`, screens. */
+export type Backlog = (from: number, to: number) => number;
+
+/**
+ * The backlog with a long step (a flight round the bike) counted as any other one: a few
+ * notches over it are no reason to hurry, and the flight keeps its own time.
+ */
+export function backlogOver(steps: readonly LongStep[]): Backlog {
+  const counted = (at: number): number =>
+    steps.reduce(
+      (sum, { from, to, extra }) =>
+        sum - extra * Math.min(Math.max((at - from) / (to - from), 0), 1),
+      at,
+    );
+  return (from, to) => Math.abs(counted(to) - counted(from));
+}
 
 export interface FollowInput {
   /** A far move (the keys, a finger, a fling of the wheel) moved the target this frame. */
@@ -31,7 +48,11 @@ export interface Follower {
  * catchUpAfter; after a far move it is made up until the last farCatchUpAfter, which goes at
  * the scene's own pace. Under a limit no backlog is made up, however long.
  */
-export function createFollower(config: FollowConfig, position = 0): Follower {
+export function createFollower(
+  config: FollowConfig,
+  position = 0,
+  backlog: Backlog = (from, to) => Math.abs(to - from),
+): Follower {
   let x = position;
   let v = 0;
   /** A far move is being made up. */
@@ -45,7 +66,8 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
     const distance = Math.abs(d);
     const after = far ? config.farCatchUpAfter : config.catchUpAfter;
     const cap =
-      limit?.(x) ?? config.maxSpeed + Math.max(0, distance - after) / config.catchUpSeconds;
+      limit?.(x) ??
+      config.maxSpeed + Math.max(0, backlog(x, target) - after) / config.catchUpSeconds;
     /*
      * The acceleration grows with the speed it has to deal with: the top speed of a backlog,
      * and what is left of one when the scene is turned back or comes under a limit.
@@ -95,7 +117,7 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
         }
       }
       /* Made up: from here on, as for any backlog (the top speed is the same either way). */
-      if (Math.abs(target - x) <= config.farCatchUpAfter) {
+      if (backlog(x, target) <= config.farCatchUpAfter) {
         far = false;
       }
       return x;

@@ -177,7 +177,8 @@ test('by the wheel, either way: a callout comes up at rest, also on the left sid
         await seen();
         await page.mouse.wheel(0, deltaY);
         await expect(html(page)).toHaveAttribute('data-part', id, { timeout: 8000 });
-        await page.waitForTimeout(2600);
+        /* The second half of a flight round the bike (4.2 s) and the label. */
+        await page.waitForTimeout(3600);
         const { title } = OBJECT_SPECS[id];
         const frames = await seen();
         const own = frames.flatMap((each) => each.filter((callout) => callout.title === title));

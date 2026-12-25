@@ -19,6 +19,7 @@ import {
   labelTrack,
   orbitOfView,
   phaseAt,
+  scrollStops,
   type ScrollTimelinePlan,
   type TrackId,
   type TrackState,
@@ -121,8 +122,11 @@ describe('scroll plan', () => {
   it('takes the parts off over 6–8 screens, then the exploded view and the reassembly', () => {
     for (const plan of Object.values(PLANS)) {
       const { firstStep, explodedStart, holdStart, reassemblyStart, reassemblyEnd } = plan.phases;
-      expect(explodedStart - firstStep).toBeGreaterThanOrEqual(6);
-      expect(explodedStart - firstStep).toBeLessThanOrEqual(8);
+      /* The three flights round the bike take their own time on top. */
+      const extra = plan.steps.reduce((sum, step) => sum + step.extra, 0);
+      expect(explodedStart - firstStep - extra).toBeGreaterThanOrEqual(6);
+      expect(explodedStart - firstStep - extra).toBeLessThanOrEqual(8);
+      expect(extra).toBeLessThan(1.5);
       expect(firstStep).toBeLessThan(explodedStart);
       expect(explodedStart).toBeLessThan(holdStart);
       expect(holdStart).toBeLessThan(reassemblyStart);
@@ -140,6 +144,24 @@ describe('scroll plan', () => {
       expect(phaseAt(plan.phases, finalEnd - 1e-9)).toBe('final');
       expect(phaseAt(plan.phases, finalEnd)).toBe('assembled');
       expect(phaseAt(plan.phases, plan.duration)).toBe('assembled');
+    }
+  });
+
+  it('knows the phase of every stop, also from its share of the scroll, rounded', () => {
+    for (const plan of Object.values(PLANS)) {
+      const [exploded, whole, final, end] = scrollStops(plan).slice(-4);
+      for (const [stop = Number.NaN, phase] of [
+        [exploded, 'exploded'],
+        [whole, 'final'],
+        [final, 'final'],
+        [end, 'assembled'],
+      ] as const) {
+        const share = stop / plan.duration;
+        /* The next number down stands for a rounding the lengths of today may not show. */
+        for (const time of [stop, share * plan.duration, stop * (1 - Number.EPSILON)]) {
+          expect(phaseAt(plan.phases, time)).toBe(phase);
+        }
+      }
     }
   });
 
@@ -322,18 +344,25 @@ describe('scroll plan', () => {
     const { cameras, focus } = DISASSEMBLY_CONFIG.full;
     const engine = plan.steps.filter((step) => step.layer === 'engine');
     const first = engine[0]?.start ?? Number.NaN;
+    /* Since session 31m the flight round to the primary drive takes longer, its part with it. */
+    expect(engine.filter((step) => step.extra > 0).map((step) => step.id)).toEqual([
+      'primary-drive',
+    ]);
+    let longer = 0;
     for (const [k, step] of engine.entries()) {
-      expect(step.start - first).toBeCloseTo(k * 0.2, 9);
-      const steps = (id: TrackId) => plan.tracks[id].steps.filter((s) => s.at < first + 2);
+      expect(step.start - first).toBeCloseTo(k * 0.2 + longer, 9);
+      longer += step.extra;
+      const steps = (id: TrackId) =>
+        plan.tracks[id].steps.filter((s) => s.at < plan.phases.holdStart);
       const [out] = steps(amountTrack(step.id));
       expect(out?.at).toBeCloseTo(step.start, 9);
-      expect(out?.duration).toBeCloseTo(0.16, 9);
+      expect(out?.duration).toBeCloseTo(0.16 + step.extra, 9);
       expect(out?.ease).toBe('power2.inOut');
       const [labelIn, labelOut] = steps(labelTrack(step.id));
       /* Since session 31g the label waits for the part to stop. */
-      expect(labelIn?.at).toBeCloseTo(step.start + 0.16, 9);
+      expect(labelIn?.at).toBeCloseTo(step.start + step.extra + 0.16, 9);
       expect(labelIn?.ease).toBe('power2.out');
-      expect(labelOut?.at).toBeCloseTo(step.start + 0.2, 9);
+      expect(labelOut?.at).toBeCloseTo(step.start + step.extra + 0.2, 9);
       expect(labelOut?.duration).toBeCloseTo(0.04, 9);
       expect(labelOut?.ease).toBe('power1.in');
     }

@@ -73,6 +73,8 @@ export interface ObjectStep {
   /** Start and length of the step, screens. */
   start: number;
   length: number;
+  /** Screens of the length that the camera's flight round the bike adds to its layer's step. */
+  extra: number;
   /** Middle of the label's hold: where the parts list jumps to. */
   hold: number;
 }
@@ -167,23 +169,26 @@ export function buildScrollPlan({
   };
 
   const stepOf = (layer: LayerId): StepPlan => plan.layerSteps[layer] ?? plan.step;
+  const { shots } = plan;
   const steps: ObjectStep[] = [];
   let cursor = plan.firstStep;
   for (const layer of DISASSEMBLY_LAYERS) {
     cursor += plan.layerGaps[layer.id] ?? 0;
-    const { length, labelIn, labelOut } = stepOf(layer.id);
+    const { length, flight, labelIn, labelOut } = stepOf(layer.id);
     for (const id of layer.objects) {
       const start = cursor;
-      const labelUp = start + (labelIn.at + labelIn.duration) * length;
+      const extra = shots?.arcs[id] === undefined ? 0 : shots.arcLength - flight.duration * length;
+      const labelUp = start + extra + (labelIn.at + labelIn.duration) * length;
       steps.push({
         id,
         layer: layer.id,
         index: steps.length,
         start,
-        length,
-        hold: (labelUp + start + (1 + labelOut.at) * length) / 2,
+        length: length + extra,
+        extra,
+        hold: (labelUp + start + extra + (1 + labelOut.at) * length) / 2,
       });
-      cursor += length;
+      cursor += length + extra;
     }
   }
   const explodedStart = cursor;
@@ -195,21 +200,23 @@ export function buildScrollPlan({
   track('hud', 0);
   tween('hud', 1, plan.hudIn.at, plan.hudIn);
 
-  /* Objects: out one step at a time, labels up while their step lasts. */
+  /*
+   * Objects: out one step at a time, labels up while their step lasts. A longer flight takes
+   * its part along; the label then keeps its own time.
+   */
   for (const step of steps) {
-    const { move, labelIn, labelOut } = stepOf(step.layer);
-    const L = step.length;
+    const { length: L, move, labelIn, labelOut } = stepOf(step.layer);
     track(amountTrack(step.id), 0);
     tween(amountTrack(step.id), 1, step.start + move.at * L, {
-      duration: move.duration * L,
+      duration: move.duration * L + step.extra,
       ease: move.ease,
     });
     track(labelTrack(step.id), 0);
-    tween(labelTrack(step.id), 1, step.start + labelIn.at * L, {
+    tween(labelTrack(step.id), 1, step.start + step.extra + labelIn.at * L, {
       duration: labelIn.duration * L,
       ease: labelIn.ease,
     });
-    tween(labelTrack(step.id), 0, step.start + L + labelOut.at * L, {
+    tween(labelTrack(step.id), 0, step.start + step.length + labelOut.at * L, {
       duration: labelOut.duration * L,
       ease: labelOut.ease,
     });
@@ -265,7 +272,6 @@ export function buildScrollPlan({
       continue;
     }
     const layerFocus = plan.focus[layer.id] ?? restFocus;
-    const { shots } = plan;
     if (shots?.keys[first.id] === undefined) {
       /* The layer's own view, its parts coming off before it (the engine fly-in). */
       const length = (plan.cameraSteps[layer.id] ?? layer.objects.length) * first.length;
@@ -279,14 +285,14 @@ export function buildScrollPlan({
       continue;
     }
     /* Close-ups: the camera flies to each part as it comes off; a part without one gets the layer's key. */
-    const { flight } = stepOf(layer.id);
+    const { length, flight } = stepOf(layer.id);
     for (const step of layerSteps) {
       const key = shots.keys[step.id];
       moveCamera(
         key ?? layerKey(layer.id),
         key === undefined ? layerFocus : (plan.focus[layer.id] ?? shots.focus),
-        step.start + flight.at * step.length,
-        { duration: flight.duration * step.length, ease: shots.ease },
+        step.start + flight.at * length,
+        { duration: flight.duration * length + step.extra, ease: shots.ease },
         shots.arcs[step.id],
       );
     }
@@ -417,6 +423,20 @@ export function reassemblyStep(plan: Pick<ScrollTimelinePlan, 'phases'>): Reasse
   };
 }
 
+/** A step longer than the rest of its layer, screens. */
+export interface LongStep {
+  from: number;
+  to: number;
+  extra: number;
+}
+
+/** The steps with a flight round the bike: they take longer, yet each is one notch. */
+export function longSteps(plan: Pick<ScrollTimelinePlan, 'steps'>): LongStep[] {
+  return plan.steps
+    .filter(({ extra }) => extra > 0)
+    .map(({ start, length, extra }) => ({ from: start, to: start + length, extra }));
+}
+
 /**
  * The steps the scroll settles on, screens, in order: the hero, the hold of each part's
  * label (where the parts list jumps), the middle of the exploded view's pause, the whole
@@ -438,21 +458,28 @@ export function scrollStops(
   ];
 }
 
-/** Phase of the scroll scene at a time, screens. */
+/** A time this close to a boundary is on it, screens: more than the rounding of a share. */
+const ON_BOUNDARY = 1e-12;
+
+/**
+ * Phase of the scroll scene at a time, screens. The scene rests exactly on the end of the
+ * reassembly, and its time comes back from a share of the scroll, rounded.
+ */
 export function phaseAt(phases: ScrollTimelinePlan['phases'], time: number): ScrollPhase {
-  if (time < phases.firstStep) {
+  const at = time + ON_BOUNDARY;
+  if (at < phases.firstStep) {
     return 'hero';
   }
-  if (time < phases.explodedStart) {
+  if (at < phases.explodedStart) {
     return 'disassembly';
   }
-  if (time < phases.reassemblyStart) {
+  if (at < phases.reassemblyStart) {
     return 'exploded';
   }
-  if (time < phases.reassemblyEnd) {
+  if (at < phases.reassemblyEnd) {
     return 'reassembly';
   }
-  return time < phases.finalEnd ? 'final' : 'assembled';
+  return at < phases.finalEnd ? 'final' : 'assembled';
 }
 
 export type TrackState = Record<TrackId, number>;
