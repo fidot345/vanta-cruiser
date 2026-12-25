@@ -77,7 +77,7 @@ function watchScripts(page: Page): string[] {
   return scripts;
 }
 
-/** A fling on the exploded view starts the reassembly, which takes its minute to the whole bike. */
+/** A fling on the exploded view starts the reassembly, which takes its half a minute to the whole bike. */
 async function toWholeBike(page: Page): Promise<void> {
   await toExploded(page);
   await page.mouse.wheel(0, 60_000);

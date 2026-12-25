@@ -1,6 +1,7 @@
 import {
   buildScrollPlan,
   orbitOfView,
+  longSteps,
   reassemblyStep,
   scrollStops,
   type ScrollTimelinePlan,
@@ -131,6 +132,7 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
               : {
                   ...SCROLL_CONFIG.snap,
                   points: scrollStops(scrollTimeline),
+                  long: longSteps(scrollTimeline),
                   reassembly: { step: reassemblyStep(scrollTimeline), ...SCROLL_CONFIG.reassembly },
                 },
           })

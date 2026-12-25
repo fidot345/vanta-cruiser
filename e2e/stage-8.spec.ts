@@ -7,7 +7,7 @@ import { DESKTOP_FRAME, READY_TIMEOUT } from './stills.ts';
  * Stage 8, the scroll of the exploded view (docs/BRIEF.md, section 1, items 3 and 4):
  * turning the exploded view with the mouse never moves the scene, a burst of the wheel on
  * the way there ends on it, and the reassembly starts only on a scroll down and runs to the
- * whole bike in its own time, a minute, never stopping halfway and never hurried.
+ * whole bike in its own time, half a minute, never stopping halfway and never hurried.
  */
 
 /** Drive-in and loading, ms, with room for slow frames. */

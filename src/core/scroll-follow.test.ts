@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   amountTrack,
   buildScrollPlan,
+  buildTrackTimeline,
+  longSteps,
   orbitOfView,
   reassemblyStep,
   scrollStops,
@@ -10,6 +12,7 @@ import { DISASSEMBLY_CONFIG } from '../config/disassembly.ts';
 import { POSTFX_CONFIG } from '../config/postfx.ts';
 import { SCROLL_CONFIG, followPace, type FollowConfig } from '../config/scroll.ts';
 import {
+  backlogOver,
   createFollower,
   heldAim,
   heldPoint,
@@ -36,6 +39,8 @@ const STOPS = scrollStops(PLAN);
 const REASSEMBLY = reassemblyStep(PLAN);
 /** The top speed of parts going home. */
 const HOMEWARD = homewardLimit(REASSEMBLY, SCROLL_CONFIG.reassembly, FOLLOW.maxSpeed);
+/** The backlog as the page counts it, the flights round the bike as ordinary steps. */
+const BACKLOG = backlogOver(longSteps(PLAN));
 /**
  * Most the speed may change from one 60 Hz frame to the next: the acceleration over the
  * frame, and one substep more on the frame that stands the scene on its target.
@@ -418,6 +423,111 @@ describe('the exploded view and the reassembly', () => {
   });
 });
 
+describe('the flights round the bike (session 31m)', () => {
+  const DEG = Math.PI / 180;
+  const { timeline, state } = buildTrackTimeline(PLAN.tracks);
+  /** Where the camera stands and which way it looks at a point of the scene. */
+  const cameraAt = (at: number): { position: number[]; look: number[] } => {
+    timeline.time(at);
+    const azimuth = state.azimuth * DEG;
+    const elevation = state.elevation * DEG;
+    const look = [
+      Math.cos(elevation) * Math.cos(azimuth),
+      Math.sin(elevation),
+      Math.cos(elevation) * Math.sin(azimuth),
+    ];
+    const target = [state.targetX, state.targetY, state.targetZ];
+    return { position: look.map((x, i) => (target[i] ?? 0) + x * state.distance), look };
+  };
+  const apart = (a: number[], b: number[]): number =>
+    Math.hypot(...a.map((x, i) => x - (b[i] ?? 0)));
+
+  /** The camera along a run of the scene: how fast it turns, °/s, and moves, m/s, each frame. */
+  function flown(target: (seconds: number) => number, from: number, up = false) {
+    const follower = createFollower(FOLLOW, from, BACKLOG);
+    const turns: number[] = [];
+    const speeds: number[] = [];
+    let before = cameraAt(from);
+    for (let frame = 1; frame <= 60 * 20; frame += 1) {
+      follower.update(target(frame / 60), 1 / 60, up ? { limit: HOMEWARD } : {});
+      const now = cameraAt(follower.position);
+      turns.push((apart(now.look, before.look) * 60) / DEG);
+      speeds.push(apart(now.position, before.position) * 60);
+      before = now;
+    }
+    return { turns, speeds };
+  }
+  /** Largest change between two frames, per second. */
+  const change = (values: number[]): number => speedJump(values) * 60;
+
+  const order = PLAN.steps.map(({ id }) => id);
+  const stopOf = (id: (typeof order)[number]): number => 1 + order.indexOf(id);
+  const flights = (['brake-front', 'brake-rear', 'primary-drive'] as const).map(
+    (id) => [id, stopOf(id)] as const,
+  );
+
+  it('turn no faster than the pull-back to the exploded view, with no jolt, either way', () => {
+    const last = stopOf('belt-drive');
+    const calm = flown(() => STOPS[last + 1] ?? 0, STOPS[last] ?? 0);
+    expect(maxOf(calm.turns)).toBeLessThan(50);
+    for (const [id, stop] of [...flights, ['belt-drive', last] as const]) {
+      const before = STOPS[stop - 1] ?? 0;
+      const there = STOPS[stop] ?? 0;
+      for (const [way, run] of [
+        ['down', flown(() => there, before)],
+        ['up', flown(() => before, there, true)],
+      ] as const) {
+        expect(maxOf(run.turns), `${id} ${way}`).toBeLessThan(maxOf(calm.turns) * 1.1);
+        expect(change(run.turns), `${id} ${way}`).toBeLessThan(80);
+        expect(change(run.speeds), `${id} ${way}`).toBeLessThan(8);
+      }
+    }
+  });
+
+  it('gather way once and lose it once: no stop and no second push half-way', () => {
+    for (const [id, stop] of flights) {
+      const { speeds } = flown(() => STOPS[stop] ?? 0, STOPS[stop - 1] ?? 0);
+      const top = speeds.indexOf(Math.max(...speeds));
+      const slips = speeds
+        .slice(1)
+        .filter((speed, i) =>
+          i + 1 <= top ? speed < (speeds[i] ?? 0) - 0.02 : speed > (speeds[i] ?? 0) + 0.02,
+        );
+      expect(slips, id).toHaveLength(0);
+    }
+  });
+
+  it('keep their time under a burst of notches and turn back softly half-way', () => {
+    for (const [id, stop] of flights) {
+      const before = STOPS[stop - 1] ?? 0;
+      const burst = flown(() => STOPS[Math.min(stop + 5, STOPS.length - 4)] ?? 0, before);
+      expect(maxOf(burst.turns), id).toBeLessThan(55);
+      for (const seconds of [1, 2, 3]) {
+        const back = flown((t) => (t < seconds ? (STOPS[stop] ?? 0) : before), before);
+        expect(maxOf(back.turns), id).toBeLessThan(55);
+        expect(change(back.turns), id).toBeLessThan(130);
+      }
+    }
+  });
+
+  it('count as one step of the backlog each, partly flown ones in part', () => {
+    const [long] = longSteps(PLAN);
+    if (long === undefined) {
+      throw new Error('no flight round the bike');
+    }
+    const { from, to, extra } = long;
+    expect(BACKLOG(from, to)).toBeCloseTo(STEP, 9);
+    expect(BACKLOG(to, from)).toBeCloseTo(STEP, 9);
+    expect(BACKLOG((from + to) / 2, to)).toBeCloseTo(STEP / 2, 9);
+    expect(BACKLOG(from - 0.3, from)).toBeCloseTo(0.3, 9);
+    expect(BACKLOG(0, PLAN.duration)).toBeCloseTo(
+      PLAN.duration - longSteps(PLAN).reduce((sum, step) => sum + step.extra, 0),
+      9,
+    );
+    expect(extra).toBeGreaterThan(0);
+  });
+});
+
 describe('the pace of parts going home', () => {
   const { start, homeStart, homeEnd, from, to } = REASSEMBLY;
   const { leadSeconds, partsSeconds, tailSeconds } = SCROLL_CONFIG.reassembly;
@@ -429,41 +539,30 @@ describe('the pace of parts going home', () => {
       positions.findIndex((position) => (b > a ? position >= at : position <= at));
     return (passed(b) - passed(a)) / 60;
   };
-  /** Every part's trip: off the bike in the disassembly, home in the reassembly. */
+  /** Every part's trip home in the reassembly. */
   const trips = PLAN.steps.map((step) => {
-    const [off, home] = PLAN.tracks[amountTrack(step.id)].steps;
-    if (off === undefined || home === undefined) {
+    const [, home] = PLAN.tracks[amountTrack(step.id)].steps;
+    if (home === undefined) {
       throw new Error(`${step.id} does not come off and go home`);
     }
-    return { off, home };
+    return { home };
   });
 
-  it('the reassembly takes its seconds, about a minute in all', () => {
+  it('the reassembly takes its seconds, about half a minute in all', () => {
     expect(Math.abs(between(reassembled, homeStart, homeEnd) - partsSeconds)).toBeLessThan(0.5);
     const total = leadSeconds + partsSeconds + tailSeconds;
+    expect(Math.abs(total - 30)).toBeLessThanOrEqual(2);
     expect(reassembled.arrived).not.toBeNull();
     expect(Math.abs((reassembled.arrived ?? 0) - total)).toBeLessThan(1.5);
     expect(reassembled.positions.at(-1)).toBe(to);
   });
 
-  it('is no faster than the disassembly: all the parts together, and each of them', () => {
-    /* The wheel turned steadily, the scene never short of steps nor behind enough to hurry. */
-    const follower = createFollower(FOLLOW);
-    const positions: number[] = [];
-    while (follower.position < from && positions.length < 60 * 120) {
-      follower.update(Math.min(follower.position + 1, from), 1 / 60);
-      positions.push(follower.position);
-    }
-    const takenApart: Run = { positions, speeds: [], arrived: null };
-    const offStart = Math.min(...trips.map(({ off }) => off.at));
-    const offEnd = Math.max(...trips.map(({ off }) => off.at + off.duration));
-    expect(between(reassembled, homeStart, homeEnd)).toBeGreaterThanOrEqual(
-      between(takenApart, offStart, offEnd),
-    );
-    for (const { off, home } of trips) {
-      expect(between(reassembled, home.at, home.at + home.duration)).toBeGreaterThan(
-        between(takenApart, off.at, off.at + off.duration),
-      );
+  it('brings each part home at least twice as slowly as a step takes one off', () => {
+    /* The layers overlap: the whole goes together sooner than apart, no part of it in a hurry. */
+    const { length, move } = DISASSEMBLY_CONFIG.full.step;
+    const off = (move.duration * length) / FOLLOW.maxSpeed;
+    for (const { home } of trips) {
+      expect(between(reassembled, home.at, home.at + home.duration)).toBeGreaterThan(2 * off);
     }
   });
 
@@ -474,7 +573,7 @@ describe('the pace of parts going home', () => {
       expect(speedJump(speeds)).toBeLessThanOrEqual(MAX_SPEED_CHANGE);
     }
     /* Up through the steps of the disassembly: forty notches at once, then a far move. */
-    const back = run(() => 0, { from: start, seconds: 70, limit: HOMEWARD, far: true });
+    const back = run(() => 0, { from: start, seconds: 90, limit: HOMEWARD, far: true });
     expect(maxOf(back.speeds)).toBeLessThanOrEqual(FOLLOW.maxSpeed + 1e-9);
     expect(speedJump(back.speeds)).toBeLessThanOrEqual(MAX_SPEED_CHANGE);
     expect(back.arrived ?? 0).toBeGreaterThan(start / FOLLOW.maxSpeed);

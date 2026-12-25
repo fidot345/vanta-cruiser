@@ -93,7 +93,8 @@ export const SCROLL_CONFIG = {
     wheelMultiplier: 1,
   },
   /*
-   * One step of the disassembly is 0.229 screen: a notch glides to the next one in 2 s,
+   * One step of the disassembly is 0.229 screen (more with a flight round the bike, which
+   * takes 4.2 s of its own): a notch glides to the next one in 2 s,
    * 0.5 s speeding up, 1 s at 0.153 screen/s (two-thirds of a step a second), 0.5 s braking.
    * A burst of notches plays the steps one after another, 1.5 s each, at that same speed; it
    * catches up only once it lags 2 screens behind (nine steps and more). After a far move
@@ -127,11 +128,12 @@ export const SCROLL_CONFIG = {
   },
   /**
    * The reassembly is one step, from the exploded view to the whole bike: a notch, a swipe or
-   * a key there starts it, more of them add nothing, and one the other way turns it back. The
-   * 35 parts come home in partsSeconds, no faster than they come off at the pace above
-   * (1.5 s a part, 53 s). The camera's start and the flash go at about the scene's own pace.
+   * a key there starts it, more of them add nothing, and one the other way turns it back. Half
+   * a minute in all, about half the time the parts take to come off. The layers overlap, so
+   * each part still glides home in 3.6 s, slower than it comes off (1.3 s). The camera's start
+   * and the flash go at about the scene's own pace.
    */
-  reassembly: { leadSeconds: 1, partsSeconds: 56, tailSeconds: 3 },
+  reassembly: { leadSeconds: 1, partsSeconds: 26, tailSeconds: 3 },
   /** A click on the parts list scrolls to the part in this long, s, with this ease. */
   jumpSeconds: 1.2,
   jumpEase: 'sine.inOut',

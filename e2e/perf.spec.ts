@@ -218,8 +218,8 @@ test('fps while scrolling the disassembly and at its heaviest frames, high at DP
   /*
    * On to the ride-off: the final screen holds the scroll until it has been up long enough
    * (src/animation/final-guard.ts), so the wheel goes on until the ride-off starts. The
-   * scene stops on the exploded view and goes through the reassembly in its own minute
-   * (src/core/scroll.ts), so the run takes ~100 s.
+   * scene stops on the exploded view and goes through the reassembly in its own time
+   * (src/core/scroll.ts), so the run takes over a minute.
    */
   while (
     (await page.locator('html').getAttribute('data-state')) !== 'outro' &&
