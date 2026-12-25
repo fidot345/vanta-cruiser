@@ -47,10 +47,20 @@ export interface StepPlan {
   length: number;
   /** Shares of the length from the start of the step: the object slides out, its label fades in. */
   move: Span;
+  /** The camera's flight to the part's close-up (shots): it lands with the part. */
+  flight: Omit<Span, 'ease'>;
+  /** The label waits for the part to stop: it starts where `move` ends, or later. */
   labelIn: Span;
   /** The label fades out from the end of the step (the start of the next one), share of the length. */
   labelOut: Span;
 }
+
+/**
+ * Half-way point of a flight between the two sides of the bike. The camera passes in front of
+ * it; here it is this far from its look-at point and this high above it, clear of the parts
+ * that hang ahead of the bike.
+ */
+export type FlightArc = Pick<OrbitKey, 'distance' | 'elevation'>;
 
 /**
  * Close-ups of the disassembly: as each part comes off, the camera flies to it, the part in
@@ -59,9 +69,8 @@ export interface StepPlan {
 export interface ShotPlan {
   /** The camera of each part; a part without one gets its layer's key (cameras). */
   keys: Readonly<Partial<Record<ObjectId, OrbitKey>>>;
-  /** The flight to a part: from `lead` × its step before the step starts, for `duration` × it. */
-  lead: number;
-  duration: number;
+  /** Flights that change sides of the bike, by the part they go to. */
+  arcs: Readonly<Partial<Record<ObjectId, FlightArc>>>;
   ease: EaseName;
   /** Depth of field on a part's close-up: shallow enough to soften what is behind it. */
   focus: FocusKey;
@@ -147,11 +156,16 @@ export interface ScrollPlan {
     /** One object's travel home, and the stagger inside a layer. */
     move: Span;
     stagger: number;
-    /** The camera flies from the exploded view back to the hero view. */
+    /**
+     * The view the parts come home in: all of them inside the frame and clear of the parts
+     * list. Null: the camera stays in the exploded view.
+     */
+    wide: { key: OrbitKey; move: Span } | null;
+    /** The camera flies in to the hero view; from the last landing, once nothing hangs far out. */
     camera: Span;
     /** Headlight flash once the bike is whole (shares after the last landing). */
     flash: { rise: Span; fall: Span } | null;
-    /** The parts list fades out after the last landing. */
+    /** The parts list fades out; from the last landing, clear of the camera's way in. */
     hudOut: Span;
     /** Still time at the end of the track, after the final screen. */
     tail: number;
@@ -262,11 +276,15 @@ export const DISASSEMBLY_LAYERS: readonly { id: LayerId; objects: readonly Objec
   },
 ];
 
-/** The engine layer's steps as stage 5 set them: its fly-in is kept as it was (stage 5b). */
+/**
+ * The engine layer's steps: the parts and the fly-in move as stage 5 set them; the label waits
+ * for the part to stop.
+ */
 const ENGINE_STEP: StepPlan = {
   length: 0.2,
   move: { at: 0, duration: 0.8, ease: 'power2.inOut' },
-  labelIn: { at: 0.2, duration: 0.3, ease: 'power2.out' },
+  flight: { at: -0.05, duration: 0.85 },
+  labelIn: { at: 0.8, duration: 0.08, ease: 'power2.out' },
   labelOut: { at: 0, duration: 0.2, ease: 'power1.in' },
 };
 
@@ -282,11 +300,12 @@ const shot = (
 
 /**
  * Disassembly, exploded view and reassembly (BRIEF section 1 items 2–4). The disassembly
- * takes 8 screens, one step per object. As each part comes off the camera flies to it,
- * circling the right side of the bike, and the depth of field softens what is behind it;
- * the frame is shown whole, then the camera flies in on the engine as in stage 5. The
- * exploded view pulls back and holds for 1.5 screens; the reassembly glides the layers home
- * over 3.2 screens.
+ * takes 8 screens, one step per object. As each part comes off the camera flies to it and the
+ * depth of field softens what is behind it; the frame is shown whole, then the camera flies in
+ * on the engine as in stage 5. It circles the right side of the bike and goes round the front
+ * to the left one only for the parts that sit there (the front brake, the primary and the
+ * belt drive), where the bike would hide them. The exploded view pulls back and holds for 1.5
+ * screens; the reassembly glides the layers home over 3.2 screens.
  */
 export const DISASSEMBLY_CONFIG = {
   full: {
@@ -294,14 +313,15 @@ export const DISASSEMBLY_CONFIG = {
     hudIn: { at: 0.1, duration: 0.3, ease: 'sine.inOut' },
     firstStep: 0.3,
     /*
-     * The part and the camera travel together (shots below) and settle for the last 0.15 of
-     * the step while the label is up. The slide starts a little before the step, as the
-     * previous label goes, so it is long and soft.
+     * The part and the camera travel together and settle; only then the label fades in, for
+     * the last quarter of the step. The slide starts a little before the step, as the previous
+     * label goes, so it is long and soft.
      */
     step: {
       length: 0.229,
       move: { at: -0.1, duration: 0.85, ease: 'sine.inOut' },
-      labelIn: { at: 0.45, duration: 0.25, ease: 'sine.out' },
+      flight: { at: -0.1, duration: 0.85 },
+      labelIn: { at: 0.75, duration: 0.08, ease: 'sine.out' },
       labelOut: { at: -0.1, duration: 0.2, ease: 'sine.in' },
     },
     layerSteps: { engine: ENGINE_STEP },
@@ -347,8 +367,8 @@ export const DISASSEMBLY_CONFIG = {
         fork: shot(70, 6, 3.2, 1.06, 0.64, 0),
         'triple-clamps': shot(74, 10, 2.5, 0.47, 1.08, 0.03),
         'fender-front': shot(66, 8, 2.5, 1.72, 1, 0),
-        /** Further round the front than the fender's view, so the front wheel does not hide it. */
-        'brake-front': shot(45, 8, 2.4, 1.74, 0.32, -0.67),
+        /* On the left side of the bike. */
+        'brake-front': shot(-50, 8, 2.4, 1.74, 0.4, -0.67),
         'brake-rear': shot(82, 8, 2.4, -1.68, 0.32, 0.49),
         'fender-rear': shot(96, 12, 2.6, -1.09, 1.08, 0),
         'tail-light': shot(104, 10, 2.3, -1.96, 0.89, 0),
@@ -356,9 +376,15 @@ export const DISASSEMBLY_CONFIG = {
         'rear-shock': shot(110, 30, 2.5, -0.34, 0.46, -0.49),
         'lower-fairing': shot(90, 8, 2.4, 0.76, 0.37, 0),
         footpegs: shot(94, 12, 2.6, 0.42, 0.28, 0),
+        /* On the left side too, off the engine's own view. */
+        'primary-drive': shot(-60, 8, 2.05, -0.2, 0.42, -0.57),
+        'belt-drive': shot(-66, 8, 2.2, -0.62, 0.34, -0.72),
       },
-      lead: 0.1,
-      duration: 0.85,
+      arcs: {
+        'brake-front': { distance: 3.4, elevation: 14 },
+        'brake-rear': { distance: 4.6, elevation: 18 },
+        'primary-drive': { distance: 4.6, elevation: 18 },
+      },
       ease: 'sine.inOut',
       focus: { focusRange: 1.4, bokehScale: 2.4 },
     },
@@ -384,18 +410,31 @@ export const DISASSEMBLY_CONFIG = {
       hold: 0.9,
       orbitFade: 0.15,
     },
-    /* Each layer glides home as the previous one lands; the camera returns with them. */
+    /*
+     * Each layer glides home as the previous one lands. The wheels come last and hang furthest
+     * out, so the camera keeps its distance until they are home and only then flies in.
+     */
     reassembly: {
       lead: 0.15,
       layerLength: 0.36,
       move: { at: 0, duration: 0.36, ease: 'sine.inOut' },
       stagger: 0.03,
-      camera: { at: 0, duration: 2.7, ease: 'sine.inOut' },
+      wide: {
+        key: {
+          azimuth: 46,
+          elevation: 8,
+          distance: 6.8,
+          target: { x: 0.12, y: 0.95, z: -0.07 },
+          fov: FOV,
+        },
+        move: { at: 0, duration: 2.5, ease: 'sine.inOut' },
+      },
+      camera: { at: 0, duration: 0.45, ease: 'sine.inOut' },
       flash: {
         rise: { at: 0, duration: 0.03, ease: 'power2.out' },
         fall: { at: 0.03, duration: 0.3, ease: 'power3.out' },
       },
-      hudOut: { at: 0.15, duration: 0.3, ease: 'sine.inOut' },
+      hudOut: { at: 0, duration: 0.25, ease: 'sine.inOut' },
       tail: 0.45,
     },
     /*
@@ -431,7 +470,8 @@ export const DISASSEMBLY_CONFIG = {
     step: {
       length: 0.2,
       move: { at: 0, duration: 0.8, ease: 'power1.inOut' },
-      labelIn: { at: 0.2, duration: 0.3, ease: 'none' },
+      flight: { at: 0, duration: 0.8 },
+      labelIn: { at: 0.8, duration: 0.08, ease: 'none' },
       labelOut: { at: 0, duration: 0.2, ease: 'none' },
     },
     layerSteps: {},
@@ -454,9 +494,10 @@ export const DISASSEMBLY_CONFIG = {
       layerLength: 0.22,
       move: { at: 0, duration: 0.16, ease: 'power1.inOut' },
       stagger: 0.012,
-      camera: { at: 0, duration: 1.55, ease: 'sine.inOut' },
+      wide: null,
+      camera: { at: 0, duration: 0.4, ease: 'sine.inOut' },
       flash: null,
-      hudOut: { at: 0.15, duration: 0.25, ease: 'none' },
+      hudOut: { at: 0, duration: 0.2, ease: 'none' },
       tail: 0.45,
     },
     /*
@@ -514,10 +555,30 @@ export const DISASSEMBLY_CONFIG = {
     restDeg: 1e-4,
   },
   /**
-   * Parts whose right and left sides share their meshes: the middle of such a part is in the
-   * air between them, so the dot of its callout sits on the assembly point instead.
+   * Parts whose middle is in the air (between two sides, inside a loop) or behind another part:
+   * the dot of the callout sits on the assembly point instead, a point of the part's surface
+   * (src/config/explode.ts).
    */
-  dotOnPoint: ['handlebar', 'controls'],
+  dotOnPoint: [
+    'axles-hubs',
+    'seat',
+    'handlebar',
+    'controls',
+    'mirrors',
+    'cables',
+    'exhaust-headers',
+    'mufflers',
+    'fork',
+    'triple-clamps',
+    'brake-front',
+    'brake-rear',
+    'fender-rear',
+    'swingarm',
+    'footpegs',
+    'frame',
+    'primary-drive',
+    'belt-drive',
+  ],
   callout: {
     rise: 70,
     maxRise: 240,

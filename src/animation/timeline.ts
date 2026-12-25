@@ -3,6 +3,7 @@ import type { ObjectId } from '../bike/object-ids.ts';
 import { CAMERA_CONFIG, type CameraViewId } from '../config/camera.ts';
 import {
   DISASSEMBLY_LAYERS,
+  type FlightArc,
   type FocusKey,
   type LayerId,
   type OrbitKey,
@@ -170,7 +171,7 @@ export function buildScrollPlan({
   let cursor = plan.firstStep;
   for (const layer of DISASSEMBLY_LAYERS) {
     cursor += plan.layerGaps[layer.id] ?? 0;
-    const { length, labelIn } = stepOf(layer.id);
+    const { length, labelIn, labelOut } = stepOf(layer.id);
     for (const id of layer.objects) {
       const start = cursor;
       const labelUp = start + (labelIn.at + labelIn.duration) * length;
@@ -180,7 +181,7 @@ export function buildScrollPlan({
         index: steps.length,
         start,
         length,
-        hold: (labelUp + start + length) / 2,
+        hold: (labelUp + start + (1 + labelOut.at) * length) / 2,
       });
       cursor += length;
     }
@@ -225,9 +226,24 @@ export function buildScrollPlan({
   }
   track('focusRange', restFocus.focusRange);
   track('bokehScale', restFocus.bokehScale);
-  const moveCamera = (key: OrbitKey, focus: FocusKey, at: number, span: Omit<Span, 'at'>) => {
+  const moveCamera = (
+    key: OrbitKey,
+    focus: FocusKey,
+    at: number,
+    span: Omit<Span, 'at'>,
+    arc: Partial<FlightArc> = {},
+  ) => {
+    const bends: Partial<Record<CameraTrack, number>> = arc;
     for (const [id, value] of Object.entries(cameraValues(key)) as [CameraTrack, number][]) {
-      tween(id, value, at, span);
+      const bend = bends[id];
+      if (bend === undefined) {
+        tween(id, value, at, span);
+      } else {
+        /* Out to the middle of the arc and in from it; the other tracks sail on through it. */
+        const half = { duration: span.duration / 2, ease: span.ease };
+        tween(id, bend, at, half);
+        tween(id, value, at + half.duration, half);
+      }
     }
     tween('focusRange', focus.focusRange, at, span);
     tween('bokehScale', focus.bokehScale, at, span);
@@ -250,25 +266,30 @@ export function buildScrollPlan({
     }
     const layerFocus = plan.focus[layer.id] ?? restFocus;
     const { shots } = plan;
-    if (shots !== null && layerSteps.some((step) => shots.keys[step.id] !== undefined)) {
-      /* Close-ups: the camera flies to each part as it comes off; a part without one gets the layer's key. */
-      for (const step of layerSteps) {
-        const key = shots.keys[step.id];
-        moveCamera(
-          key ?? layerKey(layer.id),
-          key === undefined ? layerFocus : shots.focus,
-          step.start - shots.lead * step.length,
-          { duration: shots.duration * step.length, ease: shots.ease },
-        );
-      }
+    if (shots?.keys[first.id] === undefined) {
+      /* The layer's own view, its parts coming off before it (the engine fly-in). */
+      const length = (plan.cameraSteps[layer.id] ?? layer.objects.length) * first.length;
+      const at = Math.max(first.start - plan.cameraLead, 0);
+      moveCamera(layerKey(layer.id), layerFocus, at, {
+        duration: first.start + length - plan.cameraLead - at,
+        ease: plan.cameraEase,
+      });
+    }
+    if (shots === null || !layerSteps.some((step) => shots.keys[step.id] !== undefined)) {
       continue;
     }
-    const length = (plan.cameraSteps[layer.id] ?? layer.objects.length) * first.length;
-    const at = Math.max(first.start - plan.cameraLead, 0);
-    moveCamera(layerKey(layer.id), layerFocus, at, {
-      duration: first.start + length - plan.cameraLead - at,
-      ease: plan.cameraEase,
-    });
+    /* Close-ups: the camera flies to each part as it comes off; a part without one gets the layer's key. */
+    const { flight } = stepOf(layer.id);
+    for (const step of layerSteps) {
+      const key = shots.keys[step.id];
+      moveCamera(
+        key ?? layerKey(layer.id),
+        key === undefined ? layerFocus : (plan.focus[layer.id] ?? shots.focus),
+        step.start + flight.at * step.length,
+        { duration: flight.duration * step.length, ease: shots.ease },
+        shots.arcs[step.id],
+      );
+    }
   }
   moveCamera(
     plan.exploded.camera ?? overviewKey,
@@ -306,7 +327,11 @@ export function buildScrollPlan({
       reassembly.move.duration;
     lastLanding = Math.max(lastLanding, landing);
   }
-  moveCamera(hero, restFocus, reassemblyStart + reassembly.camera.at, reassembly.camera);
+  if (reassembly.wide !== null) {
+    const { key, move } = reassembly.wide;
+    moveCamera(key, restFocus, reassemblyStart + move.at, move);
+  }
+  moveCamera(hero, restFocus, lastLanding + reassembly.camera.at, reassembly.camera);
   let reassemblyEnd = lastLanding + reassembly.hudOut.at + reassembly.hudOut.duration;
   tween('hud', 0, lastLanding + reassembly.hudOut.at, reassembly.hudOut);
   if (reassembly.flash !== null) {

@@ -65,10 +65,13 @@ describe('studio lights', () => {
     full.cameras.engine.azimuth,
     full.exploded.camera.azimuth - orbit.maxAzimuth,
     full.exploded.camera.azimuth + orbit.maxAzimuth,
-    ...Object.values(full.shots.keys).map((key) => key.azimuth),
+    /* But for the close-ups of the parts on the left, which face the accent lights. */
+    ...Object.values(full.shots.keys)
+      .map((key) => key.azimuth)
+      .filter((azimuth) => azimuth > 0),
   ];
 
-  it('set the accent lights on the left, behind the parts for every camera of the scroll scene', () => {
+  it('set the accent lights on the left, behind the parts for every camera on the right', () => {
     for (const light of accents) {
       expect(light.position.z).toBeLessThan(assembled.min.z - 2);
     }
