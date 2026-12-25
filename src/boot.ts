@@ -116,7 +116,7 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
     /*
      * Reduced motion: the scene shows the scroll as it is, with no glide and no settling.
      * Otherwise the reassembly is one step, from the exploded view to the whole bike, that
-     * the scene glides through in its own time.
+     * the scene glides through in its own time, whatever the wheel does.
      */
     source =
       scrollAt === null
@@ -131,7 +131,7 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
               : {
                   ...SCROLL_CONFIG.snap,
                   points: scrollStops(scrollTimeline),
-                  glide: { ...reassemblyStep(scrollTimeline), ...SCROLL_CONFIG.reassembly },
+                  reassembly: { step: reassemblyStep(scrollTimeline), ...SCROLL_CONFIG.reassembly },
                 },
           })
         : frozenScroll(scrollAt);

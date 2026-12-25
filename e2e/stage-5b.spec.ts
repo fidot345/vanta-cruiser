@@ -5,6 +5,7 @@ import { DISASSEMBLY_CONFIG } from '../src/config/disassembly.ts';
 import { LIGHT_STUDIO_CONFIG } from '../src/config/studio.ts';
 import { OBJECT_SPECS } from '../src/data/specs.ts';
 import type { ObjectId } from '../src/bike/object-ids.ts';
+import { wheelOn } from './scroll-moves.ts';
 import { SCROLL_PLANS, holdShare } from './scroll-plan.ts';
 import {
   DESKTOP_FRAME,
@@ -178,8 +179,7 @@ async function scrollToEnd(page: Page): Promise<void> {
     (await html(page).getAttribute('data-state')) !== 'outro' &&
     Date.now() - started < 90_000
   ) {
-    await page.mouse.wheel(0, 1500);
-    await page.waitForTimeout(60);
+    await wheelOn(page, 1500);
   }
   expect(await phase(page)).toBe('assembled');
 }

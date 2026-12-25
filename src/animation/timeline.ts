@@ -87,6 +87,9 @@ export interface ScrollTimelinePlan {
     explodedStart: number;
     holdStart: number;
     reassemblyStart: number;
+    /** The first part of the reassembly leaves for the bike; the last one is home. */
+    homeStart: number;
+    homeEnd: number;
     /** The bike is whole and the flash is over: the final screen starts. */
     reassemblyEnd: number;
     /** The final screen's text is fully up from finalHold to finalHoldEnd. */
@@ -284,6 +287,7 @@ export function buildScrollPlan({
   /* Reassembly: layers in reverse order, each gliding home as the one before lands. */
   const { reassembly } = plan;
   track('flash', 0);
+  const homeStart = reassemblyStart + reassembly.lead + reassembly.move.at;
   let lastLanding = reassemblyStart;
   for (const [j, layer] of [...DISASSEMBLY_LAYERS].reverse().entries()) {
     const start = reassemblyStart + reassembly.lead + j * reassembly.layerLength;
@@ -350,6 +354,8 @@ export function buildScrollPlan({
       explodedStart,
       holdStart,
       reassemblyStart,
+      homeStart,
+      homeEnd: lastLanding,
       reassemblyEnd,
       finalHold,
       finalHoldEnd,
@@ -358,17 +364,32 @@ export function buildScrollPlan({
   };
 }
 
-/**
- * The reassembly as one step of the scroll, screens: from the middle of the exploded view's
- * pause to the whole bike with the flash over. The layers overlap and the camera flies in one
- * move, so no point inside it is a resting frame.
- */
-export function reassemblyStep(plan: Pick<ScrollTimelinePlan, 'phases'>): {
+/** The reassembly as one step of the scroll, screens. */
+export interface ReassemblyStep {
+  /** Where the exploded view rests: the middle of its pause. */
   from: number;
+  /** The end of the pause; from `from` to here every frame is the same. */
+  start: number;
+  /** The first part leaves for the bike; the last one is home. */
+  homeStart: number;
+  homeEnd: number;
+  /** The whole bike, the flash over. */
   to: number;
-} {
-  const { holdStart, reassemblyStart, reassemblyEnd } = plan.phases;
-  return { from: (holdStart + reassemblyStart) / 2, to: reassemblyEnd };
+}
+
+/**
+ * The reassembly as one step of the scroll, from the exploded view to the whole bike. The
+ * layers overlap and the camera flies in one move, so no point inside it is a resting frame.
+ */
+export function reassemblyStep(plan: Pick<ScrollTimelinePlan, 'phases'>): ReassemblyStep {
+  const { holdStart, reassemblyStart, homeStart, homeEnd, reassemblyEnd } = plan.phases;
+  return {
+    from: (holdStart + reassemblyStart) / 2,
+    start: reassemblyStart,
+    homeStart,
+    homeEnd,
+    to: reassemblyEnd,
+  };
 }
 
 /**

@@ -61,7 +61,8 @@ test('the wheel takes the bike apart with callouts and the list; scrolling up sh
   await expect(current).toContainText('Engine block');
   await expect(page.locator('.callout').filter({ hasText: 'Engine block' })).toBeVisible();
 
-  await page.mouse.wheel(0, -40_000);
+  /* By the wheel the parts go home one step at a time (stage-17.spec.ts); Home goes at once. */
+  await page.keyboard.press('Home');
   await expect.poll(() => phase(page), { timeout: 8000 }).toBe('hero');
   await expect(title).toBeVisible();
   await expect(list).toBeHidden();

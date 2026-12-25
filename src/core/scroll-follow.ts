@@ -1,14 +1,22 @@
-import type { FollowConfig } from '../config/scroll.ts';
+import type { ReassemblyStep } from '../animation/timeline.ts';
+import type { FollowConfig, ReassemblyConfig } from '../config/scroll.ts';
+
+/** Top speed of the scene at a position, screens/s. */
+export type SpeedLimit = (position: number) => number;
+
+export interface FollowInput {
+  /** A far move (the keys, a finger, a fling of the wheel) moved the target this frame. */
+  far?: boolean;
+  /** The parts are going home: this top speed instead of the scene's own, no backlog made up. */
+  limit?: SpeedLimit | undefined;
+}
 
 export interface Follower {
   /** Position, screens of the scene, and speed, screens/s. */
   readonly position: number;
   readonly velocity: number;
-  /**
-   * Moves towards the target over the frame; returns the new position. `far`: a far move
-   * (the keys, the scrollbar, a fling of the wheel) moved the target this frame.
-   */
-  update: (target: number, dtSeconds: number, far?: boolean) => number;
+  /** Moves towards the target over the frame; returns the new position. */
+  update: (target: number, dtSeconds: number, input?: FollowInput) => number;
   /** Shows a position moved from outside (a jump under way); its speed comes from the move. */
   track: (position: number, dtSeconds: number) => void;
   /** Stands still at a position. */
@@ -21,7 +29,7 @@ export interface Follower {
  * without overshooting it. A target that reverses mid-way is met by braking, never by a
  * sudden stop. A backlog of the wheel (notches, the touchpad) is made up only past
  * catchUpAfter; after a far move it is made up until the last farCatchUpAfter, which goes at
- * the scene's own pace.
+ * the scene's own pace. Under a limit no backlog is made up, however long.
  */
 export function createFollower(config: FollowConfig, position = 0): Follower {
   let x = position;
@@ -29,15 +37,22 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
   /** A far move is being made up. */
   let far = false;
 
-  const step = (target: number, h: number): void => {
+  const step = (target: number, h: number, limit: SpeedLimit | undefined): void => {
     const d = target - x;
     if (d === 0 && v === 0) {
       return;
     }
     const distance = Math.abs(d);
     const after = far ? config.farCatchUpAfter : config.catchUpAfter;
-    const cap = config.maxSpeed + Math.max(0, distance - after) / config.catchUpSeconds;
-    const acceleration = (config.acceleration * cap) / config.maxSpeed;
+    const cap =
+      limit?.(x) ?? config.maxSpeed + Math.max(0, distance - after) / config.catchUpSeconds;
+    /*
+     * The acceleration grows with the speed it has to deal with: the top speed of a backlog,
+     * and what is left of one when the scene is turned back or comes under a limit.
+     */
+    const left = limit !== undefined || v * d < 0 ? Math.abs(v) : 0;
+    const acceleration =
+      (config.acceleration * Math.max(cap, left, config.maxSpeed)) / config.maxSpeed;
     const change = acceleration * h;
     /*
      * The fastest speed from which braking by `change` a substep still stops on the target
@@ -50,8 +65,9 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
     const wanted = Math.sign(d) * Math.min(cap, stopping);
     v += Math.min(Math.max(wanted - v, -change), change);
     const next = x + v * h;
-    /* Arrived at a crawl: stand on the target. */
-    if ((target - next) * d <= 0 && Math.abs(v) <= change * (1 + 1e-9)) {
+    /* Arrived at a crawl: stand on the target. Under a limit the scene never goes past it. */
+    const crawls = limit !== undefined || Math.abs(v) <= change * (1 + 1e-9);
+    if ((target - next) * d <= 0 && crawls) {
       x = target;
       v = 0;
       return;
@@ -69,15 +85,13 @@ export function createFollower(config: FollowConfig, position = 0): Follower {
     get velocity() {
       return v;
     },
-    update: (target, dtSeconds, farMove = false) => {
-      if (farMove) {
-        far = true;
-      }
+    update: (target, dtSeconds, { far: farMove = false, limit } = {}) => {
+      far = limit === undefined && (far || farMove);
       const dt = clampFrame(dtSeconds);
       if (dt > 0) {
         const count = Math.ceil(dt / config.substepSeconds - 1e-9);
         for (let i = 0; i < count; i += 1) {
-          step(target, dt / count);
+          step(target, dt / count, limit);
         }
       }
       /* Made up: from here on, as for any backlog (the top speed is the same either way). */
@@ -159,58 +173,83 @@ export function notchTarget(
   return reached ?? nextPoint(points, at, direction, tolerance) ?? free;
 }
 
-/** One step between two points that glides in its own time (the reassembly), screens. */
-export interface GlideStep {
-  from: number;
-  to: number;
-}
-
-export interface Aim {
-  /** Where the scroll target goes, screens. */
-  to: number;
-  /** The scene glides there in the step's own time instead of following the target. */
-  glide: boolean;
-}
-
 /**
- * Where input takes the scroll target round the glided step, with the scene at `scene`.
- * The wheel (`wheel`) does not take the scene into the step or across it: a target past the
- * end the scene has yet to reach stops on that end, so a burst of notches on the way to the
- * exploded view ends there, and so does one on the way back to the whole bike. From an end
- * or from inside the step, a target at or past an end is a glide to that end. Anything else
- * is left as it is.
+ * Where the scene may go for a scroll target on the far side of the reassembly: a burst of
+ * the wheel or a swipe on the way to the exploded view ends there, and so does one on the way
+ * back to the whole bike. Past that end the scene goes only by the reassembly itself
+ * (reassemblyEnd). Any other target is left as it is.
  */
-export function aimAround(
-  step: GlideStep,
+export function heldAim(
+  step: ReassemblyStep,
   scene: number,
-  to: number,
-  wheel: boolean,
+  target: number,
   tolerance: number,
-): Aim {
-  const { from, to: end } = step;
-  if (wheel && scene < from - tolerance && to > from + tolerance) {
-    return { to: from, glide: false };
+): number {
+  if (scene <= step.from + tolerance && target > step.from + tolerance) {
+    return step.from;
   }
-  if (wheel && scene > end + tolerance && to < end - tolerance) {
-    return { to: end, glide: false };
+  if (scene >= step.to - tolerance && target < step.to - tolerance) {
+    return step.to;
   }
-  const onStep = scene >= from - tolerance && scene <= end + tolerance;
-  if (onStep && scene < end - tolerance && to >= end - tolerance) {
-    return { to: end, glide: true };
-  }
-  if (onStep && scene > from + tolerance && to <= from + tolerance) {
-    return { to: from, glide: true };
-  }
-  return { to, glide: false };
+  return target;
 }
 
 /**
- * Seconds of a glide from `start` to `end` within the glided step: the whole step takes
- * `seconds`, a part of it its share.
+ * The end of the reassembly that input in `direction` takes the scene to, from the other end
+ * or from anywhere on the way; null when the scene is not there or the input leads away.
  */
-export function glideSeconds(step: GlideStep, seconds: number, start: number, end: number): number {
-  const span = Math.abs(step.to - step.from);
-  return span > 0 ? (seconds * Math.abs(end - start)) / span : 0;
+export function reassemblyEnd(
+  step: ReassemblyStep,
+  scene: number,
+  direction: number,
+  tolerance: number,
+): number | null {
+  const { from, to } = step;
+  if (scene < from - tolerance || scene > to + tolerance) {
+    return null;
+  }
+  if (direction > 0 && scene < to - tolerance) {
+    return to;
+  }
+  return direction < 0 && scene > from + tolerance ? from : null;
+}
+
+/**
+ * Whether input in `direction` turns the scene back while the parts go home through the steps
+ * of the disassembly: the scene is on its way up to a target, and the visitor scrolls down.
+ */
+export function turnsBack(
+  step: ReassemblyStep,
+  scene: number,
+  target: number,
+  direction: number,
+  tolerance: number,
+): boolean {
+  return direction > 0 && scene <= step.from + tolerance && target < scene - tolerance;
+}
+
+/**
+ * Top speed of the scene while the parts go home, either way: each part of the reassembly in
+ * its own seconds, and `pace` through the steps of the disassembly.
+ */
+export function homewardLimit(
+  step: ReassemblyStep,
+  seconds: ReassemblyConfig,
+  pace: number,
+): SpeedLimit {
+  const { start, homeStart, homeEnd, to } = step;
+  const lead = (homeStart - start) / seconds.leadSeconds;
+  const parts = (homeEnd - homeStart) / seconds.partsSeconds;
+  const tail = (to - homeEnd) / seconds.tailSeconds;
+  return (at) => {
+    if (at < start || at > to) {
+      return pace;
+    }
+    if (at < homeStart) {
+      return lead;
+    }
+    return at < homeEnd ? parts : tail;
+  };
 }
 
 /**

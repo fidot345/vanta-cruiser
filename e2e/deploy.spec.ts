@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import vercel from '../vercel.json' with { type: 'json' };
 import { COPY } from '../src/data/copy.ts';
+import { wheelOn } from './scroll-moves.ts';
 import { DESKTOP_FRAME, READY_TIMEOUT } from './stills.ts';
 
 /**
@@ -101,8 +102,7 @@ for (const tier of ['high', 'low'] as const) {
     const started = Date.now();
     while ((await html(page).getAttribute('data-state')) !== 'outro') {
       expect(Date.now() - started).toBeLessThan(150_000);
-      await page.mouse.wheel(0, 1200);
-      await page.waitForTimeout(60);
+      await wheelOn(page, 1200);
     }
     await expect(html(page)).toHaveAttribute('data-state', 'intro', { timeout: 30_000 });
     await expect(html(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
