@@ -25,6 +25,8 @@ import {
 } from './timeline.ts';
 
 const HERO = orbitOfView(DISASSEMBLY_CONFIG.heroView);
+/** Parts on the bike's left side, away from the hero view: the camera flies round to them. */
+const LEFT_SIDE: readonly ObjectId[] = ['brake-front', 'primary-drive', 'belt-drive'];
 const build = (plan: ScrollPlan): ScrollTimelinePlan =>
   buildScrollPlan({
     plan,
@@ -180,6 +182,61 @@ describe('scroll plan', () => {
     }
   });
 
+  it('shows a callout only while its part stands still off the bike, either way of the scroll', () => {
+    for (const [name, plan] of Object.entries(PLANS)) {
+      const at = player(plan);
+      for (const step of plan.steps) {
+        const [move] = plan.tracks[amountTrack(step.id)].steps;
+        const [labelIn, labelOut] = plan.tracks[labelTrack(step.id)].steps;
+        if (move === undefined || labelIn === undefined || labelOut === undefined) {
+          throw new Error(`${step.id} does not come off or has no label`);
+        }
+        const where = `${name} ${step.id}`;
+        expect(labelIn.at, where).toBeGreaterThanOrEqual(move.at + move.duration - 1e-9);
+        for (let i = 0; i <= 40; i += 1) {
+          const state = at(step.start + (1.4 * step.length * i) / 40);
+          if (state[labelTrack(step.id)] > 0) {
+            expect(state[amountTrack(step.id)], where).toBeCloseTo(1, 5);
+          }
+        }
+        /* The camera has landed too (off the frame, the slow start of the engine fly-in is on). */
+        const held = at(step.hold);
+        const before = at(labelIn.at);
+        for (const id of CAMERA_TRACKS) {
+          expect(Math.abs(before[id] - held[id]), `${where} ${id}`).toBeLessThan(0.2);
+        }
+      }
+    }
+  });
+
+  it('goes to the left side of the bike for the parts there and nowhere else', () => {
+    const at = player(PLANS.full);
+    for (const step of PLANS.full.steps) {
+      const { azimuth } = at(step.hold);
+      if (LEFT_SIDE.includes(step.id)) {
+        expect(azimuth, step.id).toBeLessThan(-30);
+        expect(azimuth, step.id).toBeGreaterThan(-90);
+      } else {
+        expect(azimuth, step.id).toBeGreaterThan(20);
+      }
+    }
+    /* Reduced motion has no flights round the bike. */
+    expect(PLANS.reduced.tracks.azimuth.steps).toHaveLength(0);
+  });
+
+  it('keeps the camera back while the parts go home, and flies in to the hero after the last one', () => {
+    for (const [name, plan] of Object.entries(PLANS)) {
+      const at = player(plan);
+      const { reassemblyStart, homeEnd, reassemblyEnd } = plan.phases;
+      const start = at(reassemblyStart).distance;
+      for (let i = 0; i <= 40; i += 1) {
+        const { distance } = at(reassemblyStart + ((homeEnd - reassemblyStart) * i) / 40);
+        expect(distance, name).toBeGreaterThanOrEqual(start - 1e-6);
+      }
+      expect(at(reassemblyEnd).distance, name).toBeCloseTo(HERO.distance, 5);
+    }
+  });
+
   it('shows one callout at a time, and the parts list only while the scene runs', () => {
     for (const plan of Object.values(PLANS)) {
       const at = player(plan);
@@ -201,7 +258,9 @@ describe('scroll plan', () => {
     const at = player(plan);
     const { shots, focus } = DISASSEMBLY_CONFIG.full;
     const keys: Partial<Record<ObjectId, OrbitKey>> = shots.keys;
-    const shown = plan.steps.filter((step) => step.layer !== 'engine' && step.id !== 'frame');
+    const shown = plan.steps.filter((step) =>
+      step.layer === 'engine' ? LEFT_SIDE.includes(step.id) : step.id !== 'frame',
+    );
     expect(Object.keys(keys).sort()).toEqual(shown.map((step) => step.id).sort());
     for (const step of shown) {
       const key = keys[step.id];
@@ -221,8 +280,9 @@ describe('scroll plan', () => {
       for (const id of CAMERA_TRACKS) {
         expect(state[id], `${step.id} ${id}`).toBeCloseTo(values[id], 9);
       }
-      expect(state.focusRange, step.id).toBe(shots.focus.focusRange);
-      expect(state.bokehScale, step.id).toBe(shots.focus.bokehScale);
+      const { focusRange, bokehScale } = step.layer === 'engine' ? focus.engine : shots.focus;
+      expect(state.focusRange, step.id).toBe(focusRange);
+      expect(state.bokehScale, step.id).toBe(bokehScale);
     }
     /* A slight blur: shallower than at rest, far softer than the engine's. */
     expect(shots.focus.focusRange).toBeLessThan(POSTFX_CONFIG.dof.focusRange);
@@ -234,11 +294,16 @@ describe('scroll plan', () => {
     const plan = PLANS.full;
     const at = player(plan);
     const { cameras, shots, focus } = DISASSEMBLY_CONFIG.full;
+    const keys: Partial<Record<ObjectId, OrbitKey>> = shots.keys;
     const closest = Math.min(
       cameras.chassis.distance,
-      ...Object.values(shots.keys).map((key) => key.distance),
+      ...plan.steps
+        .filter((step) => step.layer !== 'engine')
+        .flatMap(({ id }) => (keys[id] === undefined ? [] : [keys[id].distance])),
     );
-    const engine = plan.steps.filter((step) => step.layer === 'engine');
+    const engine = plan.steps.filter(
+      (step) => step.layer === 'engine' && !LEFT_SIDE.includes(step.id),
+    );
     for (const step of engine.slice(1)) {
       const state = at(step.hold);
       expect(state.distance).toBeCloseTo(cameras.engine.distance, 9);
@@ -265,8 +330,8 @@ describe('scroll plan', () => {
       expect(out?.duration).toBeCloseTo(0.16, 9);
       expect(out?.ease).toBe('power2.inOut');
       const [labelIn, labelOut] = steps(labelTrack(step.id));
-      expect(labelIn?.at).toBeCloseTo(step.start + 0.04, 9);
-      expect(labelIn?.duration).toBeCloseTo(0.06, 9);
+      /* Since session 31g the label waits for the part to stop. */
+      expect(labelIn?.at).toBeCloseTo(step.start + 0.16, 9);
       expect(labelIn?.ease).toBe('power2.out');
       expect(labelOut?.at).toBeCloseTo(step.start + 0.2, 9);
       expect(labelOut?.duration).toBeCloseTo(0.04, 9);

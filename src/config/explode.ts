@@ -13,6 +13,8 @@ export interface ExplodeVector {
 /**
  * Exploded view, first draft for stage 5 (BRIEF section 7). `points` is each object's
  * assembly point in the frame of its part module (src/bike/assembly.ts says which frame);
+ * The callouts of the parts in `dotOnPoint` (src/config/disassembly.ts) have their dots there,
+ * so those points lie on the part's surface, where the camera of its step sees it.
  * `vectors` moves the object from there at explode = 1. The frame stays put; the rest fan
  * out around it along the way they come off the bike, without crossing their neighbours.
  */
@@ -22,41 +24,40 @@ export const EXPLODE_CONFIG = {
   points: {
     'wheel-front': [0, 0, 0],
     'wheel-rear': [0, 0, 0],
-    'axles-hubs': [0, 0.325, 0],
+    'axles-hubs': [-0.819, 0.323, 0.111],
     tank: [-0.3, 0.09, 0],
     'tank-gauge': [-0.21, 0.235, 0],
     'tank-cap': [-0.125, 0.23, 0],
-    seat: [0, -0.02, 0],
-    /* The dots of the callouts sit on these two (`dotOnPoint` in src/config/disassembly.ts):
-     * half-way up the right upright, on the right switch housing. */
+    seat: [-0.04, 0.006, -0.038],
+    /* Half-way up the right upright; on the right switch housing. */
     handlebar: [-0.047, 0.222, 0.211],
     controls: [-0.118, 0.312, 0.439],
-    mirrors: [-0.13, 0.18, 0],
-    cables: [0.25, 0.75, 0],
+    mirrors: [-0.121, 0.203, 0.481],
+    cables: [0.296, 0.769, 0.04],
     headlight: [0, 0, 0],
     'headlight-nacelle': [-0.06, 0, 0],
-    'exhaust-headers': [0.1, 0.38, 0.2],
-    mufflers: [-0.55, 0.31, 0.236],
-    fork: [0.05, -0.4, 0],
-    'triple-clamps': [0, -0.12, 0],
+    'exhaust-headers': [0.222, 0.377, 0.23],
+    mufflers: [-0.664, 0.303, 0.183],
+    fork: [0.078, -0.329, 0.208],
+    'triple-clamps': [0.112, -0.238, 0.162],
     'fender-front': [-0.08, 0.33, 0],
-    'brake-front': [0, 0, -0.12],
-    'brake-rear': [0, 0, 0.12],
+    'brake-front': [0.038, 0.006, -0.122],
+    'brake-rear': [-0.035, -0.009, 0.116],
     'engine-block': [-0.08, 0.05, 0],
     'cylinder-heads': [0, 0.37, 0],
     'pushrod-covers': [0.07, 0.15, 0.1],
     'air-cleaner': [0, 0.29, 0.17],
-    'primary-drive': [-0.13, 0.02, -0.14],
-    'belt-drive': [-0.45, 0.33, -0.118],
+    'primary-drive': [-0.142, 0.022, -0.189],
+    'belt-drive': [-0.683, 0.319, -0.124],
     starter: [-0.2, 0.115, 0.12],
     'oil-tank': [-0.34, 0.54, 0],
-    frame: [0, 0.6, 0],
-    swingarm: [-0.62, 0.31, 0],
+    frame: [-0.263, 0.631, 0.104],
+    swingarm: [-0.544, 0.348, 0.171],
     'rear-shock': [-0.3, 0.49, 0],
-    'fender-rear': [-0.85, 0.65, 0.05],
+    'fender-rear': [-0.941, 0.617, 0.121],
     'lower-fairing': [0.36, 0.36, 0],
     'tail-light': [-1.07, 0.565, 0],
-    footpegs: [0.4, 0.29, 0],
+    footpegs: [0.273, 0.231, 0.084],
   } satisfies Readonly<Record<ObjectId, Triple>>,
   vectors: {
     'wheel-front': { direction: [1, 0, 0], distance: 0.95 },

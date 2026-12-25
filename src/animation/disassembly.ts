@@ -101,8 +101,8 @@ export function turnAngle({ deg, power }: PartTurn, amount: number): number {
 }
 
 /**
- * The dot of a part's callout is the centre of its meshes on the right side (the side the
- * camera circles), or of all of them; the parts of `dotOnPoint` have it on their assembly
+ * The dot of a part's callout is the centre of its meshes on the right side (the side most
+ * close-ups look at), or of all of them; the parts of `dotOnPoint` have it on their assembly
  * point, the node's origin. The box bounds the whole part. Both are taken at rest, in the
  * node's frame, so they move and turn with it.
  */
@@ -293,6 +293,11 @@ export function createScrollScene(
     const onScreen = project(world.copy(target), centre);
     frame.centre.x = onScreen ? centre.x : frame.width / 2;
     frame.centre.y = onScreen ? centre.y : frame.height / 2;
+    /* The part whose step it is: the last one half-way off, as the counter of the list has it. */
+    const current =
+      phase === 'disassembly'
+        ? plan.steps.findLast((step) => state[amountTrack(step.id)] >= 0.5)
+        : undefined;
     let active: ObjectId | null = null;
     let count = 0;
     for (const step of plan.steps) {
@@ -300,9 +305,9 @@ export function createScrollScene(
       const amount = state[amountTrack(step.id)];
       ui.callouts.set(step.id, label, label > 0.001 ? anchorOn(step.id) : null, frame);
       const moving = amount > 0.001 && amount < 0.999;
-      const isActive = phase === 'reassembly' ? moving : label >= 0.5;
-      if (isActive && (active === null || phase !== 'reassembly')) {
-        active = step.id;
+      const isActive = phase === 'reassembly' ? moving : step === current;
+      if (isActive) {
+        active ??= step.id;
       }
       states.set(step.id, isActive ? 'active' : amount >= 0.999 ? 'done' : 'idle');
       count += amount >= 0.5 ? 1 : 0;

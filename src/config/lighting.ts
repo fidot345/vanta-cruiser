@@ -269,11 +269,12 @@ export const LIGHTING_CONFIG = {
   },
   /**
    * Neutral accent lights on the left, no shadows, outlining the parts against the black in
-   * the disassembly, the exploded view and its orbit. Every camera of the scroll scene is on
+   * the disassembly, the exploded view and its orbit. The cameras of the scroll scene are on
    * the right, between 22° and 118° from the front (src/config/disassembly.ts), so lights on
-   * the left stay behind the parts in every view: the one at 231° (rear left) is the back
-   * light of the front three-quarter views, the one at 300° (front left) that of the rear
-   * ones, and each grazes the parts from the side in the other views. A light on the right
+   * the left stay behind the parts there: the one at 231° (rear left) is the back light of the
+   * front three-quarter views, the one at 300° (front left) that of the rear ones, and each
+   * grazes the parts from the side in the other views. Only the close-ups of the front brake
+   * and the two drives look from the left, with these lights in front. A light on the right
    * turned into a front light in some of the views: flat faces and highlights blown into
    * stars on the chrome and the rear fender (session 19).
    * They hang at the height of the parts with the beam slightly up, so the floor only gets

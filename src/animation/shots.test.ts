@@ -1,7 +1,7 @@
 import { Box3, PerspectiveCamera, Raycaster, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { explodeObject } from '../bike/assembly.ts';
-import { createBike } from '../bike/bike.ts';
+import { createBike, type Bike } from '../bike/bike.ts';
 import type { ObjectId } from '../bike/object-ids.ts';
 import { meshes, smallest, surfacePoints, TEST_COLORS } from '../bike/test-utils.ts';
 import {
@@ -9,8 +9,17 @@ import {
   DISASSEMBLY_LAYERS,
   type OrbitKey,
   type PartTurn,
+  type ScrollPlan,
 } from '../config/disassembly.ts';
+import { POSTFX_CONFIG } from '../config/postfx.ts';
 import { shapeOf, turnAngle } from './disassembly.ts';
+import {
+  amountTrack,
+  buildScrollPlan,
+  buildTrackTimeline,
+  orbitOfView,
+  type TrackState,
+} from './timeline.ts';
 
 const DEG = Math.PI / 180;
 const { shots, partTurn } = DISASSEMBLY_CONFIG.full;
@@ -43,6 +52,167 @@ function cameraOf(key: OrbitKey, aspect: number): PerspectiveCamera {
   camera.updateMatrixWorld();
   return camera;
 }
+
+/** The scroll scene on the bike: its plan, and the camera and the parts at a time of it. */
+function sceneOf(variant: 'full' | 'reduced', bike: Bike) {
+  const config: ScrollPlan = DISASSEMBLY_CONFIG[variant];
+  const plan = buildScrollPlan({
+    plan: config,
+    hero: orbitOfView(DISASSEMBLY_CONFIG.heroView),
+    restFocus: POSTFX_CONFIG.dof,
+    overview: DISASSEMBLY_CONFIG.reducedOverview,
+  });
+  const { timeline, state } = buildTrackTimeline(plan.tracks);
+  return {
+    plan,
+    /** Poses the parts at a time, screens, and returns the state of the tracks. */
+    pose: (time: number): TrackState => {
+      timeline.time(time);
+      for (const { id } of plan.steps) {
+        const amount = state[amountTrack(id)];
+        const turn = config.partTurn[id];
+        explodeObject(bike.objects[id], id, amount);
+        bike.objects[id].rotation.set(0, turn === undefined ? 0 : turnAngle(turn, amount), 0);
+      }
+      bike.group.updateMatrixWorld(true);
+      return state;
+    },
+    camera: (aspect: number): PerspectiveCamera =>
+      cameraOf(
+        {
+          azimuth: state.azimuth,
+          elevation: state.elevation,
+          distance: state.distance,
+          target: { x: state.targetX, y: state.targetY, z: state.targetZ },
+          fov: state.fov,
+        },
+        aspect,
+      ),
+  };
+}
+
+/**
+ * Points of each part in its own frame: about `count` of its vertices and its extremes.
+ * Instanced details (bolts, ribs) are left out: their vertices need each instance.
+ */
+function sparsePoints(bike: Bike, count: number): Map<ObjectId, Vector3[]> {
+  bike.group.updateMatrixWorld(true);
+  return new Map(
+    (Object.entries(bike.objects) as [ObjectId, Object3D][]).map(([id, node]) => {
+      const plain = meshes(node).filter((mesh) => !('isInstancedMesh' in mesh));
+      const all = plain.flatMap((mesh) => {
+        const position = mesh.geometry.getAttribute('position');
+        return Array.from({ length: position.count }, (_, i) =>
+          node.worldToLocal(
+            new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld),
+          ),
+        );
+      });
+      const stride = Math.max(1, Math.floor(all.length / count));
+      const kept = all.filter((_, i) => i % stride === 0);
+      for (const axis of ['x', 'y', 'z'] as const) {
+        for (const sign of [1, -1]) {
+          const furthest = all.reduce((a, b) => (sign * b[axis] > sign * a[axis] ? b : a));
+          kept.push(furthest);
+        }
+      }
+      return [id, kept];
+    }),
+  );
+}
+
+/** Left edge of the parts list in a window, CSS pixels (.parts in src/styles/base.css). */
+const listLeft = (width: number): number =>
+  width - 13.5 * 16 - Math.min(Math.max(1.5 * 16, 0.03 * width), 3.5 * 16);
+
+describe('the camera of the whole scroll scene (session 31g)', () => {
+  const bike = createBike(TEST_COLORS);
+  const points = sparsePoints(bike, 120);
+
+  it('points every callout at its own part, in sight of the camera of its step', () => {
+    const shapes = new Map(
+      (Object.keys(bike.objects) as ObjectId[]).map((id) => [id, shapeOf(bike.objects[id], id)]),
+    );
+    const { plan, pose, camera } = sceneOf('full', bike);
+    const raycaster = new Raycaster();
+    for (const { id, hold } of plan.steps) {
+      pose(hold);
+      const from = camera(1440 / 900).position;
+      const node = bike.objects[id];
+      const dot = node.localToWorld((shapes.get(id)?.anchor ?? new Vector3()).clone());
+      raycaster.set(from, dot.sub(from).normalize());
+      const [first] = raycaster.intersectObject(bike.group, true);
+      let owner: Object3D | null = first?.object ?? null;
+      while (owner !== null && owner !== node) {
+        owner = owner.parent;
+      }
+      expect(owner, id).toBe(node);
+    }
+    pose(0);
+  });
+
+  it('never flies through the bike: a metre clear of every part, round the front', () => {
+    const { plan, pose, camera } = sceneOf('full', bike);
+    const { firstStep, reassemblyEnd } = plan.phases;
+    const world = new Vector3();
+    let side = 1;
+    for (let time = firstStep; time <= reassemblyEnd; time += 0.02) {
+      const state = pose(time);
+      const { position } = camera(1);
+      let nearest = Infinity;
+      let front = -Infinity;
+      for (const [id, local] of points) {
+        for (const point of local) {
+          world.copy(point).applyMatrix4(bike.objects[id].matrixWorld);
+          nearest = Math.min(nearest, world.distanceToSquared(position));
+          front = Math.max(front, world.x);
+        }
+      }
+      const where = `t = ${time.toFixed(2)}`;
+      expect(Math.sqrt(nearest), where).toBeGreaterThan(1);
+      const now = Math.sign(state.azimuth) || side;
+      if (now !== side) {
+        /* Changing sides it is ahead of the foremost part. */
+        expect(position.x, where).toBeGreaterThan(front);
+      }
+      side = now;
+    }
+    pose(0);
+  });
+
+  it('keeps the whole bike in the frame and clear of the parts list while it goes together', () => {
+    for (const variant of ['full', 'reduced'] as const) {
+      const { plan, pose, camera } = sceneOf(variant, bike);
+      const { homeStart, homeEnd, reassemblyEnd } = plan.phases;
+      const middle = (homeStart + homeEnd) / 2;
+      for (let i = 0; i <= 24; i += 1) {
+        const time = middle + ((reassemblyEnd - middle) * i) / 24;
+        const { hud } = pose(time);
+        for (const [width, height] of [
+          [1024, 768],
+          [1280, 720],
+          [1440, 900],
+          [1920, 959],
+        ] as const) {
+          const view = camera(width / height);
+          const right = hud > 0.02 ? listLeft(width) : width;
+          const where = `${variant}, ${String(width)}×${String(height)}, t = ${time.toFixed(2)}`;
+          for (const [id, local] of points) {
+            for (const point of local) {
+              const at = point.clone().applyMatrix4(bike.objects[id].matrixWorld).project(view);
+              const x = ((at.x + 1) / 2) * width - SHIFT * hud;
+              const y = ((1 - at.y) / 2) * height;
+              if (x < margin || x > right || y < margin || y > height - margin) {
+                throw new Error(`${id} at ${x.toFixed(0)}, ${y.toFixed(0)}: ${where}`);
+              }
+            }
+          }
+        }
+      }
+      pose(0);
+    }
+  });
+});
 
 describe('close-ups of the disassembly (stage 5b)', () => {
   const bike = createBike(TEST_COLORS);
