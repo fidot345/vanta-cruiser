@@ -10,7 +10,7 @@ export const AUTHOR = {
 
 /** The still frame of the bike (public/og-image.jpg): the notices and the link previews. */
 const STILL_FRAME_ALT =
-  'Vanta Cruiser, a black custom cruiser with copper accents, in a dark studio';
+  'Vanta Cruiser, a black custom cruiser with copper accents, in a light studio';
 
 /** All interface text. Site copy is English only (AGENTS.md rule 5). */
 export const COPY = {
@@ -87,6 +87,7 @@ export const COPY = {
     text: 'Make the window wider.',
     image: { alt: STILL_FRAME_ALT },
   },
+  /** No WebGL 2, or one drawn without a graphics card. */
   webglUnavailable: {
     title: 'Vanta Cruiser',
     text: 'WebGL is unavailable in this browser. Please enable hardware acceleration or try another browser.',
@@ -95,5 +96,10 @@ export const COPY = {
   loadError: {
     title: 'Vanta Cruiser',
     text: 'The scene could not be loaded. Please reload the page or try another browser.',
+  },
+  /** Over the scene once a lost WebGL context has failed to come back. */
+  sceneStopped: {
+    title: 'Vanta Cruiser',
+    text: 'The 3D scene has stopped. Please reload the page.',
   },
 } as const;

@@ -4,8 +4,8 @@ import { DEVICE_CONFIG } from './config/device.ts';
 import {
   isDesktopCapable,
   isTouchOnly,
-  isWebGL2Available,
   readDeviceSignals,
+  readWebGL2Support,
   REDUCED_MOTION,
 } from './core/device.ts';
 import { setPageState } from './core/page-state.ts';
@@ -16,8 +16,8 @@ import { createGate } from './ui/mobile-gate.ts';
 /**
  * The entry: it checks the device before anything heavy is fetched. The scene (three.js, the
  * post-processing, GSAP, Lenis and the model) is a chunk of its own, src/boot.ts, imported
- * only on a desktop with WebGL 2: phones, touch-only screens and narrow windows get the
- * notice without downloading it.
+ * only on a desktop whose graphics card draws WebGL 2: phones, touch-only screens and narrow
+ * windows get the notice without downloading it.
  */
 
 /** Resolves once the window is wide enough for the scene: a desktop window made wider. */
@@ -56,7 +56,8 @@ async function start(container: HTMLElement, ui: HTMLElement): Promise<void> {
     gate.hide();
   }
 
-  if (!isWebGL2Available()) {
+  /* Drawn without a graphics card, the scene would be a slide show: the same notice. */
+  if (readWebGL2Support() !== 'hardware') {
     createGate(ui, COPY.webglUnavailable).show();
     setPageState('no-webgl');
     return;

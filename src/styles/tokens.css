@@ -48,6 +48,8 @@
   /* The ring of a callout's dot: light copper, and copper still where the text is black. */
   --color-copper-dot: var(--color-copper-light);
   --color-text: #f2f2f2;
+  /* Text on a fill of deep copper (the final button under the pointer): light in any studio. */
+  --color-on-copper: var(--color-text);
   --color-text-muted: rgb(242 242 242 / 0.55);
   /*
    * Parts list: parts still on the bike, at 4.5 : 1 on the studio (WCAG AA), and parts taken

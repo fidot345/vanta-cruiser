@@ -166,6 +166,9 @@ describe('design tokens', () => {
       expect(contrast(ink, background)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(hex('--color-copper-deep'), background)).toBeGreaterThanOrEqual(4.5);
     }
+    /* The final button under the pointer: the light text of :root on deep copper. */
+    expect(tokensCss).toMatch(/--color-on-copper:\s*var\(--color-text\);/);
+    expect(contrast(hex('--color-text'), hex('--color-copper-deep'))).toBeGreaterThanOrEqual(4.5);
     for (const name of ['muted', 'dim', 'done']) {
       const token = `--color-ink-${name}`;
       expect(block).toContain(`--color-text-${name}: var(${token});`);
