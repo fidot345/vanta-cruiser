@@ -23,7 +23,9 @@ With `prefers-reduced-motion` the camera does not orbit and the sequence is shor
 touch-only devices WebGL is not started: a still frame of the bike and a notice ask to open
 the page on a laptop or PC, and the 3D scene is not even downloaded. A desktop window below
 1024 px gets the same frame and a notice to make the window wider; once it is, the scene
-starts. If the scene fails to load, a notice says so instead of the loader.
+starts. If the scene fails to load, a notice says so instead of the loader. A browser that
+draws WebGL without a graphics card is asked to turn hardware acceleration on, and a scene
+that loses its WebGL context for good asks to reload the page.
 
 ## How it is built
 
