@@ -34,7 +34,7 @@ import { createFinalUi } from './ui/final.ts';
 import { createHeroUi } from './ui/hero.ts';
 import { createCallouts } from './ui/labels.ts';
 import type { Loader } from './ui/loader.ts';
-import type { Gate } from './ui/mobile-gate.ts';
+import { createGate, type Gate } from './ui/mobile-gate.ts';
 import { createOrbitHint, createPartsList } from './ui/progress.ts';
 import { createRasterPrime } from './ui/raster-prime.ts';
 import { createStudioText } from './ui/studio-text.ts';
@@ -161,9 +161,11 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
   /*
    * A desktop window narrowed below the breakpoint pauses the scene behind the notice, and
    * made wider again resumes it; from the start of the loading, so a window narrowed while
-   * the scene loads gets the notice too and the scene starts once it is wide again.
+   * the scene loads gets the notice too and the scene starts once it is wide again. Checked
+   * at once as well: the entry looked at the window before it fetched this chunk, and one
+   * narrowed in between has sent its event already.
    */
-  window.addEventListener('resize', () => {
+  const checkWindow = (): void => {
     const capable = isDesktopCapable(readDeviceSignals());
     if (!capable && !gate.visible) {
       gate.show();
@@ -172,13 +174,24 @@ export async function boot({ container, ui, gate, loader }: BootOptions): Promis
       gate.hide();
       app?.start();
     }
-  });
+  };
+  window.addEventListener('resize', checkWindow);
+  checkWindow();
+
+  const stoppedNotice = createGate(ui, COPY.sceneStopped);
 
   /* The bike drives in in the dark; then the studio turns light, if it is the light one. */
   const { reveal } = LIGHT_STUDIO_CONFIG;
   app = await createApp({
     container,
     onProgress: loader.setProgress,
+    onStopped: (stopped) => {
+      if (stopped) {
+        stoppedNotice.show();
+      } else {
+        stoppedNotice.hide();
+      }
+    },
     qualityOverride: parseQualityOverride(search),
     cameraView,
     still,

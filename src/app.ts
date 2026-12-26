@@ -9,6 +9,7 @@ import type { ScrollTimelinePlan } from './animation/timeline.ts';
 import { createBike, type Bike } from './bike/bike.ts';
 import { BIKE_MATERIAL_IDS } from './bike/materials.ts';
 import { CAMERA_CONFIG, type CameraViewId } from './config/camera.ts';
+import { DEVICE_CONFIG } from './config/device.ts';
 import { DISASSEMBLY_CONFIG, type ScrollPlan } from './config/disassembly.ts';
 import type { DriveOutPlan } from './config/drive-out.ts';
 import { EXPLODE_CONFIG } from './config/explode.ts';
@@ -23,6 +24,7 @@ import {
 } from './config/quality.ts';
 import type { StudioRevealPlan } from './config/studio.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
+import { watchContextLoss } from './core/context-loss.ts';
 import { Loop } from './core/loop.ts';
 import { ProgressTracker } from './core/progress.ts';
 import { AdaptiveQuality, type QualityState } from './core/quality.ts';
@@ -84,6 +86,8 @@ export interface App {
 export interface AppOptions {
   container: HTMLElement;
   onProgress: (fraction: number) => void;
+  /** True once a lost WebGL context has failed to come back; false if it does after all. */
+  onStopped: (stopped: boolean) => void;
   /** Locks the quality tier and disables adaptation. */
   qualityOverride: QualityTier | null;
   /** Camera view override; null keeps the hero view. */
@@ -133,6 +137,7 @@ function publishQuality(state: QualityState): void {
 export async function createApp({
   container,
   onProgress,
+  onStopped,
   qualityOverride,
   cameraView,
   still,
@@ -413,7 +418,8 @@ export async function createApp({
    * running out) stops it; three.js keeps the context restorable and re-creates its GPU
    * objects from the scene on the next frames, but not what was only ever drawn once: the
    * studio environment, rendered into a texture through PMREM. It is made again here and
-   * given back to the scene and to every surface that reflects it.
+   * given back to the scene and to every surface that reflects it. A context that stays away
+   * is reported to the page, which says so (src/core/context-loss.ts).
    */
   let wanted = false;
   let contextLost = false;
@@ -426,18 +432,12 @@ export async function createApp({
   };
   const reflective = [...BIKE_MATERIAL_IDS.map((id) => bike.materials[id]), ...studio.reflective];
   const onContextLost = (): void => {
-    if (contextLost) {
-      return;
-    }
     contextLost = true;
     syncLoop();
     /* Its texture went with the context; freed now, while GL calls are no-ops. */
     environment.dispose();
   };
   const onContextRestored = (): void => {
-    if (!contextLost) {
-      return;
-    }
     const lost = environment.texture;
     environment = createEnvironment(renderer, colors, STUDIO_LOOK);
     scene.environment = environment.texture;
@@ -452,9 +452,12 @@ export async function createApp({
     contextLost = false;
     syncLoop();
   };
-  const canvas = renderer.domElement;
-  canvas.addEventListener('webglcontextlost', onContextLost);
-  canvas.addEventListener('webglcontextrestored', onContextRestored);
+  const stopContextWatch = watchContextLoss(
+    renderer.domElement,
+    () => renderer.getContext().isContextLost(),
+    DEVICE_CONFIG.contextRestoreMs,
+    { onLost: onContextLost, onRestored: onContextRestored, onStopped },
+  );
 
   /*
    * The camera and the callouts follow the new size at once; the drawing buffers (the canvas
@@ -495,8 +498,7 @@ export async function createApp({
       wanted = false;
       loop.stop();
       window.clearTimeout(settle);
-      canvas.removeEventListener('webglcontextlost', onContextLost);
-      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      stopContextWatch();
       intro.dispose();
       driveOut?.dispose();
       scroll?.dispose();

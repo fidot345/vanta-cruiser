@@ -602,8 +602,8 @@ html[data-scroll='free'] {
 }
 
 .final__button:hover {
-  background-color: var(--color-copper);
-  color: var(--color-black);
+  background-color: var(--color-copper-deep);
+  color: var(--color-on-copper);
 }
 
 .final__button:focus-visible {
