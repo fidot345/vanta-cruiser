@@ -90,14 +90,15 @@ test('a wide window does not fetch the still frame of the notice', async ({ page
 });
 
 /*
- * A step down a tier used to compile shaders in the middle of the scene: the ambient
- * occlusion of medium and, for low without the top light's shadow, a program for every
- * material of the bike. They are compiled under the loader now (src/app.ts), so the steps
- * down add no program of a material. Throttling the CPU keeps the frame rate low until the
- * tier has stepped down twice.
+ * The loader compiles only the tier the scene starts on (session 35, against the choice of
+ * session 26): the shaders of the lower tiers, for low a program for every material of the
+ * bike, wait for the step down, and the scene goes on after it. Throttling the CPU keeps the
+ * frame rate low until the tier has stepped down twice.
  */
-test('stepping down to medium and low compiles no program of a material', async ({ page }) => {
+test('the lower tiers compile on the step down, not under the loader', async ({ page }) => {
   test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
     const hook = new EventTarget();
     hook.addEventListener('observe', (event) => {
@@ -132,7 +133,16 @@ test('stepping down to medium and low compiles no program of a material', async 
   const added = (await programs()).filter((program) => !loaded.has(program));
   await note('programs added by the steps down', added.join('\n'));
   /* Materials have names; the passes of the ambient occlusion do not. */
-  expect(added.filter((program) => !program.startsWith('#'))).toEqual([]);
+  expect(added.filter((program) => !program.startsWith('#')).length).toBeGreaterThan(0);
+  const frame = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { renderer: { info: { render: { frame: number } } } }).renderer.info
+          .render.frame,
+    );
+  const before = await frame();
+  await expect.poll(frame).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
 });
 
 /*

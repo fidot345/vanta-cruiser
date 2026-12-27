@@ -8,7 +8,8 @@ part, and goes back together. By DevByMaxon.
 
 ## What happens on the page
 
-1. **Loader.** A copper line and a counter follow the real loading progress.
+1. **Loader.** A copper line and a counter follow the real loading progress; a light runs
+   along the line, and a note says that the first launch takes a little longer.
 2. **Drive-in.** The bike rolls in out of the dark under a headlight flash; the wheels, discs
    and belt turn with the road and the fork dives as it brakes.
 3. **Disassembly.** The scroll takes the bike apart layer by layer into 35 objects. Each one

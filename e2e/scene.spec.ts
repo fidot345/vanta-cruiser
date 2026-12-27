@@ -16,10 +16,20 @@ function collectErrors(page: Page): string[] {
 }
 
 test('loader shows IGNITION and a copper progress line', async ({ page }) => {
-  await page.goto('/');
+  /* The scene waits for the font: the loader stays up until it has been looked at. */
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/fonts/ArchivoVariable-latin.woff2', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const loader = page.locator('.loader');
   await expect(loader.locator('.loader__label')).toHaveText(/ignition/i);
   await expect(loader.locator('[role="progressbar"]')).toBeAttached();
+  release();
   await expect(page.locator('html')).toHaveAttribute('data-state', 'ready', {
     timeout: READY_TIMEOUT,
   });

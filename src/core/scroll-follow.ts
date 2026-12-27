@@ -216,18 +216,55 @@ export function heldAim(
   return target;
 }
 
+/** Input without a break is one series: a burst of notches, a swipe with its momentum. */
+export interface InputSeries {
+  /** Input came; true if its series began with the parts at a standstill. */
+  input: (still: boolean) => boolean;
+  /** A frame has passed. */
+  frame: (deltaMs: number) => void;
+}
+
+/**
+ * Tells a move made on the exploded view from what is left of the way there. A series ends
+ * after `idleMs` of frames without input, each counted as at most `idleFrameMs`: a hitch does
+ * not end it, however long, as what came meanwhile is only seen after it.
+ */
+export function createInputSeries(idleMs: number, idleFrameMs: number): InputSeries {
+  let idle = Number.POSITIVE_INFINITY;
+  let moved = false;
+  let fresh = false;
+  return {
+    input: (still) => {
+      if (idle >= idleMs) {
+        fresh = still;
+      }
+      idle = 0;
+      moved = true;
+      return fresh;
+    },
+    frame: (deltaMs) => {
+      idle = moved ? 0 : idle + Math.min(deltaMs, idleFrameMs);
+      moved = false;
+    },
+  };
+}
+
 /**
  * The end of the reassembly that input in `direction` takes the scene to, from the other end
- * or from anywhere on the way; null when the scene is not there or the input leads away.
+ * or from anywhere on the way; null when the scene is not there or the input leads away. The
+ * scene comes to a standstill before it gets to the middle of the exploded view's pause: from
+ * then on it takes `fresh` input down, and only in the middle what began on the way there.
  */
 export function reassemblyEnd(
   step: ReassemblyStep,
   scene: number,
   direction: number,
   tolerance: number,
+  fresh = false,
 ): number | null {
-  const { from, to } = step;
-  if (scene < from - tolerance || scene > to + tolerance) {
+  const { still, from, to } = step;
+  const first = fresh && direction > 0 ? still : from;
+  if (scene < first - tolerance || scene > to + tolerance) {
     return null;
   }
   if (direction > 0 && scene < to - tolerance) {

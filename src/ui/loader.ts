@@ -22,7 +22,11 @@ const wait = (ms: number): Promise<void> =>
     window.setTimeout(resolve, ms);
   });
 
-/** Black screen, thin copper line driven by real boot progress, 0–100% counter, IGNITION. */
+/**
+ * Black screen, thin copper line driven by real boot progress, 0–100% counter, IGNITION and a
+ * note about the first launch. All the while a light runs along the line and the label breathes
+ * (not under reduced motion): a long step of the loading holds the line and the counter still.
+ */
 export function createLoader(parent: HTMLElement): Loader {
   const reducedMotion = window.matchMedia(REDUCED_MOTION).matches;
   const fadeMs = reducedMotion ? 0 : LOADER_CONFIG.fadeOutMs;
@@ -31,6 +35,7 @@ export function createLoader(parent: HTMLElement): Loader {
   root.className = 'loader';
   root.dataset.state = 'loading';
   root.style.setProperty('--loader-fade', `${fadeMs}ms`);
+  root.style.setProperty('--loader-run', `${LOADER_CONFIG.runMs}ms`);
 
   const inner = document.createElement('div');
   inner.className = 'loader__inner';
@@ -45,6 +50,9 @@ export function createLoader(parent: HTMLElement): Loader {
 
   const bar = document.createElement('div');
   bar.className = 'loader__bar';
+  const light = document.createElement('div');
+  light.className = 'loader__light';
+  light.setAttribute('aria-hidden', 'true');
   track.appendChild(bar);
 
   const count = document.createElement('span');
@@ -56,7 +64,11 @@ export function createLoader(parent: HTMLElement): Loader {
   label.className = 'loader__label';
   label.textContent = COPY.loader.label;
 
-  inner.append(track, count, label);
+  const note = document.createElement('p');
+  note.className = 'loader__note';
+  note.textContent = COPY.loader.note;
+
+  inner.append(track, light, count, label, note);
   root.appendChild(inner);
   parent.appendChild(root);
 

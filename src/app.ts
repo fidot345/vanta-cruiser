@@ -16,12 +16,7 @@ import { EXPLODE_CONFIG } from './config/explode.ts';
 import { INTRO_CONFIG, type IntroPlan } from './config/intro.ts';
 import { LOADER_CONFIG } from './config/loader.ts';
 import { POSTFX_CONFIG } from './config/postfx.ts';
-import {
-  ADAPTIVE_CONFIG,
-  QUALITY_PRESETS,
-  QUALITY_TIERS,
-  type QualityTier,
-} from './config/quality.ts';
+import { ADAPTIVE_CONFIG, type QualityTier } from './config/quality.ts';
 import type { StudioRevealPlan } from './config/studio.ts';
 import { createCamera, updateCameraAspect } from './core/camera.ts';
 import { watchContextLoss } from './core/context-loss.ts';
@@ -241,24 +236,12 @@ export async function createApp({
   };
   applyQualityState(quality.current);
 
-  await renderer.compileAsync(scene, camera);
   /*
-   * The tiers the adaptive quality can still step down to, drawn once under the loader. A
-   * step down otherwise compiles shaders in the middle of the scene, on a machine already
-   * short of time: the ambient occlusion of medium (its denoise and half-resolution passes)
-   * and, for low without the top light's shadow, a program for every material. three.js
-   * keeps a material's programs for good, and the browser keeps compiled shaders, so the
-   * switch later finds them ready. Nothing of it shows: the loader covers the canvas.
+   * Only the tier the scene starts on. The lower ones compile their shaders on the step down,
+   * which holds a frame, longest on the way to low; under the loader they kept every first
+   * visit waiting for tiers few of them reach (docs/decisions.md, session 35).
    */
-  if (qualityOverride === null) {
-    for (const tier of QUALITY_TIERS.slice(QUALITY_TIERS.indexOf(quality.current.tier) + 1)) {
-      lights.applyQuality(QUALITY_PRESETS[tier]);
-      postFx.applyQuality(QUALITY_PRESETS[tier]);
-      await renderer.compileAsync(scene, camera);
-      postFx.render(0);
-    }
-    applyQualityState(quality.current);
-  }
+  await renderer.compileAsync(scene, camera);
   await done('shaders');
 
   postFx.render(0);

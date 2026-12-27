@@ -33,6 +33,7 @@ export interface FollowConfig {
 export interface SnapConfig {
   notchPx: number;
   idleMs: number;
+  idleFrameMs: number;
   tolerancePx: number;
 }
 
@@ -123,6 +124,11 @@ export const SCROLL_CONFIG = {
     notchPx: 40,
     /** No scroll input this long (a touchpad, the keys), then the scroll settles on the next step, ms. */
     idleMs: 200,
+    /**
+     * A frame without input counts towards the end of a burst or a swipe as at most this long,
+     * ms: a hitch in the middle of one does not break it in two.
+     */
+    idleFrameMs: 50,
     /** This close to a step the scroll is on it, px. */
     tolerancePx: 1,
   },
