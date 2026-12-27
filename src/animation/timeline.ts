@@ -397,9 +397,11 @@ export function buildScrollPlan({
 
 /** The reassembly as one step of the scroll, screens. */
 export interface ReassemblyStep {
+  /** The parts and the camera stand still: the pause of the exploded view begins. */
+  still: number;
   /** Where the exploded view rests: the middle of its pause. */
   from: number;
-  /** The end of the pause; from `from` to here every frame is the same. */
+  /** The end of the pause; from `still` to here every frame is the same. */
   start: number;
   /** The first part leaves for the bike; the last one is home. */
   homeStart: number;
@@ -415,6 +417,7 @@ export interface ReassemblyStep {
 export function reassemblyStep(plan: Pick<ScrollTimelinePlan, 'phases'>): ReassemblyStep {
   const { holdStart, reassemblyStart, homeStart, homeEnd, reassemblyEnd } = plan.phases;
   return {
+    still: holdStart,
     from: (holdStart + reassemblyStart) / 2,
     start: reassemblyStart,
     homeStart,

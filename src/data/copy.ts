@@ -38,6 +38,8 @@ export const COPY = {
   },
   loader: {
     label: 'Ignition',
+    /** Under the label: the browser keeps the compiled shaders, so later visits start sooner. */
+    note: 'The first launch takes a little longer',
     progressLabel: 'Loading the scene',
   },
   /** Hero text after the drive-in. */

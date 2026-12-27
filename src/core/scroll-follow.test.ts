@@ -14,6 +14,7 @@ import { SCROLL_CONFIG, followPace, type FollowConfig } from '../config/scroll.t
 import {
   backlogOver,
   createFollower,
+  createInputSeries,
   heldAim,
   heldPoint,
   homewardLimit,
@@ -400,6 +401,60 @@ describe('the exploded view and the reassembly', () => {
     expect(reassemblyEnd(REASSEMBLY, middle, 0, tolerance)).toBeNull();
   });
 
+  it('fresh input down is taken as soon as the parts stand still, older input in the middle', () => {
+    const { still } = REASSEMBLY;
+    expect(still).toBeLessThan(exploded - tolerance);
+    for (const scene of [still, (still + exploded) / 2]) {
+      expect(reassemblyEnd(REASSEMBLY, scene, 1, tolerance, true)).toBe(whole);
+      expect(reassemblyEnd(REASSEMBLY, scene, 1, tolerance, false)).toBeNull();
+      /* Up, the steps of the disassembly go on as usual. */
+      expect(reassemblyEnd(REASSEMBLY, scene, -1, tolerance, true)).toBeNull();
+    }
+    /* While the camera still pulls back, nothing starts the reassembly. */
+    expect(reassemblyEnd(REASSEMBLY, still - 2 * tolerance, 1, tolerance, true)).toBeNull();
+    expect(reassemblyEnd(REASSEMBLY, exploded, 1, tolerance, false)).toBe(whole);
+  });
+
+  describe('a burst or a swipe begun on the way there', () => {
+    const { idleMs, idleFrameMs } = SCROLL_CONFIG.snap;
+    const FRAME = 1000 / 60;
+    /** A swipe with its momentum, an input a frame, on past the standstill at frame 20. */
+    const swipe = () => {
+      const series = createInputSeries(idleMs, idleFrameMs);
+      for (let frame = 0; frame < 90; frame += 1) {
+        expect(series.input(frame >= 20)).toBe(false);
+        series.frame(FRAME);
+      }
+      return series;
+    };
+    const wait = (series: ReturnType<typeof swipe>, ms: number): void => {
+      for (let waited = 0; waited < ms; waited += FRAME) {
+        series.frame(FRAME);
+      }
+    };
+
+    it('stays old until it breaks off; the notch after the break is new', () => {
+      const series = swipe();
+      wait(series, idleMs / 2);
+      expect(series.input(true)).toBe(false);
+      wait(series, idleMs + 2 * FRAME);
+      expect(series.input(true)).toBe(true);
+      /* More of them belong to it. */
+      series.frame(FRAME);
+      expect(series.input(true)).toBe(true);
+      /* The first input of all, on a scene that stands still. */
+      expect(createInputSeries(idleMs, idleFrameMs).input(true)).toBe(true);
+    });
+
+    it('is not broken in two by a hitch, however long', () => {
+      const series = swipe();
+      /* The frame that holds the page, then one before the input that waited for it. */
+      series.frame(5000);
+      series.frame(5000);
+      expect(series.input(true)).toBe(false);
+    });
+  });
+
   it('a notch down turns the scene back only while the parts go home', () => {
     const scene = (exploded + engine) / 2;
     expect(turnsBack(REASSEMBLY, scene, STOPS[4] ?? 0, 1, tolerance)).toBe(true);
@@ -605,10 +660,11 @@ describe('the pace of parts going home', () => {
   });
 
   it('the exploded view rests in the middle of its pause, whose frames are all alike', () => {
+    expect(REASSEMBLY.still).toBeLessThan(from);
     expect(from).toBeLessThan(start);
     for (const { steps } of Object.values(PLAN.tracks)) {
       for (const { at, duration } of steps) {
-        expect(at >= start - 1e-9 || at + duration <= PLAN.phases.holdStart + 1e-9).toBe(true);
+        expect(at >= start - 1e-9 || at + duration <= REASSEMBLY.still + 1e-9).toBe(true);
       }
     }
   });

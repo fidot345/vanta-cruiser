@@ -89,6 +89,7 @@ html[data-scroll='free'] {
 }
 
 .loader__track {
+  grid-area: 1 / 1;
   position: relative;
   height: var(--line-thin);
   background: var(--color-graphite);
@@ -101,6 +102,42 @@ html[data-scroll='free'] {
   background: var(--color-copper);
   transform-origin: left center;
   transform: scaleX(0);
+}
+
+/*
+ * The light that runs along the line, over it and a little thicker. It and the label move by
+ * transform and opacity alone: the browser keeps those going by itself while the scene holds
+ * the page's own frames.
+ */
+.loader__light {
+  grid-area: 1 / 1;
+  height: 3px;
+  overflow: hidden;
+}
+
+.loader__light::before {
+  content: '';
+  display: block;
+  width: 25%;
+  height: 100%;
+  background: var(--color-copper-light);
+  animation: loader-run var(--loader-run, 0ms) ease-in-out infinite;
+}
+
+@keyframes loader-run {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes loader-breathe {
+  50% {
+    opacity: 0.3;
+  }
 }
 
 .loader__count {
@@ -119,6 +156,15 @@ html[data-scroll='free'] {
   font-weight: 500;
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+  color: var(--color-text);
+  animation: loader-breathe var(--loader-run, 0ms) ease-in-out infinite;
+}
+
+.loader__note {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin: 0;
+  font-size: 0.8125rem;
   color: var(--color-text-muted);
 }
 
@@ -675,9 +721,36 @@ html[data-orbit='drag'] #stage {
   color: var(--color-text-muted);
 }
 
+/*
+ * A phone held sideways: the still frame gives way, so the title and the text are in view
+ * without scrolling. 11rem is what they, the gaps and the padding take.
+ */
+@media (max-height: 480px) {
+  .gate {
+    padding-block: 1rem;
+  }
+
+  .gate__frame {
+    width: auto;
+    max-width: 100%;
+    max-height: calc(100vh - 11rem);
+    max-height: calc(100dvh - 11rem);
+    margin: 0 auto 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .loader {
     transition: none;
+  }
+
+  .loader__light {
+    display: none;
+  }
+
+  .loader__label {
+    color: var(--color-text-muted);
+    animation: none;
   }
 
   .hero__hint-pulse {

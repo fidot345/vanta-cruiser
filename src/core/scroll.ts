@@ -6,6 +6,7 @@ import type { FollowConfig, ReassemblyConfig, SnapConfig } from '../config/scrol
 import {
   backlogOver,
   createFollower,
+  createInputSeries,
   heldAim,
   heldPoint,
   homewardLimit,
@@ -134,10 +135,11 @@ const STEP_KEYS: readonly string[] = ['PageDown', 'PageUp', 'ArrowDown', 'ArrowU
  *
  * Parts going home are never hurried. The exploded view is a pause: input on the way there
  * ends on it, and so does input on the way back to the whole bike. The reassembly between the
- * two goes by itself in its own time (SCROLL_CONFIG.reassembly): a notch starts it, more input
- * the same way adds nothing, and a notch the other way turns it back. On the way up through
- * the steps of the disassembly the wheel, the touchpad and a finger queue the steps at the
- * scene's own pace, and a notch down there takes the parts off again from where the scene
+ * two goes by itself in its own time (SCROLL_CONFIG.reassembly): a notch starts it as soon as
+ * the parts stand still (a burst or a swipe begun before that ends on the exploded view), more
+ * input the same way adds nothing, and a notch the other way turns it back. On the way up
+ * through the steps of the disassembly the wheel, the touchpad and a finger queue the steps at
+ * the scene's own pace, and a notch down there takes the parts off again from where the scene
  * stands. Only the End and Home keys, which ask for an end of the page, run through all of it.
  * From the exploded view on, a brush of the wheel shorter than a notch leaves the scene on its
  * step.
@@ -199,6 +201,8 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     return true;
   };
 
+  const series = snap === null ? null : createInputSeries(snap.idleMs, snap.idleFrameMs);
+
   /** Puts the page at a point at once: under the fixed scene it shows nothing. */
   const park = (screens: number): void => {
     lenis.scrollTo(screens * pxPerScreen(), { immediate: true, force: true });
@@ -235,7 +239,10 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
     const { step } = snap.reassembly;
     const scene = follower.position;
     const tolerance = snap.tolerancePx / pxPerScreen();
-    const end = reassemblyEnd(step, scene, deltaPx, tolerance);
+    /* At a standstill on the way to the exploded view, not on the way back up from it. */
+    const still = scene >= step.still - tolerance && aimed >= scene - tolerance;
+    const fresh = series?.input(still) ?? false;
+    const end = reassemblyEnd(step, scene, deltaPx, tolerance, fresh);
     if (gliding !== null && (end === null || end === gliding)) {
       gathered = 0;
       return true;
@@ -415,6 +422,7 @@ export function createSmoothScroll(options: SmoothScrollOptions): ScrollSource {
       lenis.raf(timeMs);
       const dt = lastTime === null ? 0 : (timeMs - lastTime) / 1000;
       lastTime = timeMs;
+      series?.frame(dt * 1000);
       const perScreen = pxPerScreen();
       if (follower === null || snap === null || perScreen <= 0) {
         last = pageShare();
